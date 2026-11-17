@@ -692,6 +692,9 @@ return [
             'catalogue_request' => [
                 'awaiting' => 'Une demande attend votre approbation',
             ],
+            'storage' => [
+                'changed' => 'L\'emplacement des fichiers stockés a changé',
+            ],
             'hyperv' => [
                 'collector' => 'Un collecteur Hyper-V demande votre attention',
             ],
@@ -759,6 +762,9 @@ return [
             ],
             'catalogue_request' => [
                 'awaiting' => 'Une demande du catalogue atteint une étape d\'approbation que je tranche (comme approbateur, ou membre de l\'équipe qui approuve)',
+            ],
+            'storage' => [
+                'changed' => 'L\'emplacement des fichiers stockés change, ou un déplacement entre emplacements de stockage commence ou se termine (administrateurs)',
             ],
             'hyperv' => [
                 'collector' => 'Un collecteur Hyper-V cesse de remonter des rapports, ou le stockage d\'un cluster est illisible (personnes qui gèrent les connexions Hyper-V)',
