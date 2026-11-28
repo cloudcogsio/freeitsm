@@ -298,6 +298,13 @@ function searchScopeToSql(array $scope, string $alias = 'sd'): array {
 
     if (empty($scope['include_internal'])) {
         $sql .= " AND $alias.is_internal = 0";
+    } elseif (!empty($scope['exclude_internal_notes'])) {
+        // Internal NOTES out, everything else as it is. is_internal also marks an
+        // internal-audience knowledge article, whose visibility is the article
+        // clause's job - so this only touches a ticket's own rows (an API key
+        // without ticket_notes.read).
+        $sql .= " AND NOT ($alias.is_internal = 1 AND $alias.source_type IN ('"
+              . implode("','", searchTicketSourceTypes()) . "'))";
     }
 
     // Attached documents: "not a document, OR a document you can see". Built in

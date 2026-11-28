@@ -97,7 +97,7 @@ function searchRecordVisibilityClause(PDO $conn, int $analystId, array $scope, s
             $extra = ''; $extraParams = [];
             if ($type === SEARCH_SOURCE_PROJECT) {
                 require_once __DIR__ . '/../projects/visibility.php';
-                [$extra, $extraParams] = projectVisibleSql($conn, $analystId, 'x');
+                [$extra, $extraParams] = projectVisibleSql($conn, $analystId, 'x', false);   // no analyst: members-only hidden (fail closed)
             }
             [$dSql, $dParams] = searchScopeDateSql($scope, 'x.created_datetime');
             $sql .= " AND ($alias.source_type <> ? OR EXISTS (SELECT 1 FROM `{$def['table']}` x"

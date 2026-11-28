@@ -149,7 +149,13 @@
             if (e.key === 'Tab') { close(); return; }
             if (!state.items.length) {
                 if (e.key === 'ArrowDown') { var d = picker.querySelector('input[type="date"]'); if (d) { e.preventDefault(); d.focus(); } }
-                if (e.key === 'Enter') { e.preventDefault(); close(); }
+                if (e.key === 'Enter') {
+                    // A date already typed in full: close the date box and let Enter search.
+                    // Half-typed: just close it, so the date can be finished.
+                    var complete = state.token && /^\d{4}-\d{2}-\d{2}$/.test(state.token.value);
+                    close();
+                    if (!complete) e.preventDefault();
+                }
                 return;
             }
             if (e.key === 'ArrowDown') { e.preventDefault(); setActive(state.active + 1); }

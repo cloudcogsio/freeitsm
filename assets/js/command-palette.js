@@ -274,14 +274,12 @@
         }
 
         // Global Search (when switched on): one last row that opens the results
-        // page for what was typed. LAST and never the row Enter picks first: the
-        // palette is a jump list, and "LT-001" + Enter must still open LT-001.
-        var seeAllIx = -1;
+        // page for what was typed. LAST, so it is never picked ahead of a match:
+        // the palette is a jump list, and "LT-001" + Enter must still open LT-001.
         if (window.CP_GLOBAL_SEARCH && q.length >= 2) {
             var typed = input.value.trim();
-            seeAllIx = pending.length;
             html += '<div class="cmdp-group-label">' + esc(cp('global_search', 'Search everything')) + '</div>' +
-                row(seeAllIx,
+                row(pending.length,
                     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS.search + '</svg>',
                     esc(cp('see_all', 'See all results for “{q}”', { q: typed })), '', '');
             pending.push(function () { window.location.href = BASE + 'search/?q=' + encodeURIComponent(typed); });
@@ -312,8 +310,9 @@
             });
         });
 
+        // The first row is the one Enter opens. The Global Search row is always last,
+        // so it is first only when nothing else matched - and then it is the answer.
         activeIx = items.length ? 0 : -1;
-        if (activeIx === seeAllIx) activeIx = -1;   // only the Global Search row: Enter does nothing until it is chosen
         paintActive();
     }
 

@@ -142,7 +142,8 @@ function searchScopeForApiKey(PDO $conn, array $apiKey, bool $byKeyPermissions =
     $overrides = [
         'tenant_id'        => null,
         'require_ticket'   => false,
-        'include_internal' => $can('ticket_notes'),
+        'include_internal' => true,                       // internal-audience articles: judged by the article clause
+        'exclude_internal_notes' => !$can('ticket_notes'),   // internal notes need ticket_notes.read
         'allowed_modules'  => array_values(array_unique($modules)),
     ];
     $scope = $apiKey['company_scope'] ?? null;

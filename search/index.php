@@ -80,8 +80,8 @@ $pickerData = globalSearchPickerData($conn, (int)$_SESSION['analyst_id']);
         window.GS_BASE = <?php echo json_encode(BASE_URL); ?>;
         window.GS_DATA = <?php echo json_encode($pickerData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
     </script>
-    <script src="<?php echo BASE_URL; ?>assets/js/search-box.js?v=1"></script>
-    <script src="<?php echo BASE_URL; ?>assets/js/global-search.js?v=1"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/search-box.js?v=2"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/global-search.js?v=2"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/mobile.js?v=87"></script>
 </body>
 </html>

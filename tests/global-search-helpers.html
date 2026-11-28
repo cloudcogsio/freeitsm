@@ -16,6 +16,13 @@
 <body>
 <h1>Global Search helpers</h1>
 <div id="out"></div>
+<form id="f"><div class="gs-box"><input id="box" type="search"></div></form>
+<script>
+    // Stand-ins for tz.js: a keyword date is a calendar day, never an instant to convert.
+    window.fmtDate = function (v) { return 'INSTANT:' + v; };
+    window.fmtNaiveDate = function (v) { return 'DAY:' + v; };
+</script>
+<script src="../assets/js/search-box.js"></script>
 <script src="../assets/js/global-search.js"></script>
 <script>
 (function () {
@@ -50,6 +57,28 @@
         eq('tokenAt finds the keyword under the caret', JSON.stringify(G.tokenAt('foo after:20', 12)), JSON.stringify({ start: 4, end: 12, key: 'after', value: '20' }));
         eq('tokenAt: not a keyword', G.tokenAt('foo bar', 6), null);
         eq('replaceToken writes the picked value', G.replaceToken('foo after:20 bar', { start: 4, end: 12 }, 'after', '2026-02-01'), 'foo after:2026-02-01 bar');
+        eq('chipDate shows the keyword day as a day (no time-zone shift)', (G.chipDate ? G.chipDate('2026-01-01') : 'missing'), 'DAY:2026-01-01');
+
+        // Enter with the caret in a complete date keyword searches, rather than only closing the date box.
+        var box = document.getElementById('box'), submitted = null;
+        window.FreeITSMSearchBox.attach(box, { groups: [{ key: 'tasks', label: 'Tasks' }], companies: [], multi_company: false },
+                                        { onSubmit: function (q) { submitted = q; } });
+        box.value = 'invoice after:2026-01-01';
+        box.setSelectionRange(box.value.length, box.value.length);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        var enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        box.dispatchEvent(enter);
+        if (!enter.defaultPrevented) document.getElementById('f').requestSubmit();
+        eq('Enter in a complete date keyword submits', submitted, 'invoice after:2026-01-01');
+        // ...but in a half-typed one it does not.
+        submitted = null;
+        box.value = 'invoice after:2026-0';
+        box.setSelectionRange(box.value.length, box.value.length);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        box.dispatchEvent(enter);
+        if (!enter.defaultPrevented) document.getElementById('f').requestSubmit();
+        eq('Enter in a half-typed date does not submit', submitted, null);
     }
     var h = document.createElement('h2');
     h.textContent = pass + ' passed, ' + fail + ' failed';

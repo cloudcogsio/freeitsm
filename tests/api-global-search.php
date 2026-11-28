@@ -104,6 +104,11 @@ try {
         $ids = array_column($body['data']['results'] ?? [], 'id');
         check('key_without_ticket_notes_read_gets_no_internal_notes', in_array($tix['internal'], $ids, true), false);
         check('...but gets the public match', in_array($tix['public'], $ids, true), true);
+        // is_internal means "internal note" on ticket rows but "internal audience" on articles;
+        // the article's own visibility rule decides, not ticket_notes.read.
+        [, $body] = $get($mkKey($noNotes, null), 'q=' . urlencode("in:knowledge $W") . '&limit=100');
+        check('key_without_ticket_notes_read_still_gets_internal_articles',
+              in_array($f['article']['shared'], array_column($body['data']['results'] ?? [], 'id'), true), true);
         [, $body] = $get($all, 'q=' . urlencode('in:tickets zzgsnote') . '&limit=100');
         check('POSITIVE CONTROL: with ticket_notes:read the internal one is found', in_array($tix['internal'], array_column($body['data']['results'] ?? [], 'id'), true), true);
     } finally {

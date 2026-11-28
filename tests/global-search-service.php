@@ -45,6 +45,14 @@ try {
     $conn->exec("INSERT INTO system_settings (setting_key, setting_value) VALUES ('global_search_enabled', '1')");
     check('...on when set to 1', globalSearchEnabled($conn), true);
 
+    echo "Fail closed\n";
+    // A scope with no analyst (hand-built, or a builder bug) must not see members-only projects.
+    $noAnalyst = searchScopeForAnalystAllCompanies($conn, $onlyA);
+    unset($noAnalyst['analyst_id']);
+    $got = ids($svc($noAnalyst, "in:projects $W", ['limit' => 100]));
+    check('scope_without_analyst_hides_members_only_projects', in_array('project:' . $f['project']['private'], $got, true), false);
+    check('POSITIVE CONTROL: ...and still finds an ordinary project', in_array('project:' . $f['project']['A'], $got, true), true);
+
     echo "Explained non-answers\n";
     $sFull = searchScopeForAnalystAllCompanies($conn, $full);
     $r = $svc($sFull, 'in:tasks after:2026-01-01');
@@ -107,8 +115,8 @@ try {
     check('key limited to company A: A task in', in_array('task:' . $f['task']['A'], $got, true), true);
     check('...B task out', in_array('task:' . $f['task']['B'], $got, true), false);
     $noNotes = $allRead; unset($noNotes['ticket_notes']);
-    check('no ticket_notes:read -> include_internal off', searchScopeForApiKey($conn, $key($noNotes, null))['include_internal'], false);
-    check('ticket_notes:read -> include_internal on', searchScopeForApiKey($conn, $key($allRead, null))['include_internal'], true);
+    check('no ticket_notes:read -> internal notes excluded', searchScopeForApiKey($conn, $key($noNotes, null))['exclude_internal_notes'], true);
+    check('ticket_notes:read -> internal notes included', searchScopeForApiKey($conn, $key($allRead, null))['exclude_internal_notes'], false);
 } finally {
     foreach ($extraTasks as $id) {
         $conn->prepare("DELETE FROM search_documents WHERE source_type = 'task' AND source_id = ?")->execute([$id]);

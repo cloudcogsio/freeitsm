@@ -113,6 +113,33 @@ try {
     check('palette_flag_true_when_on', str_contains($body, 'window.CP_GLOBAL_SEARCH = true'), true);
     [, $body] = $get('index.php', $analyst);
     check('landing_loads_palette', str_contains($body, 'command-palette.js?v='), true);
+
+    echo "Ctrl-K content results are unchanged by the record types\n";
+    // A ticket whose only match is a message, and eight tasks that match more
+    // strongly. The palette asks for its handful of content hits; record rows
+    // must not take those places (with Global Search off, as after an upgrade).
+    $off();
+    $conn->prepare("INSERT INTO tickets (ticket_number, subject, tenant_id, created_datetime) VALUES (?, 'ZZgs palette ticket', NULL, UTC_TIMESTAMP())")
+         ->execute(['ZZGS-' . bin2hex(random_bytes(3))]);
+    $pt = (int)$conn->lastInsertId();
+    $ptasks = [];
+    try {
+        searchCorpusUpsert($conn, ['source_type' => SEARCH_SOURCE_EMAIL, 'source_id' => 2140000000 + $pt, 'ticket_id' => $pt,
+            'tenant_scope' => SEARCH_SCOPE_DEFAULT, 'title' => 'Re: x', 'body' => 'one zzgspalette mention']);
+        for ($i = 0; $i < 8; $i++) {
+            $conn->prepare("INSERT INTO tasks (title, description, created_by_id, tenant_id) VALUES (?, ?, ?, NULL)")
+                 ->execute(["ZZgs zzgspalette zzgspalette $i", 'zzgspalette zzgspalette zzgspalette', $analyst]);
+            $ptasks[] = $tid = (int)$conn->lastInsertId();
+            searchIndexRecord($conn, 'task', $tid);
+        }
+        [, $body] = $get('api/system/global_search.php?q=zzgspalette', $analyst);
+        $hits = array_filter(json_decode($body, true)['results'] ?? [], fn($r) => $r['type'] === 'ticket_content' && (int)$r['id'] === $pt);
+        check('palette_content_not_crowded_out_by_records', count($hits), 1);
+    } finally {
+        foreach ($ptasks as $id) { $conn->prepare("DELETE FROM search_documents WHERE source_type = 'task' AND source_id = ?")->execute([$id]); $conn->prepare("DELETE FROM tasks WHERE id = ?")->execute([$id]); }
+        $conn->prepare("DELETE FROM search_documents WHERE ticket_id = ?")->execute([$pt]);
+        $conn->prepare("DELETE FROM tickets WHERE id = ?")->execute([$pt]);
+    }
 } finally {
     foreach ($sessions as $s) @unlink($s);
     if ($f) gsFixturesDrop($conn, $f);

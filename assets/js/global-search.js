@@ -100,9 +100,19 @@
         return text.slice(0, range.start) + keywordText(key, value) + text.slice(range.end);
     }
 
+    /**
+     * A keyword date (after:/before:) for display. It is a calendar day in the
+     * reader's zone, not an instant - fmtDate() would convert it from UTC and
+     * show the day before anywhere west of Greenwich.
+     */
+    function chipDate(ymd) {
+        if (window.fmtNaiveDate) return window.fmtNaiveDate(ymd);
+        return String(ymd || '');
+    }
+
     window.FreeITSMGlobalSearch = {
         highlight: highlight, parseChips: parseChips, setKeyword: setKeyword,
-        tokenAt: tokenAt, replaceToken: replaceToken, esc: esc, KEYS: KEYS
+        tokenAt: tokenAt, replaceToken: replaceToken, chipDate: chipDate, esc: esc, KEYS: KEYS
     };
 
     // ── The page ──────────────────────────────────────────────────────────
@@ -178,8 +188,8 @@
                 html += chip(T('group_count', { group: groupLabel(g.group), n: g.total }), { q: setKeyword(q, 'in', g.group) });
             });
         }
-        if (kw.after)  html += chip(T('after_chip', { date: fmt(kw.after) }), { q: setKeyword(q, 'after', null) }, true);
-        if (kw.before) html += chip(T('before_chip', { date: fmt(kw.before) }), { q: setKeyword(q, 'before', null) }, true);
+        if (kw.after)  html += chip(T('after_chip', { date: chipDate(kw.after) }), { q: setKeyword(q, 'after', null) }, true);
+        if (kw.before) html += chip(T('before_chip', { date: chipDate(kw.before) }), { q: setKeyword(q, 'before', null) }, true);
         if (DATA.multi_company) {
             html += kw.company
                 ? chip(T('company_named', { name: kw.company }), { q: setKeyword(q, 'company', null) }, true)
