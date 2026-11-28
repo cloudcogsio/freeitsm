@@ -113,6 +113,7 @@ require __DIR__ . '/_top.php';
     <div class="help-note"><strong>Rebuild once after switching it on.</strong> Tasks, changes, problems, contracts and projects are indexed as they are saved, but ones created before this version are only added by a rebuild. The panel says so until a rebuild has finished.</div>
     <p>Nobody sees a record they could not open anyway: the module, the company and the record's own rules (members-only projects, knowledge access) are checked inside the search. The same search is available to API keys as <code>GET /api/v1/search</code>, limited by the key's permissions and companies.</p>
     <p>Documents follow the rule they already had: they are found through the records they are attached to, in the company you are working in.</p>
+    <p>What analysts see - the keywords, the results, how it differs from Ctrl-K - is in the <a href="../../search/help.php">Global Search guide</a> (the Help button on the results page).</p>
 </div>
 
 <?php require __DIR__ . '/_bottom.php'; ?>
