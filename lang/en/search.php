@@ -15,6 +15,7 @@ return [
 
     // Chips and groups
     'all'           => 'All ({n})',
+    'all_groups'    => 'All',
     'group_count'   => '{group} ({n})',
     'see_all'       => 'See all ({n})',
     'more'          => 'More',
