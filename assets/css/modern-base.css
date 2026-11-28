@@ -110,6 +110,7 @@
     --lms-accent: var(--accent);      --lms-accent-hover: var(--accent-hover);      --lms-accent-soft: var(--accent-soft);      --lms-on-accent: var(--on-accent);
     --wt-accent: var(--accent);       --wt-accent-hover: var(--accent-hover);       --wt-accent-soft: var(--accent-soft);       --wt-on-accent: var(--on-accent);
     --sys-accent: var(--accent);      --sys-accent-hover: var(--accent-hover);      --sys-accent-soft: var(--accent-soft);      --sys-on-accent: var(--on-accent);
+    --gs-accent: var(--accent);       --gs-accent-hover: var(--accent-hover);       --gs-accent-soft: var(--accent-soft);       --gs-on-accent: var(--on-accent);   /* Global Search, where installed */
 }
 
 /* ------------------------------------------------- 4. Page, buttons, inputs */
