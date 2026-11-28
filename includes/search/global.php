@@ -118,13 +118,18 @@ function searchApiModuleResources(): array
  * multi-company install becomes an explicit list. Internal notes only with
  * ticket_notes:read; documents only with documents:read.
  *
+ * The MCP server passes $byKeyPermissions = false: an MCP key carries mcp.read,
+ * not resource permissions, and its promise is "what the key's analyst may see,
+ * in the key's companies" - so the analyst's modules decide, as for its other tools.
+ *
  * @param array $apiKey  the authenticated key: analyst_id, permissions, company_scope
+ * @param bool $byKeyPermissions  false = the analyst's modules, internal notes and documents (MCP)
  */
-function searchScopeForApiKey(PDO $conn, array $apiKey): array
+function searchScopeForApiKey(PDO $conn, array $apiKey, bool $byKeyPermissions = true): array
 {
     $analystId = (int)($apiKey['analyst_id'] ?? 0);
     $perms = $apiKey['permissions'] ?? [];
-    $can = fn(string $res) => isset($perms[$res]) && in_array('read', (array)$perms[$res], true);
+    $can = fn(string $res) => !$byKeyPermissions || (isset($perms[$res]) && in_array('read', (array)$perms[$res], true));
 
     $keyModules = [];
     foreach (searchApiModuleResources() as $module => $res) if ($can($res)) $keyModules[] = $module;
