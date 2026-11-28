@@ -1,0 +1,225 @@
+<?php
+/**
+ * Global Search - one service shared by the results page and GET /api/v1/search.
+ *
+ * Read-only. It takes a scope its CALLER built (searchScopeForAnalystAllCompanies
+ * for the page, searchScopeForApiKey for the API) and never reads the session,
+ * so both front doors give the same answer for the same reach.
+ *
+ * What it adds over includes/search/: the keywords (in:, after:, before:,
+ * company:), the results shape - per-group counts with the top few records, or
+ * one group's ranked, paged list - and each record's display fields, read from
+ * the record's own table rather than from the index.
+ */
+
+require_once __DIR__ . '/../search/global.php';
+require_once __DIR__ . '/../search/keywords.php';
+require_once __DIR__ . '/../entity_links.php';
+
+class GlobalSearchService
+{
+    /**
+     * Search.
+     *
+     * @param array $scope  built by the caller (see the file comment)
+     * @param string $rawQuery  the box text, keywords included - untrusted
+     * @param array $opts  limit (single group, 1-100, default 20), offset, top (per group, default 3), tz (IANA zone for after:/before:, default UTC)
+     * @return array  ok, reason, notices, dropped, min_length, terms, single_company, and either
+     *                groups:[{group,total,results}] or group,total,results,limit,offset (exactly one in: group)
+     */
+    public static function search(PDO $conn, array $scope, string $rawQuery, array $opts = []): array
+    {
+        $limit  = max(1, min(100, (int)($opts['limit'] ?? 20)));
+        $offset = max(0, (int)($opts['offset'] ?? 0));
+        $top    = max(1, min(10, (int)($opts['top'] ?? 3)));
+        $tz     = (string)($opts['tz'] ?? 'UTC');
+
+        $kw  = searchExtractKeywords($rawQuery);
+        $out = [
+            'ok' => false, 'reason' => null, 'notices' => $kw['notices'], 'dropped' => [],
+            'min_length' => searchMinTokenSize($conn), 'terms' => [],
+            'single_company' => !isMultiTenant($conn), 'groups' => [],
+        ];
+
+        // company: one company out of the ones this scope may see.
+        if ($kw['company'] !== null) {
+            $pool = is_array($scope['tenant_ids'] ?? null) ? $scope['tenant_ids'] : [getDefaultTenantId($conn)];
+            $cid = searchResolveCompany($conn, $kw['company'], $pool);
+            if ($cid === null) {
+                $out['notices'][] = 'company_not_found';
+                $out['ok'] = true;
+                return $out;
+            }
+            $scope['tenant_ids']      = [$cid];
+            $scope['tenant_id']       = null;
+            $scope['include_default'] = $cid === getDefaultTenantId($conn);
+        }
+
+        // after: / before: - whole days in the reader's zone.
+        [$scope['created_from_utc'], $scope['created_to_utc']] = self::dayRange($kw['after'], $kw['before'], $tz);
+
+        // The scope changed (company, dates): the record clause must say so too.
+        $scope['record_clause'] = searchRecordVisibilityClause($conn, (int)($scope['analyst_id'] ?? 0), $scope, 'sd');
+
+        // in: - only groups this reader may open.
+        $allowed = searchAllowedGroups($scope);
+        $groups  = $kw['groups'] ? array_values(array_intersect($kw['groups'], $allowed)) : $allowed;
+        $text    = $kw['text'];
+
+        if (!$groups) {
+            // Asked only for groups they cannot open: an honest nothing.
+            $out['ok'] = true;
+            return $out;
+        }
+        $types = [];
+        foreach ($groups as $g) $types = array_merge($types, searchSourceTypesForGroup($g));
+        $scope['source_types'] = $types;
+
+        // Exactly one group asked for: one ranked, paged list.
+        if (count($kw['groups']) === 1 && count($groups) === 1) {
+            $res = searchCorpusQuery($conn, $text, $scope, ['limit' => $limit, 'offset' => $offset, 'group_by' => 'record']);
+            $out = self::withQuery($out, $res);
+            if (!$res['ok']) return $out;
+            unset($out['groups']);
+            return $out + [
+                'group'   => $groups[0],
+                'total'   => $res['total'],
+                'results' => self::decorate($conn, $res['results']),
+                'limit'   => $limit,
+                'offset'  => $offset,
+            ];
+        }
+
+        // Otherwise: how many in each group, and the best few of each.
+        $counts = searchCorpusModuleCounts($conn, $text, $scope);
+        $out = self::withQuery($out, $counts);
+        if (!$counts['ok']) return $out;
+        foreach ($counts['groups'] as $g => $info) {
+            if (!in_array($g, $groups, true) || $info['total'] <= 0) continue;
+            $res = searchCorpusQuery($conn, $text, array_merge($scope, ['source_types' => searchSourceTypesForGroup($g)]),
+                                     ['limit' => $top, 'group_by' => 'record']);
+            $out['groups'][] = ['group' => $g, 'total' => $info['total'], 'results' => self::decorate($conn, $res['results'] ?? [])];
+        }
+        return $out;
+    }
+
+    /** Copy ok/reason/dropped/terms from a corpus answer. */
+    private static function withQuery(array $out, array $res): array
+    {
+        $q = $res['query'] ?? [];
+        $out['ok']      = (bool)$res['ok'];
+        $out['reason']  = $res['reason'] ?? null;
+        $out['dropped'] = $q['dropped'] ?? [];
+        $out['terms']   = array_values(array_merge($q['phrases'] ?? [], $q['terms'] ?? []));
+        return $out;
+    }
+
+    /**
+     * after:/before: days as UTC bounds: [from inclusive, to exclusive], each
+     * 'Y-m-d H:i:s' or null. Days are whole days in $tz.
+     *
+     * @param ?string $after  Y-m-d, validated by the keyword parser
+     * @param ?string $before  Y-m-d
+     * @param string $tz  an IANA zone; an unknown one falls back to UTC
+     */
+    public static function dayRange(?string $after, ?string $before, string $tz): array
+    {
+        try { $zone = new DateTimeZone($tz); } catch (Throwable) { $zone = new DateTimeZone('UTC'); }
+        $utc = new DateTimeZone('UTC');
+        $from = $after  ? (new DateTime($after . ' 00:00:00', $zone))->setTimezone($utc)->format('Y-m-d H:i:s') : null;
+        $to   = $before ? (new DateTime($before . ' 00:00:00', $zone))->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s') : null;
+        return [$from, $to];
+    }
+
+    /**
+     * Each ranked record with what a results row shows, in rank order. Display
+     * fields come from the record's own table; a record that has gone since it
+     * was indexed is left out.
+     *
+     * @param array $results  searchCorpusQuery() record-mode results
+     * @return array<array{type:string,id:int,title:string,reference:?string,company_id:?int,company_name:?string,created:?string,link:?string,snippet:string,matched:string[],internal:bool}>
+     */
+    public static function decorate(PDO $conn, array $results): array
+    {
+        $byType = [];
+        foreach ($results as $r) $byType[$r['record_type']][] = (int)$r['record_id'];
+
+        $meta = [];
+        foreach ($byType as $type => $ids) {
+            $src = self::displaySource($conn, $type);
+            if (!$src) continue;
+            [$table, $titleCol, $refCol, $hasTenant] = $src;
+            $cols = "id, `$titleCol` AS title, created_datetime"
+                  . ($refCol ? ", `$refCol` AS reference" : ", NULL AS reference")
+                  . ($hasTenant ? ", tenant_id" : ", NULL AS tenant_id");
+            $st = $conn->prepare("SELECT $cols FROM `$table` WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+            $st->execute($ids);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) $meta[$type][(int)$row['id']] = $row;
+        }
+
+        $tenantNames = [];
+        foreach ($meta as $rows) foreach ($rows as $row) if ($row['tenant_id'] !== null) $tenantNames[(int)$row['tenant_id']] = null;
+        if ($tenantNames) {
+            $ids = array_keys($tenantNames);
+            $st = $conn->prepare("SELECT id, name FROM tenants WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+            $st->execute($ids);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $t) $tenantNames[(int)$t['id']] = $t['name'];
+        }
+
+        $out = [];
+        foreach ($results as $r) {
+            $type = $r['record_type'];
+            $id   = (int)$r['record_id'];
+            $row  = $meta[$type][$id] ?? null;
+            if (!$row) continue;
+            $best = $r['hits'][0] ?? [];
+            $tid  = $row['tenant_id'] !== null ? (int)$row['tenant_id'] : null;
+            $out[] = [
+                'type'         => $type,
+                'id'           => $id,
+                'title'        => (string)$row['title'],
+                'reference'    => $row['reference'] !== null ? (string)$row['reference'] : null,
+                'company_id'   => $tid,
+                'company_name' => $tid !== null ? ($tenantNames[$tid] ?? null) : null,
+                'created'      => $row['created_datetime'],
+                'link'         => self::link($type, $id),
+                'snippet'      => (string)($best['snippet'] ?? ''),
+                'matched'      => $r['matched'],
+                'internal'     => !empty($best['is_internal']),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Where a record type's display fields live: [table, title column, reference column or null, has tenant_id].
+     *
+     * @param string $type  a record_type from searchCorpusQuery()
+     */
+    private static function displaySource(PDO $conn, string $type): ?array
+    {
+        if ($type === SEARCH_SOURCE_TICKET)     return ['tickets', 'subject', 'ticket_number', true];
+        if ($type === SEARCH_SOURCE_KB_ARTICLE) return ['knowledge_articles', 'title', null, true];
+        if ($type === 'document')               return ['documents', 'title', null, true];
+        $def = searchRecordTypes()[$type] ?? null;
+        if (!$def) return null;
+        $have = searchRecordColumns($conn, $def['table']);
+        $ref = ['problems' => 'problem_number', 'contracts' => 'contract_number'][$def['table']] ?? null;
+        return [$def['table'], $def['title'], ($ref && isset($have[$ref])) ? $ref : null, isset($have['tenant_id'])];
+    }
+
+    /**
+     * The BASE_URL-relative link to open a record.
+     *
+     * @param string $type  a record_type
+     * @param int $id  the record's id
+     */
+    private static function link(string $type, int $id): ?string
+    {
+        if ($type === 'document') return 'api/documents/download.php?id=' . $id;   // authorises and records the access
+        if ($type === SEARCH_SOURCE_KB_ARTICLE) return entityLink('knowledge_article', $id);
+        if ($type === SEARCH_SOURCE_TICKET) return entityLink('ticket', $id);
+        $def = searchRecordTypes()[$type] ?? null;
+        return $def ? entityLink($def['link'], $id) : null;
+    }
+}

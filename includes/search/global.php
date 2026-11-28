@@ -1,0 +1,188 @@
+<?php
+/**
+ * Global Search: the install switch, the index version, and the two scope
+ * builders (a signed-in analyst; a REST API key).
+ *
+ * A scope is built by its CALLER and handed to GlobalSearchService, never read
+ * from the session inside the service: the API has no session, and a scope that
+ * quietly came from somewhere else is how one caller ends up with another's
+ * permissions.
+ */
+
+require_once __DIR__ . '/search.php';
+require_once __DIR__ . '/../tenancy.php';
+
+/** system_settings key of the on/off switch. Unset means off (upgrades change nothing). */
+const GLOBAL_SEARCH_SETTING = 'global_search_enabled';
+/** system_settings key recording which corpus shape the last full rebuild wrote. */
+const SEARCH_INDEX_VERSION_SETTING = 'search_index_version';
+/** 2 = the corpus holds tasks, changes, problems, contracts and projects too. */
+const SEARCH_INDEX_VERSION = 2;
+
+/** Is Global Search switched on for this install? Off unless an administrator turned it on. */
+function globalSearchEnabled(PDO $conn): bool
+{
+    try {
+        $st = $conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
+        $st->execute([GLOBAL_SEARCH_SETTING]);
+        return (string)$st->fetchColumn() === '1';
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+/** Has a full rebuild indexed the record types Global Search needs? */
+function searchIndexCurrent(PDO $conn): bool
+{
+    try {
+        $st = $conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
+        $st->execute([SEARCH_INDEX_VERSION_SETTING]);
+        return (int)$st->fetchColumn() >= SEARCH_INDEX_VERSION;
+    } catch (Throwable) {
+        return false;
+    }
+}
+
+/**
+ * Write one system_settings row.
+ *
+ * @param string $key  the setting_key
+ * @param string $value  the value to store
+ */
+function globalSearchSettingPut(PDO $conn, string $key, string $value): void
+{
+    $conn->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)
+                    ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$key, $value]);
+}
+
+/**
+ * The company `company:` names, if this caller may see it. A company that does
+ * not exist and one the caller cannot reach give the same answer - null - so the
+ * search never confirms that a company exists.
+ *
+ * @param string $name  as typed - matched case-insensitively against the whole name
+ * @param int[] $tenantIds  the companies the caller may see
+ */
+function searchResolveCompany(PDO $conn, string $name, array $tenantIds): ?int
+{
+    $ids = array_values(array_unique(array_map('intval', $tenantIds)));
+    if (!$ids || trim($name) === '') return null;
+    $st = $conn->prepare("SELECT id FROM tenants WHERE LOWER(name) = LOWER(?) AND id IN ("
+                         . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY id LIMIT 1");
+    $st->execute(array_merge([trim($name)], $ids));
+    $id = $st->fetchColumn();
+    return $id === false ? null : (int)$id;
+}
+
+/**
+ * The scope for an analyst searching every company they may see.
+ *
+ * On a single-company install there is no company filter at all, as today.
+ * Otherwise the company list is explicit (getAccessibleTenantIds), and the
+ * Default company's NULL rows are in only when the Default company is in that
+ * list - allAccessibleTenantsFilter()'s rule.
+ *
+ * @param int $analystId  who is searching
+ * @param array $overrides  further scope keys (tests; the service's narrowing)
+ */
+function searchScopeForAnalystAllCompanies(PDO $conn, int $analystId, array $overrides = []): array
+{
+    $base = ['tenant_id' => null, 'require_ticket' => false, 'include_internal' => true];
+    if (isMultiTenant($conn)) {
+        $ids = array_values(array_unique(array_map('intval', getAccessibleTenantIds($conn, $analystId))));
+        $base['tenant_ids']      = $ids;
+        $base['include_default'] = in_array(getDefaultTenantId($conn), $ids, true);
+    } else {
+        $base['tenant_ids']      = null;
+        $base['include_default'] = true;
+    }
+    return searchScopeForAnalyst($conn, $analystId, array_merge($base, $overrides));
+}
+
+/**
+ * The v1 resource each searchable module needs `read` on, for an API key.
+ * Documents need the documents resource; internal notes need ticket_notes.
+ */
+function searchApiModuleResources(): array
+{
+    return ['tickets' => 'tickets', 'tasks' => 'tasks', 'changes' => 'changes', 'problems' => 'problems',
+            'contracts' => 'contracts', 'projects' => 'projects', 'knowledge' => 'knowledge'];
+}
+
+/**
+ * The scope for a REST API key: never wider than the key, nor than its analyst.
+ *
+ * Modules = the analyst's grants now ∩ the modules whose resource the key may
+ * read. Companies = the key's effective company scope (apiEffectiveCompanyScope
+ * already narrowed it to the analyst's): null means every company, which on a
+ * multi-company install becomes an explicit list. Internal notes only with
+ * ticket_notes:read; documents only with documents:read.
+ *
+ * @param array $apiKey  the authenticated key: analyst_id, permissions, company_scope
+ */
+function searchScopeForApiKey(PDO $conn, array $apiKey): array
+{
+    $analystId = (int)($apiKey['analyst_id'] ?? 0);
+    $perms = $apiKey['permissions'] ?? [];
+    $can = fn(string $res) => isset($perms[$res]) && in_array('read', (array)$perms[$res], true);
+
+    $keyModules = [];
+    foreach (searchApiModuleResources() as $module => $res) if ($can($res)) $keyModules[] = $module;
+    $grants = modulesWithoutSwitchedOff($conn, getAnalystAllowedModules($conn, $analystId));
+    // Documents follow the modules of the records they hang off (their own
+    // clause), so through a key only records of these modules; a key without
+    // the documents resource gets no documents at all - below.
+    $modules = $grants === null ? $keyModules : array_values(array_intersect($keyModules, $grants));
+
+    $overrides = [
+        'tenant_id'        => null,
+        'require_ticket'   => false,
+        'include_internal' => $can('ticket_notes'),
+        'allowed_modules'  => array_values(array_unique($modules)),
+    ];
+    $scope = $apiKey['company_scope'] ?? null;
+    if (!isMultiTenant($conn)) {
+        $overrides['tenant_ids'] = null;
+        $overrides['include_default'] = true;
+    } else {
+        if ($scope === null) {
+            $ids = array_map('intval', $conn->query("SELECT id FROM tenants")->fetchAll(PDO::FETCH_COLUMN));
+        } elseif (is_array($scope)) {
+            $ids = array_values(array_unique(array_map('intval', $scope)));
+        } else {
+            $ids = [];   // anything else: no company. Fail closed.
+        }
+        $overrides['tenant_ids'] = $ids;
+        $overrides['include_default'] = in_array(getDefaultTenantId($conn), $ids, true);
+    }
+    require_once __DIR__ . '/../knowledge/visibility.php';
+    $overrides['knowledge_viewer'] = KnowledgeViewer::forApiKey($conn, $apiKey);
+
+    $out = searchScopeForAnalyst($conn, $analystId, $overrides);
+    if (!$can('documents')) {
+        $out['document_clause'] = [" AND sd.source_type <> 'document'", []];
+    }
+    return $out;
+}
+
+/**
+ * The groups this scope may search, in display order.
+ *
+ * @param array $scope  a scope from one of the builders above
+ * @return string[]
+ */
+function searchAllowedGroups(array $scope): array
+{
+    $mods = $scope['allowed_modules'] ?? null;
+    $out = [];
+    foreach (array_keys(searchGroups()) as $g) {
+        if ($g === 'documents') {
+            $docsOff = ($scope['document_clause'][0] ?? '') === " AND sd.source_type <> 'document'";
+            if (!$docsOff && (!function_exists('documentAccessibleTypes') || documentAccessibleTypes($mods))) $out[] = $g;
+            continue;
+        }
+        $module = $g === 'tickets' ? 'tickets' : ($g === 'knowledge' ? 'knowledge' : (searchRecordTypes()[searchSourceTypesForGroup($g)[0]]['module'] ?? $g));
+        if ($mods === null || in_array($module, $mods, true)) $out[] = $g;
+    }
+    return $out;
+}
