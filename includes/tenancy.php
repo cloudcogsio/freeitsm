@@ -1628,6 +1628,9 @@ function ticketsFollowCompanyMove(PDO $conn, array $ticketIds, ?int $tenantId): 
         if ($taskIds) {
             $tp = implode(',', array_fill(0, count($taskIds), '?'));
             $conn->prepare("UPDATE tasks SET tenant_id = ? WHERE id IN ($tp)")->execute(array_merge([$tenantId], $taskIds));
+            // Global Search: the moved tasks' rows carry the company they had.
+            require_once __DIR__ . '/search/records.php';
+            foreach ($taskIds as $tid) searchIndexRecordSafe($conn, SEARCH_SOURCE_TASK, $tid);
         }
     } catch (Exception $e) {
         error_log('ticketsFollowCompanyMove (tasks): ' . $e->getMessage());
