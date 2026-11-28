@@ -242,11 +242,10 @@
         }).join('');
     }
 
-    form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        if (window.FreeITSMSearchBox && window.FreeITSMSearchBox.isOpen && window.FreeITSMSearchBox.isOpen(input)) return;
-        go(input.value, true);
-    });
+    if (!window.FreeITSMSearchBox) {
+        // Without the pickers, the form submits here; with them, the box does (below).
+        form.addEventListener('submit', function (e) { e.preventDefault(); go(input.value, true); });
+    }
     document.addEventListener('click', function (e) {
         var el = e.target.closest('[data-q], [data-action]');
         if (!el || !(chipsEl.contains(el) || resultsEl.contains(el))) return;

@@ -88,6 +88,31 @@ try {
     } else {
         check('picker_data_single_company', [$pd['companies'], $pd['multi_company']], [[], false]);
     }
+
+    echo "Home page\n";
+    $off();
+    [, $body] = $get('index.php', $analyst);
+    check('landing_box_absent_when_off', str_contains($body, 'id="gs-landing"'), false);
+    check('...and no picker data on the page', str_contains($body, 'window.GS_DATA'), false);
+    $on();
+    [, $body] = $get('index.php', $analyst);
+    check('landing_box_present_when_on', str_contains($body, 'id="gs-landing"'), true);
+    check('...with the pickers loaded', str_contains($body, 'search-box.js?v='), true);
+    if (!isMultiTenant($conn)) {
+        check('landing_has_no_company_data_single_company', str_contains($body, '"multi_company":false'), true);
+    } else {
+        echo "  skip landing_has_no_company_data_single_company (multi-company install)\n";
+    }
+
+    echo "Ctrl-K\n";
+    $off();
+    [, $body] = $get('tickets/', $analyst);
+    check('palette_flag_false_when_off', str_contains($body, 'window.CP_GLOBAL_SEARCH = false'), true);
+    $on();
+    [, $body] = $get('tickets/', $analyst);
+    check('palette_flag_true_when_on', str_contains($body, 'window.CP_GLOBAL_SEARCH = true'), true);
+    [, $body] = $get('index.php', $analyst);
+    check('landing_loads_palette', str_contains($body, 'command-palette.js?v='), true);
 } finally {
     foreach ($sessions as $s) @unlink($s);
     if ($f) gsFixturesDrop($conn, $f);
