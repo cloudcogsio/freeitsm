@@ -171,6 +171,33 @@ function searchScopeForApiKey(PDO $conn, array $apiKey, bool $byKeyPermissions =
 }
 
 /**
+ * What the search box's pickers offer this analyst: the groups they may search
+ * (for in:), the companies they may access (for company:, none on a
+ * single-company install) and whether there is more than one company.
+ *
+ * @param int $analystId  who is searching
+ * @return array{groups: array<array{key:string,label:string}>, companies: array<array{id:int,name:string}>, multi_company: bool}
+ */
+function globalSearchPickerData(PDO $conn, int $analystId): array
+{
+    $multi = isMultiTenant($conn);
+    $groups = [];
+    foreach (searchAllowedGroups(searchScopeForAnalystAllCompanies($conn, $analystId)) as $g) {
+        $groups[] = ['key' => $g, 'label' => function_exists('t') ? t('search.groups.' . $g) : $g];
+    }
+    $companies = [];
+    if ($multi) {
+        $ids = array_values(array_unique(array_map('intval', getAccessibleTenantIds($conn, $analystId))));
+        if ($ids) {
+            $st = $conn->prepare("SELECT id, name FROM tenants WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY name");
+            $st->execute($ids);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $companies[] = ['id' => (int)$r['id'], 'name' => (string)$r['name']];
+        }
+    }
+    return ['groups' => $groups, 'companies' => $companies, 'multi_company' => $multi];
+}
+
+/**
  * The groups this scope may search, in display order.
  *
  * @param array $scope  a scope from one of the builders above
