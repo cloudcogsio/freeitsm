@@ -28,6 +28,7 @@
  */
 
 require_once __DIR__ . '/corpus.php';
+require_once __DIR__ . '/records.php';   // the record-type registry and its visibility clause
 
 /**
  * The shortest word this server will index. Read from the server rather than
@@ -189,7 +190,61 @@ function searchScopeForAnalyst(PDO $conn, int $analystId, array $overrides = [])
         $scope['document_clause'] = [" AND sd.source_type <> 'document'", []];
     }
 
+    // Tasks, changes, problems, contracts, projects and articles: judged on
+    // their own table at query time (searchRecordVisibilityClause() fails
+    // closed per type on its own).
+    $scope['analyst_id']    = (int)$analystId;
+    $scope['record_clause'] = searchRecordVisibilityClause($conn, (int)$analystId, $scope, 'sd');
+
     return $scope;
+}
+
+/**
+ * The company rule of a scope for one company column, NULL read as the Default
+ * company: " AND (col IN (...) OR col IS NULL)". ['', []] when the scope does
+ * no company filtering; " AND 1 = 0" for an empty company set.
+ *
+ * @param array $scope  a search scope (tenant_ids, else tenant_id, plus include_default)
+ * @param string $col  the qualified column, e.g. 't.tenant_id' (trusted); 'NULL' for a table without one
+ * @return array{0:string,1:array}
+ */
+function searchScopeCompanySql(array $scope, string $col): array {
+    $nullOk = !empty($scope['include_default']) ? " OR $col IS NULL" : '';
+    if (isset($scope['tenant_ids']) && is_array($scope['tenant_ids'])) {
+        $ids = array_values(array_unique(array_map('intval', $scope['tenant_ids'])));
+        if (!$ids) return [" AND 1 = 0", []];
+        return [" AND ($col IN (" . implode(',', array_fill(0, count($ids), '?')) . ")$nullOk)", $ids];
+    }
+    if (!empty($scope['tenant_id'])) {
+        return [" AND ($col = ?$nullOk)", [(int)$scope['tenant_id']]];
+    }
+    return ['', []];
+}
+
+/**
+ * The source types a caller with these modules may see, as SQL.
+ *
+ * Tickets carry their messages, notes and attachments; Knowledge its articles;
+ * each record type its own module (searchRecordTypes()). Documents are always
+ * listed here because their own clause (documentSearchVisibilityClause) judges
+ * them by the records they hang off. Anything else - a type added later and not
+ * mapped - is left out. Fail closed.
+ *
+ * @param ?array $allowedModules  module keys; null = every module
+ * @param string $alias  the alias the calling query gives search_documents
+ * @return array{0:string,1:array}
+ */
+function searchModuleTypeClause(?array $allowedModules, string $alias = 'sd'): array {
+    if ($allowedModules === null) return ['', []];
+    $types = ['document'];   // SEARCH_SOURCE_DOCUMENT; that constant lives in documents_index.php, loaded only when needed
+    if (in_array('tickets', $allowedModules, true)) {
+        array_push($types, SEARCH_SOURCE_TICKET, SEARCH_SOURCE_EMAIL, SEARCH_SOURCE_NOTE, SEARCH_SOURCE_ATTACHMENT);
+    }
+    if (in_array('knowledge', $allowedModules, true)) $types[] = SEARCH_SOURCE_KB_ARTICLE;
+    foreach (searchRecordTypes() as $type => $def) {
+        if (in_array($def['module'], $allowedModules, true)) $types[] = $type;
+    }
+    return [" AND $alias.source_type IN (" . implode(',', array_fill(0, count($types), '?')) . ")", $types];
 }
 
 /**
@@ -203,13 +258,42 @@ function searchScopeToSql(array $scope, string $alias = 'sd'): array {
     $sql = '';
     $params = [];
 
-    if (!empty($scope['tenant_id'])) {
+    if (isset($scope['tenant_ids']) && is_array($scope['tenant_ids'])) {
+        // Every company this caller may see (Global Search). An empty set is a
+        // caller with no company at all: nothing, not even shared rows. Fail closed.
+        $ids = array_values(array_unique(array_map('intval', $scope['tenant_ids'])));
+        if (!$ids) {
+            $sql .= " AND 1 = 0";
+        } else {
+            $clause = "($alias.tenant_scope = 'shared' OR $alias.tenant_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")";
+            $params = array_merge($params, $ids);
+            if (!empty($scope['include_default'])) $clause .= " OR $alias.tenant_scope = 'default'";
+            $sql .= " AND " . $clause . ")";
+        }
+    } elseif (!empty($scope['tenant_id'])) {
         // 'shared' is always visible; 'default' only when this caller is in the
         // default company; otherwise the company must match exactly.
         $clause = "($alias.tenant_scope = 'shared' OR $alias.tenant_id = ?";
         $params[] = (int)$scope['tenant_id'];
         if (!empty($scope['include_default'])) $clause .= " OR $alias.tenant_scope = 'default'";
         $sql .= " AND " . $clause . ")";
+    }
+
+    // Module access: only source types whose module this caller may open. Only
+    // when the scope names its modules - a scope without the key (a test, a
+    // script) filters no types, as it always has.
+    if (array_key_exists('allowed_modules', $scope)) {
+        [$mSql, $mParams] = searchModuleTypeClause($scope['allowed_modules'], $alias);
+        $sql .= $mSql;
+        $params = array_merge($params, $mParams);
+    }
+
+    // Records that are not tickets (and knowledge articles): judged on their own
+    // table NOW - its company, members-only projects, knowledge visibility.
+    // Built in searchScopeForAnalyst(), where the reader is known.
+    if (!empty($scope['record_clause']) && is_array($scope['record_clause'])) {
+        $sql .= $scope['record_clause'][0];
+        foreach ($scope['record_clause'][1] as $p) $params[] = $p;
     }
 
     if (empty($scope['include_internal'])) {
@@ -305,10 +389,10 @@ function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opt
     // button, PATCH, the bulk triage sweeps) is covered here, in the one query they
     // all go through. Reported privately, October 2026.
     $liveParams = [];
-    if (!empty($scope['tenant_id'])) {
-        $delSql .= " AND (sd.ticket_id IS NULL OR t.tenant_id = ?"
-                 . (!empty($scope['include_default']) ? " OR t.tenant_id IS NULL" : '') . ")";
-        $liveParams[] = (int)$scope['tenant_id'];
+    [$cSql, $cParams] = searchScopeCompanySql($scope, 't.tenant_id');
+    if ($cSql !== '') {
+        $delSql .= " AND (sd.ticket_id IS NULL OR (1 = 1" . $cSql . "))";
+        $liveParams = array_merge($liveParams, $cParams);
     }
     // The department rule, judged on the ticket NOW, like the company above.
     if (!empty($scope['department_analyst'])) {

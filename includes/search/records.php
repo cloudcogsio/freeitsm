@@ -62,6 +62,76 @@ function searchRecordTypes(): array
 }
 
 /**
+ * The SQL that judges record rows (and knowledge articles) on their own table,
+ * at query time. ANDed onto the search WHERE by searchScopeToSql().
+ *
+ * One part per type: "not this type, OR this type and still visible":
+ *   - the record's company NOW (searchScopeCompanySql() on its tenant_id), so a
+ *     record moved to another company stops being found at once, whether or not
+ *     anything re-indexed it;
+ *   - projects: projectVisibleSql() - members-only projects stay hidden;
+ *   - knowledge articles: knowledgeVisibilitySql() with lifecycle 'unarchived',
+ *     the analyst list's rule (drafts in, archived out).
+ * A part that cannot be built becomes "not this type at all". Fail closed.
+ *
+ * @param int $analystId  who is searching
+ * @param array $scope  the scope so far: tenant_id / tenant_ids / include_default, optional knowledge_viewer
+ * @param string $alias  the alias the calling query gives search_documents
+ * @return array{0:string,1:array}
+ */
+function searchRecordVisibilityClause(PDO $conn, int $analystId, array $scope, string $alias = 'sd'): array
+{
+    $sql = '';
+    $params = [];
+    $exclude = function (string $type) use (&$sql, &$params, $alias): void {
+        $sql .= " AND $alias.source_type <> ?";
+        $params[] = $type;
+    };
+
+    foreach (searchRecordTypes() as $type => $def) {
+        try {
+            $have = searchRecordColumns($conn, $def['table']);
+            // A table without tenant_id (contracts before Verification) is all
+            // the Default company's: 'NULL' as the column reads exactly that way.
+            [$cSql, $cParams] = searchScopeCompanySql($scope, isset($have['tenant_id']) ? 'x.tenant_id' : 'NULL');
+            $extra = ''; $extraParams = [];
+            if ($type === SEARCH_SOURCE_PROJECT) {
+                require_once __DIR__ . '/../projects/visibility.php';
+                [$extra, $extraParams] = projectVisibleSql($conn, $analystId, 'x');
+            }
+            $sql .= " AND ($alias.source_type <> ? OR EXISTS (SELECT 1 FROM `{$def['table']}` x"
+                  . " WHERE x.id = $alias.source_id" . $cSql . $extra . "))";
+            $params = array_merge($params, [$type], $cParams, $extraParams);
+        } catch (Throwable $e) {
+            error_log('[searchRecordVisibilityClause] ' . $type . ': ' . $e->getMessage());
+            $exclude($type);
+        }
+    }
+
+    try {
+        require_once __DIR__ . '/../knowledge/visibility.php';
+        $viewer = $scope['knowledge_viewer'] ?? null;
+        if (!$viewer instanceof KnowledgeViewer) {
+            // Every-company scope: the same explicit company list the corpus
+            // filter uses (forApiKey is the explicit-scope constructor). One
+            // company: the analyst's own rule, as every other reader uses.
+            $viewer = (isset($scope['tenant_ids']) && is_array($scope['tenant_ids']))
+                ? KnowledgeViewer::forApiKey($conn, ['analyst_id' => $analystId, 'company_scope' => $scope['tenant_ids']])
+                : KnowledgeViewer::forAnalyst($conn, $analystId);
+        }
+        [$kSql, $kParams] = knowledgeVisibilitySql($conn, $viewer, 'x', ['lifecycle' => 'unarchived']);
+        $sql .= " AND ($alias.source_type <> ? OR EXISTS (SELECT 1 FROM knowledge_articles x"
+              . " WHERE x.id = $alias.source_id" . $kSql . "))";
+        $params = array_merge($params, [SEARCH_SOURCE_KB_ARTICLE], $kParams);
+    } catch (Throwable $e) {
+        error_log('[searchRecordVisibilityClause] kb_article: ' . $e->getMessage());
+        $exclude(SEARCH_SOURCE_KB_ARTICLE);
+    }
+
+    return [$sql, $params];
+}
+
+/**
  * The columns a table really has, so an install that has not run Database
  * Verification indexes what it can instead of failing. Cached per request.
  *
