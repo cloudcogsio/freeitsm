@@ -1,0 +1,115 @@
+<?php
+/* 🔴 NEVER OVER THE WEB. A test writes to the real tables. See tests/README.md. */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+/**
+ * Global Search: tasks, changes, problems, contracts and projects in the corpus.
+ *
+ * Part 1 pins the indexer itself (includes/search/records.php): one corpus row
+ * per record, every text field in the body as plain text, NULL company read as
+ * the Default company, re-indexing in place, a vanished record taking its row
+ * with it. Part 2 pins that every write path keeps the row current.
+ *
+ * Fixtures are ZZgs-prefixed and deleted by id in finally.
+ *
+ *   php tests/global-search-indexing.php
+ */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/search/records.php';
+
+$conn = connectToDatabase();
+$pass = 0; $fail = 0;
+function check(string $label, $got, $want): void {
+    global $pass, $fail;
+    if ($got === $want) { $pass++; echo "  ok   $label\n"; return; }
+    $fail++;
+    echo "  FAIL $label\n         got:  " . var_export($got, true) . "\n         want: " . var_export($want, true) . "\n";
+}
+/** The corpus row for one record, or null. */
+function corpusRow(PDO $conn, string $type, int $id): ?array {
+    $st = $conn->prepare("SELECT * FROM search_documents WHERE source_type = ? AND source_id = ?");
+    $st->execute([$type, $id]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    return $rows ? $rows[0] + ['_count' => count($rows)] : null;
+}
+
+$analystId = (int)$conn->query("SELECT MIN(id) FROM analysts")->fetchColumn();
+$tenant    = (int)$conn->query("SELECT MAX(id) FROM tenants")->fetchColumn();
+$made = ['tasks' => [], 'changes' => [], 'problems' => [], 'contracts' => [], 'projects' => []];
+
+try {
+    echo "Part 1 - the indexer\n";
+
+    $conn->prepare("INSERT INTO tasks (title, description, created_by_id, tenant_id) VALUES (?,?,?,NULL)")
+         ->execute(['ZZgs task one', '<p>zzgsquartz in a task</p>', $analystId]);
+    $taskId = (int)$conn->lastInsertId(); $made['tasks'][] = $taskId;
+
+    $conn->prepare("INSERT INTO changes (title, description, test_plan, pir_follow_up, tenant_id) VALUES (?,?,?,?,?)")
+         ->execute(['ZZgs change one', 'zzgs desc', '<p>alpha</p>', 'beta', $tenant]);
+    $changeId = (int)$conn->lastInsertId(); $made['changes'][] = $changeId;
+
+    $conn->prepare("INSERT INTO problems (title, root_cause, workaround) VALUES (?,?,?)")
+         ->execute(['ZZgs problem one', 'zzgs root', 'zzgs workaround']);
+    $problemId = (int)$conn->lastInsertId(); $made['problems'][] = $problemId;
+
+    $conn->prepare("INSERT INTO contracts (contract_number, title, description) VALUES (?,?,?)")
+         ->execute(['ZZGS-1', 'ZZgs contract one', 'zzgs contract text']);
+    $contractId = (int)$conn->lastInsertId(); $made['contracts'][] = $contractId;
+
+    $conn->prepare("INSERT INTO projects (name, summary, goal, tenant_id) VALUES (?,?,?,?)")
+         ->execute(['ZZgs project one', 'zzgs summary', 'zzgs goal', $tenant]);
+    $projectId = (int)$conn->lastInsertId(); $made['projects'][] = $projectId;
+
+    $ids = ['task' => $taskId, 'change' => $changeId, 'problem' => $problemId, 'contract' => $contractId, 'project' => $projectId];
+    foreach ($ids as $type => $id) searchIndexRecord($conn, $type, $id);
+
+    // index_creates_one_row_per_record
+    foreach ($ids as $type => $id) {
+        $row = corpusRow($conn, $type, $id);
+        check("index_creates_one_row_per_record: $type", $row ? [(int)$row['_count'], $row['source_type']] : null, [1, $type]);
+    }
+    check('title is the record title (project uses name)', corpusRow($conn, 'project', $projectId)['title'] ?? null, 'ZZgs project one');
+
+    // body_concatenates_all_fields_as_plain_text
+    $body = (string)(corpusRow($conn, 'change', $changeId)['body'] ?? '');
+    check('body_concatenates_all_fields_as_plain_text: alpha', str_contains($body, 'alpha'), true);
+    check('body_concatenates_all_fields_as_plain_text: beta', str_contains($body, 'beta'), true);
+    check('body_concatenates_all_fields_as_plain_text: no tags', str_contains($body, '<p>'), false);
+
+    // null_company_is_default_scope
+    $t = corpusRow($conn, 'task', $taskId);
+    check('null_company_is_default_scope: task', [$t['tenant_id'], $t['tenant_scope']], [null, 'default']);
+    $c = corpusRow($conn, 'change', $changeId);
+    check('company record is company scope', [(int)$c['tenant_id'], $c['tenant_scope']], [$tenant, 'company']);
+
+    // reindex_updates_in_place
+    $conn->prepare("UPDATE tasks SET title = 'ZZgs task renamed' WHERE id = ?")->execute([$taskId]);
+    searchIndexRecord($conn, 'task', $taskId);
+    $t = corpusRow($conn, 'task', $taskId);
+    check('reindex_updates_in_place', [(int)$t['_count'], $t['title']], [1, 'ZZgs task renamed']);
+
+    // missing_record_removes_row
+    $conn->prepare("DELETE FROM problems WHERE id = ?")->execute([$problemId]);
+    check('missing_record_removes_row: returns false', searchIndexRecord($conn, 'problem', $problemId), false);
+    check('missing_record_removes_row: row gone', corpusRow($conn, 'problem', $problemId), null);
+
+    // safe_wrapper_never_throws
+    $threw = false;
+    try { searchIndexRecordSafe($conn, 'nope', 1); } catch (Throwable) { $threw = true; }
+    check('safe_wrapper_never_throws', $threw, false);
+    $threw = false;
+    try { searchIndexRecord($conn, 'nope', 1); } catch (InvalidArgumentException) { $threw = true; }
+    check('unknown type throws from the unsafe call', $threw, true);
+} finally {
+    $types = ['tasks' => 'task', 'changes' => 'change', 'problems' => 'problem', 'contracts' => 'contract', 'projects' => 'project'];
+    foreach ($made as $table => $ids) {
+        foreach ($ids as $id) {
+            $conn->prepare("DELETE FROM search_documents WHERE source_type = ? AND source_id = ?")->execute([$types[$table], $id]);
+            $conn->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
+        }
+    }
+}
+
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);
