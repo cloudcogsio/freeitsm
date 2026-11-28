@@ -99,9 +99,10 @@ function searchRecordVisibilityClause(PDO $conn, int $analystId, array $scope, s
                 require_once __DIR__ . '/../projects/visibility.php';
                 [$extra, $extraParams] = projectVisibleSql($conn, $analystId, 'x');
             }
+            [$dSql, $dParams] = searchScopeDateSql($scope, 'x.created_datetime');
             $sql .= " AND ($alias.source_type <> ? OR EXISTS (SELECT 1 FROM `{$def['table']}` x"
-                  . " WHERE x.id = $alias.source_id" . $cSql . $extra . "))";
-            $params = array_merge($params, [$type], $cParams, $extraParams);
+                  . " WHERE x.id = $alias.source_id" . $cSql . $extra . $dSql . "))";
+            $params = array_merge($params, [$type], $cParams, $extraParams, $dParams);
         } catch (Throwable $e) {
             error_log('[searchRecordVisibilityClause] ' . $type . ': ' . $e->getMessage());
             $exclude($type);
@@ -120,12 +121,22 @@ function searchRecordVisibilityClause(PDO $conn, int $analystId, array $scope, s
                 : KnowledgeViewer::forAnalyst($conn, $analystId);
         }
         [$kSql, $kParams] = knowledgeVisibilitySql($conn, $viewer, 'x', ['lifecycle' => 'unarchived']);
+        [$dSql, $dParams] = searchScopeDateSql($scope, 'x.created_datetime');
         $sql .= " AND ($alias.source_type <> ? OR EXISTS (SELECT 1 FROM knowledge_articles x"
-              . " WHERE x.id = $alias.source_id" . $kSql . "))";
-        $params = array_merge($params, [SEARCH_SOURCE_KB_ARTICLE], $kParams);
+              . " WHERE x.id = $alias.source_id" . $kSql . $dSql . "))";
+        $params = array_merge($params, [SEARCH_SOURCE_KB_ARTICLE], $kParams, $dParams);
     } catch (Throwable $e) {
         error_log('[searchRecordVisibilityClause] kb_article: ' . $e->getMessage());
         $exclude(SEARCH_SOURCE_KB_ARTICLE);
+    }
+
+    // Documents: who may see them is documentSearchVisibilityClause()'s job; only
+    // the created date is added here, and only when one was asked for.
+    [$dSql, $dParams] = searchScopeDateSql($scope, 'x.created_datetime');
+    if ($dSql !== '') {
+        $sql .= " AND ($alias.source_type <> 'document' OR EXISTS (SELECT 1 FROM documents x"
+              . " WHERE x.id = $alias.source_id" . $dSql . "))";
+        $params = array_merge($params, $dParams);
     }
 
     return [$sql, $params];

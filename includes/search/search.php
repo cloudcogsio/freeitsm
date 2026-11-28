@@ -364,8 +364,104 @@ function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opt
         return array_merge($empty, ['reason' => 'no_usable_terms']);
     }
 
+    $titleOnly = !empty($opts['title_only']);
+    $cols = $titleOnly ? 'sd.title' : 'sd.title, sd.body';
+    ['join' => $joinSql, 'where' => $where, 'args' => $args] = searchCorpusWhere($conn, $parsed, $scope, $titleOnly);
+
+    // What one result is: a ticket (every row on it collapses to the ticket, and
+    // a row on no ticket stands alone) - or, for Global Search, a record of any
+    // type, where documents stay documents even when attached to a ticket.
+    $byRecord = ($opts['group_by'] ?? 'ticket') === 'record';
+    $grpExpr  = $byRecord ? searchRecordKeySql('sd') : 'COALESCE(sd.ticket_id, -sd.id)';
+
+    // --- 1. how many match, and which page of them ---------------------------
+    $countSql = "SELECT COUNT(DISTINCT $grpExpr)
+                   FROM search_documents sd $joinSql WHERE $where";
+    $st = $conn->prepare($countSql);
+    $st->execute($args);
+    $total = (int)$st->fetchColumn();
+    if ($total === 0) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
+
+    $rankSql = "SELECT $grpExpr AS grp,
+                       MAX(MATCH($cols) AGAINST (? IN BOOLEAN MODE)) AS score
+                  FROM search_documents sd $joinSql
+                 WHERE $where
+                 GROUP BY grp
+                 ORDER BY score DESC, grp DESC
+                 LIMIT $limit OFFSET $offset";
+    $st = $conn->prepare($rankSql);
+    $st->execute(array_merge([$parsed['expr']], $args));
+    $groups = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$groups) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
+
+    // --- 2. the matching rows for just that page -----------------------------
+    $grpIds = array_map(fn($g) => $byRecord ? (string)$g['grp'] : (int)$g['grp'], $groups);
+    $in     = implode(',', array_fill(0, count($grpIds), '?'));
+    $hitSql = "SELECT sd.id, sd.source_type, sd.source_id, sd.ticket_id, sd.title, sd.body,
+                      sd.is_internal, sd.source_datetime,
+                      $grpExpr AS grp,
+                      MATCH($cols) AGAINST (? IN BOOLEAN MODE) AS score
+                 FROM search_documents sd $joinSql
+                WHERE $where AND $grpExpr IN ($in)
+                ORDER BY score DESC";
+    $st = $conn->prepare($hitSql);
+    $st->execute(array_merge([$parsed['expr']], $args, $grpIds));
+
+    $byGroup = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $g = $byRecord ? (string)$r['grp'] : (int)$r['grp'];
+        $byGroup[$g][] = [
+            'source_type'     => $r['source_type'],
+            'source_id'       => (int)$r['source_id'],
+            'title'           => (string)$r['title'],
+            'snippet'         => searchSnippet((string)$r['body'], $parsed, $snipLen),
+            'is_internal'     => (bool)$r['is_internal'],
+            'source_datetime' => $r['source_datetime'],
+            'score'           => (float)$r['score'],
+        ];
+    }
+
+    $results = [];
+    foreach ($groups as $g) {
+        $id   = $byRecord ? (string)$g['grp'] : (int)$g['grp'];
+        $hits = $byGroup[$id] ?? [];
+        if ($byRecord) {
+            [$rType, $rId] = explode(':', $id, 2);
+            $results[] = [
+                'record_type' => $rType,
+                'record_id'   => (int)$rId,
+                'ticket_id'   => $rType === SEARCH_SOURCE_TICKET ? (int)$rId : null,
+                'score'       => (float)$g['score'],
+                'matched'     => array_values(array_unique(array_column($hits, 'source_type'))),
+                'hits'        => $hits,
+            ];
+            continue;
+        }
+        $results[] = [
+            'ticket_id' => $id > 0 ? $id : null,
+            'score'     => (float)$g['score'],
+            'matched'   => array_values(array_unique(array_column($hits, 'source_type'))),
+            'hits'      => $hits,
+        ];
+    }
+
+    return ['total' => $total, 'results' => $results, 'query' => $parsed, 'ok' => true, 'reason' => null];
+}
+
+/**
+ * The WHERE every corpus query shares: the MATCH, the scope, and the rules
+ * judged on the live tickets table (deleted, closed, company, department,
+ * created date). searchCorpusQuery() and searchCorpusModuleCounts() both use it,
+ * so a count can never be taken over a different set from its list.
+ *
+ * @param array $parsed  searchParseQuery()'s result (its expr is the first arg)
+ * @param array $scope  the scope structure
+ * @param bool $titleOnly  match the title index only
+ * @return array{join:string, where:string, args:array}
+ */
+function searchCorpusWhere(PDO $conn, array $parsed, array $scope, bool $titleOnly = false): array {
     // MATCH must name exactly the columns of a FULLTEXT index — hence two indexes.
-    $cols = !empty($opts['title_only']) ? 'sd.title' : 'sd.title, sd.body';
+    $cols = $titleOnly ? 'sd.title' : 'sd.title, sd.body';
     [$scopeSql, $scopeParams] = searchScopeToSql($scope, 'sd');
 
     // Deleted tickets stay out. The join is also what keeps ticket-level truth in
@@ -404,69 +500,122 @@ function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opt
         }
     }
 
+    // The created date of the PARENT record (Global Search's after:/before:):
+    // for a ticket's messages, notes and attachments that is the ticket's, so one
+    // ticket is never split across a date range. Records, articles and documents
+    // apply theirs inside record_clause (searchRecordVisibilityClause()).
+    [$dtSql, $dtParams] = searchScopeDateSql($scope, 't.created_datetime');
+    if ($dtSql !== '') {
+        $delSql .= " AND (sd.source_type NOT IN ('" . implode("','", searchTicketSourceTypes()) . "') OR (1 = 1" . $dtSql . "))";
+        $liveParams = array_merge($liveParams, $dtParams);
+    }
+
     $where = "MATCH($cols) AGAINST (? IN BOOLEAN MODE)" . $scopeSql . $delSql;
     $args  = array_merge([$parsed['expr']], $scopeParams, $liveParams);
+    return ['join' => $joinSql, 'where' => $where, 'args' => $args];
+}
 
-    // --- 1. how many tickets match, and which page of them ------------------
-    $countSql = "SELECT COUNT(DISTINCT COALESCE(sd.ticket_id, -sd.id))
-                   FROM search_documents sd $joinSql WHERE $where";
-    $st = $conn->prepare($countSql);
-    $st->execute($args);
-    $total = (int)$st->fetchColumn();
-    if ($total === 0) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
+/** The source types that belong to a ticket: its subject, messages, notes and attachment text. */
+function searchTicketSourceTypes(): array {
+    return [SEARCH_SOURCE_TICKET, SEARCH_SOURCE_EMAIL, SEARCH_SOURCE_NOTE, SEARCH_SOURCE_ATTACHMENT];
+}
 
-    $rankSql = "SELECT COALESCE(sd.ticket_id, -sd.id) AS grp,
-                       MAX(MATCH($cols) AGAINST (? IN BOOLEAN MODE)) AS score
-                  FROM search_documents sd $joinSql
-                 WHERE $where
-                 GROUP BY grp
-                 ORDER BY score DESC, grp DESC
-                 LIMIT $limit OFFSET $offset";
-    $st = $conn->prepare($rankSql);
-    $st->execute(array_merge([$parsed['expr']], $args));
-    $groups = $st->fetchAll(PDO::FETCH_ASSOC);
-    if (!$groups) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
+/**
+ * The results-page groups and the source types in each. Documents are their own
+ * group: they belong to no single module, so they are not counted under the
+ * record they hang off.
+ *
+ * @return array<string,string[]>  group => source types, in display order
+ */
+function searchGroups(): array {
+    $groups = ['tickets' => searchTicketSourceTypes()];
+    foreach (searchRecordTypes() as $type => $def) $groups[$def['group']][] = $type;
+    $groups['knowledge'] = [SEARCH_SOURCE_KB_ARTICLE];
+    $groups['documents'] = ['document'];   // SEARCH_SOURCE_DOCUMENT
+    return $groups;
+}
 
-    // --- 2. the matching documents for just those tickets --------------------
-    $grpIds = array_map(fn($g) => (int)$g['grp'], $groups);
-    $in     = implode(',', array_fill(0, count($grpIds), '?'));
-    $hitSql = "SELECT sd.id, sd.source_type, sd.source_id, sd.ticket_id, sd.title, sd.body,
-                      sd.is_internal, sd.source_datetime,
-                      COALESCE(sd.ticket_id, -sd.id) AS grp,
-                      MATCH($cols) AGAINST (? IN BOOLEAN MODE) AS score
-                 FROM search_documents sd $joinSql
-                WHERE $where AND COALESCE(sd.ticket_id, -sd.id) IN ($in)
-                ORDER BY score DESC";
-    $st = $conn->prepare($hitSql);
-    $st->execute(array_merge([$parsed['expr']], $args, $grpIds));
+/** @return string[] the source types of one group; [] for an unknown group */
+function searchSourceTypesForGroup(string $group): array {
+    return searchGroups()[$group] ?? [];
+}
 
-    $byGroup = [];
+/** @return ?string the group a source type belongs to, or null */
+function searchGroupForSourceType(string $type): ?string {
+    foreach (searchGroups() as $g => $types) if (in_array($type, $types, true)) return $g;
+    return null;
+}
+
+/**
+ * SQL naming the record a corpus row belongs to, e.g. 'ticket:42', 'task:7',
+ * 'document:3'. A ticket's own rows collapse to the ticket; a document stays a
+ * document even when it is attached to one.
+ *
+ * @param string $alias  the alias the calling query gives search_documents
+ */
+function searchRecordKeySql(string $alias = 'sd'): string {
+    $t = "'" . implode("','", searchTicketSourceTypes()) . "'";
+    return "(CASE WHEN $alias.source_type IN ($t) AND $alias.ticket_id IS NOT NULL"
+         . " THEN CONCAT('ticket:', $alias.ticket_id)"
+         . " ELSE CONCAT($alias.source_type, ':', $alias.source_id) END)";
+}
+
+/**
+ * The created-date range of a scope for one column: created_from_utc
+ * (inclusive) and created_to_utc (exclusive), both 'Y-m-d H:i:s' UTC.
+ *
+ * @param array $scope  a search scope
+ * @param string $col  the qualified column (trusted)
+ * @return array{0:string,1:array}
+ */
+function searchScopeDateSql(array $scope, string $col): array {
+    $sql = ''; $params = [];
+    if (!empty($scope['created_from_utc'])) { $sql .= " AND $col >= ?"; $params[] = (string)$scope['created_from_utc']; }
+    if (!empty($scope['created_to_utc']))   { $sql .= " AND $col < ?";  $params[] = (string)$scope['created_to_utc']; }
+    return [$sql, $params];
+}
+
+/**
+ * How many RECORDS match in each results-page group, and the best score in
+ * each, in one query over the same WHERE as searchCorpusQuery(). Groups are
+ * sorted strongest first.
+ *
+ * @param string $rawQuery  the search text - untrusted
+ * @param array $scope  the scope structure
+ * @return array{ok:bool, reason:?string, query:array, groups:array<string, array{total:int, best:float}>}
+ */
+function searchCorpusModuleCounts(PDO $conn, string $rawQuery, array $scope): array {
+    $out = ['ok' => false, 'reason' => null, 'query' => [], 'groups' => []];
+    if (!searchCorpusReady($conn)) return array_merge($out, ['reason' => 'not_ready']);
+    $parsed = searchParseQuery($rawQuery, searchMinTokenSize($conn));
+    $out['query'] = $parsed;
+    if ($parsed['expr'] === '' || ($parsed['terms'] === [] && $parsed['phrases'] === [])) {
+        return array_merge($out, ['reason' => 'no_usable_terms']);
+    }
+
+    $case = 'CASE';
+    $caseArgs = [];
+    foreach (searchGroups() as $g => $types) {
+        $case .= " WHEN sd.source_type IN (" . implode(',', array_fill(0, count($types), '?')) . ") THEN ?";
+        $caseArgs = array_merge($caseArgs, $types, [$g]);
+    }
+    $case .= ' END';
+
+    ['join' => $joinSql, 'where' => $where, 'args' => $args] = searchCorpusWhere($conn, $parsed, $scope);
+    $sql = "SELECT $case AS grp, COUNT(DISTINCT " . searchRecordKeySql('sd') . ") AS total,
+                   MAX(MATCH(sd.title, sd.body) AGAINST (? IN BOOLEAN MODE)) AS best
+              FROM search_documents sd $joinSql
+             WHERE $where
+             GROUP BY grp
+             HAVING grp IS NOT NULL
+             ORDER BY best DESC";
+    $st = $conn->prepare($sql);
+    $st->execute(array_merge($caseArgs, [$parsed['expr']], $args));
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $g = (int)$r['grp'];
-        $byGroup[$g][] = [
-            'source_type'     => $r['source_type'],
-            'source_id'       => (int)$r['source_id'],
-            'title'           => (string)$r['title'],
-            'snippet'         => searchSnippet((string)$r['body'], $parsed, $snipLen),
-            'is_internal'     => (bool)$r['is_internal'],
-            'source_datetime' => $r['source_datetime'],
-            'score'           => (float)$r['score'],
-        ];
+        $out['groups'][(string)$r['grp']] = ['total' => (int)$r['total'], 'best' => (float)$r['best']];
     }
-
-    $results = [];
-    foreach ($groups as $g) {
-        $id   = (int)$g['grp'];
-        $hits = $byGroup[$id] ?? [];
-        $results[] = [
-            'ticket_id' => $id > 0 ? $id : null,
-            'score'     => (float)$g['score'],
-            'matched'   => array_values(array_unique(array_column($hits, 'source_type'))),
-            'hits'      => $hits,
-        ];
-    }
-
-    return ['total' => $total, 'results' => $results, 'query' => $parsed, 'ok' => true, 'reason' => null];
+    $out['ok'] = true;
+    return $out;
 }
 
 /**
