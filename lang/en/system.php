@@ -1000,6 +1000,28 @@ return [
         'prob_ticket'          => 'Ticket',
         'prob_why'             => 'Why not',
         'att_unsupported_note' => 'PDFs and older Office formats need an extraction service, which is not part of FreeITSM yet. Word, Excel, PowerPoint and plain text files are read without one.',
+
+        // Global Search: the record types it adds to the index, and its switch.
+        'src_task'            => 'Tasks',
+        'src_change'          => 'Changes',
+        'src_problem'         => 'Problems',
+        'src_contract'        => 'Contracts',
+        'src_project'         => 'Projects',
+        'src_document'        => 'Document text',
+        'records'             => 'tasks, changes, problems, contracts and projects indexed',
+        'not_indexed_records' => '{records} tasks, changes, problems, contracts and projects are not in the index. Rebuild to add them.',
+        'rebuilding_records'  => 'Rebuilding… {what}: {done} indexed.',
+        'rebuilding_final'    => 'Rebuilding… knowledge articles, then tidying up.',
+        'rebuilt_records'     => 'Also indexed {records} tasks, changes, problems, contracts and projects.',
+        'global' => [
+            'heading'       => 'Global Search',
+            'intro'         => 'One search across tickets, tasks, changes, problems, contracts, projects, knowledge and documents, from a box on the home page and from Ctrl-K. Off until you switch it on.',
+            'enable'        => 'Switch on Global Search for every analyst',
+            'save'          => 'Save',
+            'saved'         => 'Saved.',
+            'rebuild_first' => 'Rebuild the index once (below) so that tasks, changes, problems, contracts and projects created before this version can be found.',
+            'failed'        => 'The setting could not be saved.',
+        ],
     ],
 
     // Database verification page (system/db-verify/index.php)
