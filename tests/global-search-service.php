@@ -75,6 +75,9 @@ try {
     check('company_narrows: A task in', in_array('task:' . $f['task']['A'], $got, true), true);
     check('...B task out', in_array('task:' . $f['task']['B'], $got, true), false);
     check('...shared article still in', in_array('kb_article:' . $f['article']['shared'], $got, true), true);
+    // A staff-only article is is_internal in the corpus, but it is not an internal note.
+    $kb = array_values(array_filter($svc($sFull, "in:knowledge $W")['results'] ?? [], fn($x) => $x['id'] === $f['article']['shared']))[0] ?? null;
+    check('an_internal_audience_article_is_not_an_internal_note', $kb['internal'] ?? 'missing', false);
     check('...Default (NULL) task out', in_array('task:' . $f['task']['null'], $got, true), false);
     // Two companies with the same name: company: means both of them, not whichever has the lower id.
     $conn->prepare("UPDATE tenants SET name = ? WHERE id = ?")->execute([$f['tenant_name']['A'], $f['tenant']['B']]);

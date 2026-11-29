@@ -193,7 +193,10 @@ class GlobalSearchService
                 'link'         => self::link($type, $id),
                 'snippet'      => (string)($best['snippet'] ?? ''),
                 'matched'      => $r['matched'],
-                'internal'     => !empty($best['is_internal']),
+                // An internal NOTE on a ticket. The corpus also marks staff-only
+                // knowledge articles is_internal (for a future portal search);
+                // that is not a note, so it gets no badge.
+                'internal'     => ($best['source_type'] ?? '') === SEARCH_SOURCE_NOTE && !empty($best['is_internal']),
             ];
         }
         return $out;

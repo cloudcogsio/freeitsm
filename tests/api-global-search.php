@@ -119,6 +119,8 @@ try {
               in_array($f['article']['shared'], array_column($body['data']['results'] ?? [], 'id'), true), true);
         [, $body] = $get($all, 'q=' . urlencode('in:tickets zzgsnote') . '&limit=100');
         check('POSITIVE CONTROL: with ticket_notes:read the internal one is found', in_array($tix['internal'], array_column($body['data']['results'] ?? [], 'id'), true), true);
+        $flags = array_column($body['data']['results'] ?? [], 'internal', 'id');
+        check('...flagged internal only where an internal note matched', [$flags[$tix['internal']] ?? 'missing', $flags[$tix['public']] ?? 'missing'], [true, false]);
     } finally {
         foreach ($tix as $t) {
             $conn->prepare("DELETE FROM search_documents WHERE ticket_id = ?")->execute([$t]);
