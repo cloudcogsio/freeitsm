@@ -48,7 +48,7 @@ try {
     echo "Fail closed\n";
     // A scope with no analyst (hand-built, or a builder bug) must not see members-only projects.
     $noAnalyst = searchScopeForAnalystAllCompanies($conn, $onlyA);
-    unset($noAnalyst['analyst_id']);
+    unset($noAnalyst['analyst_id'], $noAnalyst['record_clause']);   // the service builds the clause itself
     $got = ids($svc($noAnalyst, "in:projects $W", ['limit' => 100]));
     check('scope_without_analyst_hides_members_only_projects', in_array('project:' . $f['project']['private'], $got, true), false);
     check('POSITIVE CONTROL: ...and still finds an ordinary project', in_array('project:' . $f['project']['A'], $got, true), true);
@@ -76,12 +76,28 @@ try {
     check('...B task out', in_array('task:' . $f['task']['B'], $got, true), false);
     check('...shared article still in', in_array('kb_article:' . $f['article']['shared'], $got, true), true);
     check('...Default (NULL) task out', in_array('task:' . $f['task']['null'], $got, true), false);
+    // Two companies with the same name: company: means both of them, not whichever has the lower id.
+    $conn->prepare("UPDATE tenants SET name = ? WHERE id = ?")->execute([$f['tenant_name']['A'], $f['tenant']['B']]);
+    try {
+        $got = ids($svc($sFull, "company:\"{$f['tenant_name']['A']}\" in:tasks $W", ['limit' => 100]));
+        check('company_name_shared_by_two_searches_both: A task', in_array('task:' . $f['task']['A'], $got, true), true);
+        check('...B task', in_array('task:' . $f['task']['B'], $got, true), true);
+        $got = ids($svc($sA, "company:\"{$f['tenant_name']['A']}\" in:tasks $W", ['limit' => 100]));
+        check('...but only the ones this reader may see', in_array('task:' . $f['task']['B'], $got, true), false);
+    } finally {
+        $conn->prepare("UPDATE tenants SET name = ? WHERE id = ?")->execute([$f['tenant_name']['B'], $f['tenant']['B']]);
+    }
 
     echo "Groups and paging\n";
     $r = $svc($sFull, "in:tasks $W", ['limit' => 1]);
     check('single_group_is_flat_and_paged: total', [$r['group'] ?? null, $r['total'] ?? null, count($r['results'] ?? [])], ['tasks', 3, 1]);
     $r2 = $svc($sFull, "in:tasks $W", ['limit' => 1, 'offset' => 1]);
     check('...offset gives another record', ($r2['results'][0]['id'] ?? 0) !== ($r['results'][0]['id'] ?? 0), true);
+    // "More" pages by what the index ranked, not by the rows drawn: a record
+    // dropped while drawing (gone since the query) must not shift the next page.
+    check('next_offset_counts_ranked_records', [$r['next_offset'] ?? 'missing', $r2['next_offset'] ?? 'missing'], [1, 2]);
+    $r3 = $svc($sFull, "in:tasks $W", ['limit' => 1, 'offset' => 2]);
+    check('...null on the last page', array_key_exists('next_offset', $r3) ? $r3['next_offset'] : 'missing', null);
     for ($i = 0; $i < 3; $i++) {
         $conn->prepare("INSERT INTO tasks (title, description, created_by_id, tenant_id) VALUES (?,?,?,?)")
              ->execute(["ZZgs extra $i", "$W extra", $full, $f['tenant']['A']]);
@@ -98,6 +114,19 @@ try {
     $two = array_column($svc($sFull, "in:tasks in:changes $W")['groups'], 'group'); sort($two);
     check('two in: groups give grouped results', $two, ['changes', 'tasks']);
     check('a group the reader may not open is dropped', $svc(searchScopeForAnalystAllCompanies($conn, $full, ['allowed_modules' => ['tasks']]), "in:changes $W")['groups'], []);
+    // Full-text work per grouped search: one counts query, then rank + hits per
+    // group shown - no per-group COUNT the counts query already answered.
+    $counting = new class ('mysql:host=' . DB_SERVER . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USERNAME, DB_PASSWORD, dbConnectionOptions()) extends PDO {
+        public int $fulltext = 0;
+        public function prepare(string $query, array $options = []): PDOStatement|false {
+            if (str_contains($query, 'AGAINST')) $this->fulltext++;
+            return parent::prepare($query, $options);
+        }
+    };
+    $counting->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $res = GlobalSearchService::search($counting, searchScopeForAnalystAllCompanies($counting, $full), $W);
+    $shown = count($res['groups']);
+    check('grouped_search_full_text_queries: 1 + 2 per group', [$shown > 1, $counting->fulltext], [true, 1 + 2 * $shown]);
     check('unknown module notice reaches the result', in_array('unknown_module:widgets', $svc($sFull, "in:widgets $W")['notices'], true), true);
 
     echo "API key scope\n";

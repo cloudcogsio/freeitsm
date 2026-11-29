@@ -755,6 +755,7 @@ class ProjectsService
         $taskId = (int)$res['id'];
         $conn->prepare("UPDATE tasks SET tenant_id = ?, project_id = ?, project_stage_id = ?" . self::clearPlanPosition($conn) . " WHERE id = ?")
              ->execute([$project['tenant_id'], $projectId, $stageId, $taskId]);
+        searchIndexRecordSafe($conn, SEARCH_SOURCE_TASK, $taskId);   // saveTask() indexed it before the company above was set
         if (array_filter($contractor)) TasksService::saveTask($conn, $ctx, ['id' => $taskId] + $contractor);
         self::touch($conn, $projectId);
         return $taskId;

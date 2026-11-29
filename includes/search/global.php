@@ -56,22 +56,23 @@ function globalSearchSettingPut(PDO $conn, string $key, string $value): void
 }
 
 /**
- * The company `company:` names, if this caller may see it. A company that does
- * not exist and one the caller cannot reach give the same answer - null - so the
- * search never confirms that a company exists.
+ * The companies `company:` names that this caller may see - every one of them
+ * when two share the name, since the search cannot tell which was meant. A
+ * company that does not exist and one the caller cannot reach give the same
+ * answer - none - so the search never confirms that a company exists.
  *
  * @param string $name  as typed - matched case-insensitively against the whole name
  * @param int[] $tenantIds  the companies the caller may see
+ * @return int[]  in id order; empty when none
  */
-function searchResolveCompany(PDO $conn, string $name, array $tenantIds): ?int
+function searchResolveCompanies(PDO $conn, string $name, array $tenantIds): array
 {
     $ids = array_values(array_unique(array_map('intval', $tenantIds)));
-    if (!$ids || trim($name) === '') return null;
+    if (!$ids || trim($name) === '') return [];
     $st = $conn->prepare("SELECT id FROM tenants WHERE LOWER(name) = LOWER(?) AND id IN ("
-                         . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY id LIMIT 1");
+                         . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY id");
     $st->execute(array_merge([trim($name)], $ids));
-    $id = $st->fetchColumn();
-    return $id === false ? null : (int)$id;
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /**

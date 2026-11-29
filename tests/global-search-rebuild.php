@@ -71,6 +71,15 @@ try {
     check('...the index is current', searchIndexCurrent($conn), true);
     check('...records were indexed', $rowCount('change', $f['change']['B']), 1);
 
+    echo "One-call backfill (scripts/search_backfill.php)\n";
+    $conn->exec("DELETE FROM system_settings WHERE setting_key = '" . SEARCH_INDEX_VERSION_SETTING . "'");
+    searchBackfillRun($conn, ['limit' => 1]);
+    check('a sample run leaves the index not current', searchIndexCurrent($conn), false);
+    searchBackfillRun($conn, ['records' => false]);
+    check('...nor does a run without the record types', searchIndexCurrent($conn), false);
+    searchBackfillRun($conn);
+    check('full_backfill_run_marks_index_current', searchIndexCurrent($conn), true);
+
     $legacy = searchRebuildSlice($conn, 'tickets', 0);
     check('old_client_since_ticket_id_still_works', array_key_exists('last_ticket_id', $legacy) && array_key_exists('tickets_remaining', $legacy), true);
 

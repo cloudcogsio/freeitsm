@@ -238,7 +238,7 @@
             if (!current.results.length) { resultsEl.innerHTML = '<p class="gs-empty">' + esc(T('none')) + '</p>'; return; }
             var html = '<section class="gs-group"><h2>' + esc(T('group_count', { group: groupLabel(d.group), n: d.total })) + '</h2><ul>'
                      + current.results.map(function (r) { return row(r, terms); }).join('') + '</ul>';
-            if (current.results.length < d.total) html += '<button type="button" class="gs-more" data-action="more">' + esc(T('more')) + '</button>';
+            if (d.next_offset != null) html += '<button type="button" class="gs-more" data-action="more">' + esc(T('more')) + '</button>';
             resultsEl.innerHTML = html + '</section>';
             return;
         }
@@ -260,7 +260,7 @@
         var el = e.target.closest('[data-q], [data-action]');
         if (!el || !(chipsEl.contains(el) || resultsEl.contains(el))) return;
         e.preventDefault();
-        if (el.dataset.action === 'more') { run(current.q, current.results.length); return; }
+        if (el.dataset.action === 'more') { if (current.data && current.data.next_offset != null) run(current.q, current.data.next_offset); return; }
         if (el.dataset.action === 'company') {
             input.value = (input.value.trim() + ' company:').trim();
             input.focus();

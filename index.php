@@ -361,7 +361,7 @@ if ($globalSearchOn) $translationNamespaces[] = 'search';
         window.GS_DATA = <?php echo json_encode(globalSearchPickerData(connectToDatabase(), (int)$_SESSION['analyst_id']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;
     </script>
     <script src="assets/js/search-box.js?v=2"></script>
-    <script src="assets/js/global-search.js?v=2"></script>
+    <script src="assets/js/global-search.js?v=3"></script>
     <script>
         // Enter goes to the results page; the box's pickers work here too.
         window.FreeITSMSearchBox.attach(document.getElementById('gs-landing-input'), window.GS_DATA, {

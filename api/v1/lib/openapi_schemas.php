@@ -8894,6 +8894,7 @@ return array (
         'results'        => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/GlobalSearchRecord'], 'description' => 'With exactly one in: - this page.'],
         'limit'          => ['type' => 'integer'],
         'offset'         => ['type' => 'integer'],
+        'next_offset'    => ['type' => 'integer', 'nullable' => true, 'description' => 'With exactly one in: - the offset of the next page; null on the last page.'],
       ],
     ],
     'Problem' =>

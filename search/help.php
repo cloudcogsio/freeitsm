@@ -103,7 +103,7 @@ $sections = ['overview' => 'What it searches', 'keywords' => 'Narrowing a search
                             <tr><td><code>in:</code></td><td>search one module (repeat it for several)</td><td><code>in:tasks invoice</code></td></tr>
                             <tr><td><code>after:</code></td><td>records created on or after a day</td><td><code>after:2026-01-01</code></td></tr>
                             <tr><td><code>before:</code></td><td>records created on or before a day</td><td><code>before:2026-03-31</code></td></tr>
-                            <?php if ($multi): ?><tr><td><code>company:</code></td><td>one company</td><td><code>company:"Acme Ltd"</code></td></tr><?php endif; ?>
+                            <?php if ($multi): ?><tr><td><code>company:</code></td><td>one company (every company of that name, if two share it)</td><td><code>company:"Acme Ltd"</code></td></tr><?php endif; ?>
                             <tr><td><code>"…"</code></td><td>an exact phrase</td><td><code>"credit note"</code></td></tr>
                             <tr><td><code>-word</code></td><td>leave out records with that word</td><td><code>invoice -draft</code></td></tr>
                         </tbody>

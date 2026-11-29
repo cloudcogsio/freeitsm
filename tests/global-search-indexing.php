@@ -159,6 +159,11 @@ try {
     check('service_update_reindexes: project', $title('project', $jid), 'ZZgs svc project 2');
     $ptask = ProjectsService::createTaskInProject($conn, $ctx, $jid, null, ['title' => 'ZZgs project task']); $made['tasks'][] = $ptask;
     check('project task is indexed', $has('task', $ptask), true);
+    $norm = fn($v) => $v === null ? null : (int)$v;
+    $prow = corpusRow($conn, 'task', $ptask);
+    check('project_task_corpus_company_matches_the_task',
+          $prow === null ? 'no row' : $norm($prow['tenant_id']),
+          $norm($conn->query("SELECT tenant_id FROM tasks WHERE id = " . (int)$ptask)->fetchColumn()));
     if ($tenant !== $default) {
         ProjectsService::moveProjectToCompany($conn, $ctx, $jid, $tenant);
         check('move_company_updates_tenant: project', (int)(corpusRow($conn, 'project', $jid)['tenant_id'] ?? 0), $tenant);

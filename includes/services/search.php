@@ -25,7 +25,8 @@ class GlobalSearchService
      * @param string $rawQuery  the box text, keywords included - untrusted
      * @param array $opts  limit (single group, 1-100, default 20), offset, top (per group, default 3), tz (IANA zone for after:/before:, default UTC)
      * @return array  ok, reason, notices, dropped, min_length, terms, single_company, and either
-     *                groups:[{group,total,results}] or group,total,results,limit,offset (exactly one in: group)
+     *                groups:[{group,total,results}] or group,total,results,limit,offset,next_offset (exactly one in: group;
+     *                next_offset null on the last page)
      */
     public static function search(PDO $conn, array $scope, string $rawQuery, array $opts = []): array
     {
@@ -44,22 +45,25 @@ class GlobalSearchService
         // company: one company out of the ones this scope may see.
         if ($kw['company'] !== null) {
             $pool = is_array($scope['tenant_ids'] ?? null) ? $scope['tenant_ids'] : [getDefaultTenantId($conn)];
-            $cid = searchResolveCompany($conn, $kw['company'], $pool);
-            if ($cid === null) {
+            $cids = searchResolveCompanies($conn, $kw['company'], $pool);
+            if (!$cids) {
                 $out['notices'][] = 'company_not_found';
                 $out['ok'] = true;
                 return $out;
             }
-            $scope['tenant_ids']      = [$cid];
+            $scope['tenant_ids']      = $cids;
             $scope['tenant_id']       = null;
-            $scope['include_default'] = $cid === getDefaultTenantId($conn);
+            $scope['include_default'] = in_array((int)getDefaultTenantId($conn), $cids, true);
         }
 
         // after: / before: - whole days in the reader's zone.
         [$scope['created_from_utc'], $scope['created_to_utc']] = self::dayRange($kw['after'], $kw['before'], $tz);
 
-        // The scope changed (company, dates): the record clause must say so too.
-        $scope['record_clause'] = searchRecordVisibilityClause($conn, (int)($scope['analyst_id'] ?? 0), $scope, 'sd');
+        // The record clause is judged on company and dates: when a keyword
+        // changed either (or the caller sent none), build it for this scope.
+        if ($kw['company'] !== null || $kw['after'] || $kw['before'] || empty($scope['record_clause'])) {
+            $scope['record_clause'] = searchRecordVisibilityClause($conn, (int)($scope['analyst_id'] ?? 0), $scope, 'sd');
+        }
 
         // in: - only groups this reader may open.
         $allowed = searchAllowedGroups($scope);
@@ -81,12 +85,16 @@ class GlobalSearchService
             $out = self::withQuery($out, $res);
             if (!$res['ok']) return $out;
             unset($out['groups']);
+            // The next page starts after what the index ranked, not after the
+            // rows drawn: decorate() drops a record deleted since the query.
+            $next = $offset + count($res['results']);
             return $out + [
-                'group'   => $groups[0],
-                'total'   => $res['total'],
-                'results' => self::decorate($conn, $res['results']),
-                'limit'   => $limit,
-                'offset'  => $offset,
+                'group'       => $groups[0],
+                'total'       => $res['total'],
+                'results'     => self::decorate($conn, $res['results']),
+                'limit'       => $limit,
+                'offset'      => $offset,
+                'next_offset' => $next < $res['total'] ? $next : null,
             ];
         }
 
@@ -97,7 +105,7 @@ class GlobalSearchService
         foreach ($counts['groups'] as $g => $info) {
             if (!in_array($g, $groups, true) || $info['total'] <= 0) continue;
             $res = searchCorpusQuery($conn, $text, array_merge($scope, ['source_types' => searchSourceTypesForGroup($g)]),
-                                     ['limit' => $top, 'group_by' => 'record']);
+                                     ['limit' => $top, 'group_by' => 'record', 'skip_count' => true]);   // counted above
             $out['groups'][] = ['group' => $g, 'total' => $info['total'], 'results' => self::decorate($conn, $res['results'] ?? [])];
         }
         return $out;

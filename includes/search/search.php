@@ -350,8 +350,9 @@ function searchScopeToSql(array $scope, string $alias = 'sd'): array {
  *
  * @param string $rawQuery  the search text as the user typed it - untrusted
  * @param array $scope  the scope structure built by searchScopeForAnalyst()
- * @param array $opts limit, offset, title_only, snippet_chars
- * @return array{total:int,results:array,query:array,ok:bool,reason:?string}
+ * @param array $opts limit, offset, title_only, snippet_chars, group_by ('ticket' | 'record'),
+ *                    skip_count (true: no COUNT query and total is null - for a caller that already counted)
+ * @return array{total:?int,results:array,query:array,ok:bool,reason:?string}
  */
 function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opts = []): array {
     $limit   = max(1, min(100, (int)($opts['limit']  ?? 20)));
@@ -382,11 +383,14 @@ function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opt
     $grpExpr  = $byRecord ? searchRecordKeySql('sd') : 'COALESCE(sd.ticket_id, -sd.id)';
 
     // --- 1. how many match, and which page of them ---------------------------
-    $countSql = "SELECT COUNT(DISTINCT $grpExpr)
-                   FROM search_documents sd $joinSql WHERE $where";
-    $st = $conn->prepare($countSql);
-    $st->execute($args);
-    $total = (int)$st->fetchColumn();
+    $total = null;
+    if (empty($opts['skip_count'])) {
+        $countSql = "SELECT COUNT(DISTINCT $grpExpr)
+                       FROM search_documents sd $joinSql WHERE $where";
+        $st = $conn->prepare($countSql);
+        $st->execute($args);
+        $total = (int)$st->fetchColumn();
+    }
     if ($total === 0) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
 
     $rankSql = "SELECT $grpExpr AS grp,
@@ -399,7 +403,7 @@ function searchCorpusQuery(PDO $conn, string $rawQuery, array $scope, array $opt
     $st = $conn->prepare($rankSql);
     $st->execute(array_merge([$parsed['expr']], $args));
     $groups = $st->fetchAll(PDO::FETCH_ASSOC);
-    if (!$groups) return array_merge($empty, ['ok' => true, 'query' => $parsed]);
+    if (!$groups) return array_merge($empty, ['ok' => true, 'query' => $parsed, 'total' => $total]);
 
     // --- 2. the matching rows for just that page -----------------------------
     $grpIds = array_map(fn($g) => $byRecord ? (string)$g['grp'] : (int)$g['grp'], $groups);

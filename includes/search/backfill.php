@@ -170,6 +170,14 @@ function searchBackfillRun(PDO $conn, array $opts = [], ?callable $progress = nu
         }
     }
 
+    // A whole run - every ticket, article and record type - has written what
+    // Global Search needs, so the index is current (as the staged rebuild's
+    // final stage records it). A sample or a partial run proves nothing.
+    if ($sinceId === 0 && $limit === 0 && $doArticles && $doRecords) {
+        require_once __DIR__ . '/global.php';
+        globalSearchSettingPut($conn, SEARCH_INDEX_VERSION_SETTING, (string)SEARCH_INDEX_VERSION);
+    }
+
     $counts['seconds'] = round(microtime(true) - $started, 2);
     return $counts;
 }

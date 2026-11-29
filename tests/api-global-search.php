@@ -59,7 +59,15 @@ try {
     $conn->exec("DELETE FROM system_settings WHERE setting_key = '" . GLOBAL_SEARCH_SETTING . "'");
     [$code] = $get($all, 'q=' . $W);
     check('off_returns_404', $code, 404);
+    $rootLists = function (string $raw) use ($base): bool {
+        $ch = curl_init("$base/api/v1/");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ["Authorization: Bearer $raw"]]);
+        $body = json_decode((string)curl_exec($ch), true) ?: [];
+        return in_array('GET /search', $body['data']['endpoints'] ?? [], true);
+    };
+    check('root_index_hides_search_while_off', $rootLists($all), false);
     globalSearchSettingPut($conn, GLOBAL_SEARCH_SETTING, '1');
+    check('...and lists it once on', $rootLists($all), true);
 
     echo "Requests\n";
     [$code, $body] = $get($all, 'q=');
