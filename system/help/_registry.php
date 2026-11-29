@@ -185,7 +185,7 @@ function getHelpTopics() {
                 ['id' => 'files',    'label' => 'Files desktop logo'],
                 ['id' => 'save',     'label' => 'Saving & resetting'],
             ],
-            'terms' => 'logo brand company name system name service desk page title browser tab bookmark letterhead export pdf watermark login screen background image portal home wallpaper sign-in files desktop corner interface modern classic brand colour color theme look header dark logo',
+            'terms' => 'logo brand company name system name service desk page title browser tab bookmark letterhead export pdf watermark login screen background image portal home wallpaper sign-in files desktop corner interface modern classic brand colour color theme look header dark logo welcome heading headline what would you like to do',
         ],
         'security' => [
             'hero' => 'Security',
