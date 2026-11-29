@@ -127,6 +127,10 @@ function entityLink(string $type, int $id): ?string {
         case 'help_unanswered':
             return 'system/help-assistant/#unanswered';
 
+        // Portal sign-ups waiting for an administrator (5.12.0) - one list, whatever the id.
+        case 'portal_registration':
+            return 'system/security/#portal-registrations';
+
         // Backups (#286): a setting changed, or a backup or a Verify failed - one page, whatever the id.
         case 'backup':
             return 'system/backups/';
@@ -146,6 +150,6 @@ function entityLinkTypes(): array {
         'ticket', 'task', 'problem', 'change',
         'asset', 'cmdb_object', 'knowledge_article', 'contract', 'domain', 'project',
         'person', 'company', 'supplier', 'supplier_contact', 'jml_case', 'help_unanswered', 'virt_connection', 'consumable',
-        'catalogue_request', 'backup',
+        'catalogue_request', 'portal_registration', 'backup',
     ];
 }

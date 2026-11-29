@@ -976,6 +976,9 @@ final class FilesRecycleService
     {
         try {
             $res = filesPurgeBytesIfUnused($conn, $key);
+        } catch (StorageRefused $e) {      // before StorageUnavailable: it is one
+            error_log("files: storage refused to delete stored bytes {$key}: " . $e->getMessage());
+            $res = 'failed';
         } catch (StorageUnavailable $e) {
             error_log("files: could not delete stored bytes {$key}: " . $e->getMessage());
             $res = 'unavailable';
@@ -1093,9 +1096,11 @@ final class FilesRecycleService
         $r = ['deleted' => 0, 'still_pending' => 0, 'refused' => 0];
         try {
             $st = $conn->prepare("SELECT storage_path, attempts FROM files_purge_pending
-                                   WHERE attempts < ? OR updated_datetime IS NULL OR updated_datetime < UTC_TIMESTAMP() - INTERVAL ? HOUR
+                                   WHERE attempts < ? OR updated_datetime IS NULL OR updated_datetime < UTC_TIMESTAMP() - INTERVAL ? MINUTE
                                    ORDER BY updated_datetime LIMIT " . (int)$limit);
-            $st->execute([self::PURGE_MAX_REFUSALS, self::PURGE_REFUSED_RETRY_HOURS]);
+            // Ten minutes short of the day: the hourly job starts a few seconds early or
+            // late, and "24 hours" exactly would slip a run - every 25 hours, not 24.
+            $st->execute([self::PURGE_MAX_REFUSALS, self::PURGE_REFUSED_RETRY_HOURS * 60 - 10]);
             $rows = $st->fetchAll(PDO::FETCH_KEY_PAIR);
         } catch (PDOException $e) {
             if (self::missingTable($e)) return $r;   // no queue yet means nothing is queued

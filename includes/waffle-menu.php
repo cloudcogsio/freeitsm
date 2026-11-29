@@ -1921,6 +1921,14 @@ function renderHeaderRight($analyst_name, $path_prefix) {
         .account-modal-close:hover { color: var(--text); }
 
         .account-modal-body { padding: 24px; }
+        /* GH #443: Kept signed in */
+        .kept-intro { margin: 0 0 12px; color: var(--text-muted); font-size: var(--font-size-md, 13px); }
+        .kept-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+        .kept-row:last-child { border-bottom: none; }
+        .devices-box { max-width: 560px; }
+        /* An account-modal rule makes strong white (it is the header's); the device name is body text. */
+        .kept-row strong { color: var(--text); font-size: var(--font-size-lg, 14px); }
+        .kept-meta { color: var(--text-muted); font-size: var(--font-size-sm, 12px); margin-top: 2px; }
 
         .account-modal-footer {
             padding: 16px 24px;
@@ -2101,6 +2109,11 @@ function renderHeaderRight($analyst_name, $path_prefix) {
                 <span><?php echo htmlspecialchars(t('common.account.trusted_device')); ?></span>
                 <span class="mfa-badge disabled" id="trustBadgeMenu"><?php echo htmlspecialchars(t('common.account.badge_off')); ?></span>
             </button>
+            <?php /* GH #443: Signed-in devices - every browser this analyst is signed in on, like Netflix's. */ ?>
+            <button class="user-menu-item" onclick="openSignedInDevices()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"></rect><rect x="17" y="8" width="5" height="12" rx="1"></rect><line x1="6" y1="18" x2="12" y2="18"></line></svg>
+                <span><?php echo htmlspecialchars(t('common.account.devices')); ?></span>
+            </button>
             <?php /* Switch to the portal (#81). Shown only when this analyst has a portal
                      account they could actually sign in to — see $__portalAccount above.
                      New tab on purpose: the analyst keeps whatever they were working on,
@@ -2176,6 +2189,22 @@ function renderHeaderRight($analyst_name, $path_prefix) {
                 <button class="acct-btn acct-btn-secondary" onclick="closeMfaModal()"><?php echo htmlspecialchars(t('common.close')); ?></button>
             </div>
         </div>
+    </div>
+
+    <?php /* GH #443: Signed-in devices - filled by openSignedInDevices() */ ?>
+    <div class="account-modal" id="devicesModal">
+        <div class="account-modal-box devices-box">
+            <div class="account-modal-header"><?php echo htmlspecialchars(t('common.account.devices_title')); ?></div>
+            <div class="account-modal-body">
+                <p class="kept-intro"><?php echo htmlspecialchars(t('common.account.devices_intro')); ?></p>
+                <div id="devicesList"><?php echo htmlspecialchars(t('common.loading')); ?></div>
+            </div>
+            <div class="account-modal-footer">
+                <button class="acct-btn acct-btn-secondary" id="devicesOthers" onclick="devicesSignOutOthers()"><?php echo htmlspecialchars(t('common.account.devices_sign_out_others')); ?></button>
+                <button class="acct-btn acct-btn-secondary" onclick="document.getElementById('devicesModal').classList.remove('active')"><?php echo htmlspecialchars(t('common.close')); ?></button>
+            </div>
+        </div>
+    </div>
     </div>
 
     <script src="<?php echo BASE_URL; ?>assets/js/vendor/qrcode.js?v=2.0.4"></script>
@@ -2333,6 +2362,53 @@ function renderHeaderRight($analyst_name, $path_prefix) {
                 }
             }
         } catch (e) {}
+    }
+
+    /* --- Signed-in devices (GH #443) --- */
+    // Every browser this analyst is signed in on, newest activity first; Sign out on each.
+    function keptEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function keptBrowser(ua) {
+        // A readable name for a user agent: browser on system. The full string is the title.
+        const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+        const o = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+        return (b && o) ? window.t('common.account.kept_browser_on', { browser: b, os: o }) : (b || o || window.t('common.account.kept_unknown'));
+    }
+    const devWhen = (utc) => utc ? waffleTrailFull(String(utc).replace(' ', 'T') + 'Z') : '';
+    async function openSignedInDevices() {
+        closeUserMenu();
+        document.getElementById('devicesModal').classList.add('active');
+        const box = document.getElementById('devicesList');
+        box.textContent = window.t('common.loading');
+        try {
+            const d = await fetch(_pathPrefix + 'api/myaccount/sessions.php', { credentials: 'same-origin' }).then(r => r.json());
+            if (!d.success) throw new Error(d.error || '');
+            document.getElementById('devicesOthers').hidden = !d.devices.some(x => !x.this_device);
+            box.innerHTML = d.devices.length ? d.devices.map(x => `<div class="kept-row">
+                    <div><strong title="${keptEsc(x.user_agent)}">${keptEsc(keptBrowser(x.user_agent))}</strong>
+                        ${x.this_device ? ' <span class="mfa-badge enabled">' + keptEsc(window.t('common.account.kept_this')) + '</span>' : ''}
+                        ${x.kept_until ? ' <span class="mfa-badge disabled" title="' + keptEsc(window.t('common.account.devices_kept_title')) + '">' + keptEsc(window.t('common.account.devices_kept', { until: devWhen(x.kept_until) })) + '</span>' : ''}
+                        <div class="kept-meta">${keptEsc(window.t('common.account.devices_meta', { ip: x.ip_address || '-', signed_in: devWhen(x.signed_in), last_seen: devWhen(x.last_seen) }))}</div></div>
+                    ${x.this_device ? '' : `<button class="acct-btn acct-btn-secondary" onclick="devicesSignOut(${+x.id})">${keptEsc(window.t('common.account.devices_sign_out'))}</button>`}</div>`).join('')
+                : '<p class="kept-meta">' + keptEsc(window.t('common.account.devices_none')) + '</p>';
+        } catch (e) {
+            box.textContent = window.t('common.account.kept_failed');
+        }
+    }
+    async function devicesPost(body) {
+        const d = await fetch(_pathPrefix + 'api/myaccount/sessions.php', {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }).then(r => r.json()).catch(() => ({ success: false }));
+        if (typeof showToast === 'function') {
+            showToast(d.success ? window.t('common.account.devices_done') : window.t('common.account.kept_failed'), d.success ? 'success' : 'error');
+        }
+        openSignedInDevices();
+    }
+    function devicesSignOut(id) { devicesPost({ action: 'sign_out', id }); }
+    async function devicesSignOutOthers() {
+        const ok = typeof window.showConfirm === 'function'
+            ? await window.showConfirm({ title: window.t('common.account.devices_others_title'), message: window.t('common.account.devices_others_msg'), okLabel: window.t('common.account.devices_sign_out'), okClass: 'danger' })
+            : window.confirm(window.t('common.account.devices_others_msg'));
+        if (ok) devicesPost({ action: 'sign_out_others' });
     }
 
     /* --- MFA Modal --- */
