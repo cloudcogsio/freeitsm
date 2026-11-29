@@ -49,7 +49,7 @@ $pickerData = globalSearchPickerData($conn, (int)$_SESSION['analyst_id']);
     <script src="<?php echo BASE_URL; ?>assets/js/i18n.js?v=4"></script>
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=29">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=97">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/global-search.css?v=1">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/global-search.css?v=2">
     <style>
         /* A neutral accent: Global Search belongs to no one module. */
         body { --accent: var(--gs-accent, #455a64); --accent-hover: var(--gs-accent-hover, #37474f); --on-accent: var(--gs-on-accent, #fff); }
@@ -57,9 +57,10 @@ $pickerData = globalSearchPickerData($conn, (int)$_SESSION['analyst_id']);
     <!-- Mobile layer LAST, after this page's own styles (Techniques §9). -->
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/mobile.css?v=196">
 </head>
-<body data-analyst-id="<?php echo (int)$_SESSION['analyst_id']; ?>">
+<body class="gs-results-page" data-analyst-id="<?php echo (int)$_SESSION['analyst_id']; ?>">
     <?php include __DIR__ . '/includes/header.php'; ?>
 
+    <div class="gs-scroll">
     <main class="gs-page">
         <form class="gs-box" id="gs-form" role="search" autocomplete="off">
             <svg class="gs-box-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -73,6 +74,7 @@ $pickerData = globalSearchPickerData($conn, (int)$_SESSION['analyst_id']);
         <div class="gs-notices" id="gs-notices" aria-live="polite"></div>
         <div class="gs-results" id="gs-results"></div>
     </main>
+    </div>
 
     <?php echo Tz::scriptTag(); ?>
     <script src="<?php echo BASE_URL; ?>assets/js/tz.js?v=5"></script>

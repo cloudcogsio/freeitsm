@@ -79,7 +79,7 @@ if ($globalSearchOn) $translationNamespaces[] = 'search';
     <script src="assets/js/i18n.js?v=4"></script>
     <link rel="stylesheet" href="assets/css/theme.css?v=29">
     <link rel="stylesheet" href="assets/css/inbox.css?v=97">
-    <?php if ($globalSearchOn): ?><link rel="stylesheet" href="assets/css/global-search.css?v=1"><?php endif; ?>
+    <?php if ($globalSearchOn): ?><link rel="stylesheet" href="assets/css/global-search.css?v=2"><?php endif; ?>
     <style>
         body {
             background: var(--login-bg, linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%));
