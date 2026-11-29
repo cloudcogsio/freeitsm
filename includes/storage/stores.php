@@ -342,6 +342,25 @@ function storeSaveUpload(PDO $conn, string $store, string $dir, array $file, arr
 }
 
 /**
+ * uploadStoreLocalFile() into a store: a REST upload assembled on the server (GH #416).
+ * Same result and errors as storeSaveUpload().
+ */
+function storeSaveLocalFile(PDO $conn, string $store, string $dir, string $sourcePath, string $originalName,
+                            array $allowed = UPLOAD_TYPES_ATTACHMENT, ?int $maxBytes = null): array
+{
+    $local = storeActive($conn, $store) instanceof LocalDriver;
+    $r = uploadStoreLocalFile($sourcePath, $originalName, storeWorkDir($conn, $store, $dir), $allowed, $maxBytes);
+    $r['key'] = storeJoinKey($dir, $r['stored_name']);
+    storeCheckKey($r['key']);
+    $r['sha256'] = hash_file('sha256', $r['path']);
+    if (!$local) {
+        storeFinishStaged($conn, $store, $r['key'], $r['path']);
+        $r['path'] = null;
+    }
+    return $r;
+}
+
+/**
  * uploadStoreBytes() into a store. Same result, plus 'key' (null when not stored) and
  * 'path' null when it went to S3. A store that cannot be reached is reported like a
  * failed write ('stored' false, a reason), as uploadStoreBytes() reports a full disk.
