@@ -151,13 +151,15 @@ class TicketParticipants
             if ((int)$person['is_active'] !== 1) {
                 throw new ServiceError('validation', 'inactive', 'This person has left, so cannot be added.');
             }
+            // Every address the person has (#308 linked addresses too), for both checks:
+            // a linked address that is an analyst's was let through before PR #440's merge.
             foreach (self::personAddresses($conn, $userId, $person['email']) as $a) {
                 if (self::isMailboxAddress($conn, $a)) {
                     throw new ServiceError('validation', 'mailbox_address', 'That is one of this service desk\'s own mailbox addresses.');
                 }
-            }
-            if ($person['email'] !== null && self::isAnalystAddress($conn, (string)$person['email'])) {
-                throw new ServiceError('validation', 'analyst_address', 'That is an analyst\'s address. Analysts follow a ticket with Watch.');
+                if (self::isAnalystAddress($conn, $a)) {
+                    throw new ServiceError('validation', 'analyst_address', 'That is an analyst\'s address. Analysts follow a ticket with Watch.');
+                }
             }
             $otherCompany = self::otherCompany($conn, $person, $ticket);
 
@@ -337,8 +339,8 @@ class TicketParticipants
 
     /**
      * 404 for a ticket the actor cannot see, or that does not exist - "not found",
-     * never "not yours". (analystCanAccessTicket() alone is a company check, true for
-     * any id on a single-company install.)
+     * never "not yours". The ticket must exist AND pass analystCanAccessTicket()
+     * (department and company), which on its own says yes to an id that does not exist.
      */
     private static function assertActorSees(PDO $conn, ActorContext $ctx, int $ticketId): void
     {
@@ -380,7 +382,7 @@ class TicketParticipants
     {
         if ($userId !== null && $userId > 0) {
             self::personRow($conn, $userId);
-            if (!analystCanAccessUser($conn, $ctx->actorId, $userId)) {
+            if (!self::actorSeesPerson($conn, $ctx, $userId)) {
                 throw new ServiceError('not_found', 'not_found', 'Person not found.');
             }
             return $userId;
@@ -400,16 +402,59 @@ class TicketParticipants
         }
         $found = userIdForEmail($conn, $norm);
         if ($found !== null) {
-            if (!analystCanAccessUser($conn, $ctx->actorId, $found)) {
+            if (!self::actorSeesPerson($conn, $ctx, $found)) {
                 throw new ServiceError('not_found', 'not_found', 'Person not found.');
             }
             return $found;
         }
+        // A new person goes into the company their address belongs to - which must be
+        // one the actor can reach, or the person would be created out of sight (and the
+        // next attempt answer "not found"). Checked before $create, so preview() and
+        // add() answer the same (added when PR #440 was merged).
+        $tenant = resolveTenantForNewUser($conn, $norm);
+        if (!self::actorReachesTenant($conn, $ctx, $tenant)) {
+            throw new ServiceError('not_found', 'not_found', 'Person not found.');
+        }
         if (!$create) return null;
         // A new person, exactly as a new requester is created (TicketsService::create).
         $conn->prepare("INSERT INTO users (email, display_name, tenant_id, created_at) VALUES (?, '', ?, UTC_TIMESTAMP())")
-             ->execute([$norm, resolveTenantForNewUser($conn, $norm)]);
+             ->execute([$norm, $tenant]);
         return (int)$conn->lastInsertId();
+    }
+
+    /**
+     * May the actor see this person? The analyst's rule (analystCanAccessUser), AND
+     * the API key's companies when it is narrowed to fewer than its analyst's.
+     *
+     * TRAP: analystCanAccessUser() alone is the ANALYST's reach. A REST key can be
+     * scoped to fewer companies ($ctx->companyScope); without this, a key scoped to
+     * company A could add - and so learn the name and email of - a person in company
+     * B that its analyst happens to see (found reviewing PR #440).
+     *
+     * @param int $userId  the person (users.id)
+     */
+    private static function actorSeesPerson(PDO $conn, ActorContext $ctx, int $userId): bool
+    {
+        if (!analystCanAccessUser($conn, $ctx->actorId, $userId)) return false;
+        if ($ctx->companyScope === null || !isMultiTenant($conn)) return true;
+        $s = $conn->prepare("SELECT tenant_id FROM users WHERE id = ?");
+        $s->execute([$userId]);
+        $t = $s->fetchColumn();
+        $tenant = ($t === null || $t === false) ? getDefaultTenantId($conn) : (int)$t;
+        return in_array($tenant, array_map('intval', $ctx->companyScope), true);
+    }
+
+    /**
+     * Could the actor reach a person in this company? null = the Default company.
+     *
+     * @param ?int $tenantId  the company a new person would be filed in
+     */
+    private static function actorReachesTenant(PDO $conn, ActorContext $ctx, ?int $tenantId): bool
+    {
+        if (!isMultiTenant($conn)) return true;
+        $tenant = $tenantId ?? getDefaultTenantId($conn);
+        if ($ctx->companyScope !== null && !in_array($tenant, array_map('intval', $ctx->companyScope), true)) return false;
+        return analystCanAccessTenant($conn, $ctx->actorId, $tenant);
     }
 
     /** Is this address one this install's mailboxes receive or send as? */

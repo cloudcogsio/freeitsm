@@ -884,6 +884,9 @@ CREATE TABLE IF NOT EXISTS `users` (
     `tenant_id`       INT NULL,
     `cost_centre_id`  INT NULL,   -- GH #160: the cost centre this person is charged to (fk added by db_verify)
     `location_id`     INT NULL,   -- GH #311: System -> Locations, the record's company's or a shared one (fk added by db_verify)
+    -- 5.12.0: NULL = nothing held; pending = waiting for an administrator; declined;
+    -- approved = an administrator let them in (includes/portal_registration.php)
+    `portal_approval` VARCHAR(16) NULL,
     `created_at`      DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
 
     -- ---------------------------------------------------------------------
@@ -3544,8 +3547,10 @@ CREATE TABLE IF NOT EXISTS `ticket_participants` (
     `added_datetime`   DATETIME NOT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_ticket_participants` (`ticket_id`, `user_id`),
-    KEY `ix_ticket_participants_user` (`user_id`),
-    CONSTRAINT `fk_ticket_participants_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+    -- No foreign key, as ticket_watchers: Database Verification adds none, so an
+    -- upgraded install would never have had it. A person's rows go with them through
+    -- USER_DELETE_CASCADE (includes/users.php).
+    KEY `ix_ticket_participants_user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `csat_queue` (
@@ -5714,6 +5719,7 @@ CREATE TABLE IF NOT EXISTS `knowledge_articles` (
     `owner_id`              INT NULL,
     `embedding`             LONGTEXT NULL,
     `embedding_updated`     DATETIME NULL,
+    `embedding_model`       VARCHAR(191) NULL,   -- GH #449: which model made `embedding` (includes/knowledge/kb_embeddings.php)
     `is_archived`           TINYINT(1) NULL DEFAULT 0,
     `archived_datetime`     DATETIME NULL,
     `archived_by_id`        INT NULL,
@@ -6265,6 +6271,36 @@ CREATE TABLE IF NOT EXISTS `api_key_rate_limits` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_api_key_window` (`api_key_id`, `window_start`),
     CONSTRAINT `fk_api_key_rate_limits_key` FOREIGN KEY (`api_key_id`) REFERENCES `api_keys` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #416 / #417: a file sent to the REST API in pieces (POST /uploads, PUT pieces),
+-- waiting to be handed to the record that wants it. The pieces collect in
+-- uploads/api-incoming/<stored_name>, never served. An upload belongs to the key that
+-- started it. expires_datetime is 24 hours after its last piece - or, once used, after
+-- the hand-over, so a retry of the hand-over still finds what it became (used_*).
+CREATE TABLE IF NOT EXISTS `api_uploads` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `upload_id`             CHAR(34) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- 'u_' + 32 random hex
+    `api_key_id`            INT NOT NULL,
+    `purpose`               VARCHAR(32) NOT NULL,          -- knowledge_image | knowledge_document
+    `filename`              VARCHAR(255) NOT NULL,
+    `size_bytes`            BIGINT NOT NULL,
+    `received_bytes`        BIGINT NOT NULL DEFAULT 0,
+    `expected_sha256`       CHAR(64) NULL,
+    `sha256`                CHAR(64) NULL,                 -- the assembled file's, once complete
+    `stored_name`           VARCHAR(64) NOT NULL,
+    `created_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `completed_datetime`    DATETIME NULL,
+    `expires_datetime`      DATETIME NOT NULL,
+    `used_datetime`         DATETIME NULL,
+    `used_parent_id`        INT NULL,                      -- the article it was handed to
+    `used_object_id`        INT NULL,                      -- the picture or document it became
+    `used_client_reference` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_api_uploads_upload_id` (`upload_id`),
+    KEY `idx_api_uploads_key` (`api_key_id`, `used_datetime`),
+    KEY `idx_api_uploads_expires` (`expires_datetime`),
+    CONSTRAINT `fk_api_uploads_key` FOREIGN KEY (`api_key_id`) REFERENCES `api_keys` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------
@@ -8198,6 +8234,45 @@ CREATE TABLE IF NOT EXISTS `trusted_devices` (
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- "Keep me signed in" (GH #443, includes/keep_signed_in.php): one row per browser.
+-- selector is looked up; only a SHA-256 of the validator is kept. previous_hash is the
+-- validator before the last rotation, accepted for two minutes so requests that race
+-- the rotation are not taken for a stolen cookie.
+CREATE TABLE IF NOT EXISTS `analyst_login_tokens` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `analyst_id`         INT NOT NULL,
+    `selector`           CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `validator_hash`     CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `previous_hash`      CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `rotated_datetime`   DATETIME NULL,
+    `user_agent`         VARCHAR(500) NULL,
+    `ip_address`         VARCHAR(45) NULL,
+    `created_datetime`   DATETIME NOT NULL,
+    `last_used_datetime` DATETIME NULL,
+    `expires_datetime`   DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_analyst_login_tokens_selector` (`selector`),
+    KEY `idx_analyst_login_tokens_analyst` (`analyst_id`, `expires_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Signed-in devices (GH #443, includes/analyst_sessions.php): one row per signed-in
+-- session. revoked_datetime = signed out from another device (or by Sign out); the
+-- session ends on its next request. kept_token_id = its Keep me signed in token.
+CREATE TABLE IF NOT EXISTS `analyst_sessions` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `analyst_id`         INT NOT NULL,
+    `ip_address`         VARCHAR(45) NULL,
+    `user_agent`         VARCHAR(500) NULL,
+    `signed_in_how`      VARCHAR(16) NOT NULL DEFAULT 'sign_in',   -- sign_in | sso | kept
+    `kept_token_id`      INT NULL,
+    `signed_in_datetime` DATETIME NOT NULL,
+    `last_seen_datetime` DATETIME NOT NULL,
+    `revoked_datetime`   DATETIME NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_analyst_sessions_analyst` (`analyst_id`, `last_seen_datetime`),
+    KEY `idx_analyst_sessions_token` (`kept_token_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
     `id`                INT NOT NULL AUTO_INCREMENT,
     `analyst_id`        INT NOT NULL,
@@ -8210,6 +8285,49 @@ CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
     KEY `idx_prt_analyst` (`analyst_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Rate guard (5.12.0, includes/rate_guard.php): attempts counted per (scope, subject) -
+-- the analyst sign-in's IP ban is scope 'login'; portal registration and password
+-- resets have their own. blocked_until = refused until then.
+CREATE TABLE IF NOT EXISTS `rate_guard` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `scope`             VARCHAR(40) NOT NULL,
+    `subject`           VARCHAR(191) NOT NULL,
+    `attempt_count`     INT NOT NULL DEFAULT 0,
+    `block_count`       INT NOT NULL DEFAULT 0,
+    `blocked_until`     DATETIME NULL,
+    `last_attempt`      DATETIME NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_rate_guard_scope_subject` (`scope`, `subject`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Portal registrations (5.12.0, includes/portal_registration.php): every portal sign-up,
+-- and every password set on an account with no company, that was let in, held for an
+-- administrator or refused. outcome: approved | pending | refused | throttled.
+-- decision/decided_by/decided_at: an administrator's Approve or Decline on a pending one.
+CREATE TABLE IF NOT EXISTS `portal_registration_attempts` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `email`             VARCHAR(255) NOT NULL,
+    `display_name`      VARCHAR(255) NULL,
+    `domain`            VARCHAR(255) NULL,
+    `ip_address`        VARCHAR(45) NULL,
+    `user_agent`        VARCHAR(255) NULL,
+    `route`             VARCHAR(16) NOT NULL DEFAULT 'register',   -- register | reset
+    `outcome`           VARCHAR(16) NOT NULL,
+    `reason`            VARCHAR(32) NULL,
+    `user_id`           INT NULL,
+    `decision`          VARCHAR(16) NULL,   -- approved | declined
+    `decided_by`        INT NULL,
+    `decided_at`        DATETIME NULL,
+    `created_at`        DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_portal_reg_created` (`created_at`),
+    KEY `idx_portal_reg_user` (`user_id`),
+    KEY `idx_portal_reg_decided_by` (`decided_by`),
+    CONSTRAINT `fk_portal_reg_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Retired in 5.12.0: the sign-in's IP ban is rate_guard scope 'login'. Kept only so
+-- Database Verification can carry a running ban across, once.
 CREATE TABLE IF NOT EXISTS `ip_login_bans` (
     `id`                INT NOT NULL AUTO_INCREMENT,
     `ip_address`        VARCHAR(45) NOT NULL,

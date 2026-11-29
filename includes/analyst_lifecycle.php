@@ -123,6 +123,8 @@ function analystReferenceRegistry(): array {
         // ── secret: sign-in material ─────────────────────────────────────────
         ['analyst_sso_identities', 'analyst_id', 'secret'],
         ['trusted_devices', 'analyst_id', 'secret'],
+        ['analyst_login_tokens', 'analyst_id', 'secret'],   // GH #443 "Keep me signed in"
+        ['analyst_sessions', 'analyst_id', 'secret'],       // GH #443 Signed-in devices
         ['password_reset_tokens', 'analyst_id', 'secret'],
         ['api_keys', 'analyst_id', 'secret'],
         ['apikeys', 'analyst_id', 'secret'],
@@ -318,6 +320,7 @@ function analystReferenceRegistry(): array {
         ['virt_identity_reviews', 'decided_by_id', 'history'],
         ['virt_cmdb_mappings', 'updated_by_id', 'history'],
         ['virt_cmdb_decisions', 'decided_by_id', 'history'],
+        ['portal_registration_attempts', 'decided_by', 'history'],   // 5.12.0: who approved or declined a portal sign-up
         ['ticket_type_rules', 'created_by', 'history'],
         ['domain_cmdb_objects', 'created_by_analyst_id', 'history'],
         ['domain_status_services', 'created_by_analyst_id', 'history'],

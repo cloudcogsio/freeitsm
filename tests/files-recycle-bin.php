@@ -259,10 +259,21 @@ try {
     $no = item($conn, $store, $proj, 'zz-refused.txt');
     $noDir = dirname("$store/{$no['key']}");
     softDelete($conn, 'item', $no['id'], $U1);
+    // A read-only folder only refuses a delete where the OS says so: chmod does nothing
+    // on Windows. Prove it refuses before relying on it; otherwise say so and skip,
+    // rather than report eight failures that are the test's, not the code's.
+    $probe = $noDir . '/zz-probe.tmp';
+    file_put_contents($probe, 'x');
     chmod($noDir, 0555);
+    $refuses = !@unlink($probe);
+    if (!$refuses) {
+        @chmod($noDir, 0775);
+        echo "  SKIP refusal checks: this system lets a read-only folder be deleted from (Windows). Run on Linux or in Docker;\n"
+           . "       tests/storage-s3-refused.php covers the S3 refusal without a filesystem.\n";
+    }
     $logFile = tempnam(sys_get_temp_dir(), 'zzlog');
     $prevLog = ini_set('error_log', $logFile);
-    try {
+    if ($refuses) try {
         $p = FilesRecycleService::purge($conn, $U1, 'item', $no['id']);
         ok('refused: the purge succeeds for the person, the stored file waits, one refusal counted',
            !rowExists($conn, 'files_items', $no['id']) && is_file("$store/{$no['key']}") && $p['pending'] === 1 && $attempts($no['key']) === 1, json_encode([$p, $attempts($no['key'])]));
@@ -289,9 +300,11 @@ try {
         ok('a day later it is tried again, and goes once storage lets it', !is_file("$store/{$no['key']}") && $attempts($no['key']) === null && $b['deleted'] === 1, json_encode($b));
     } finally {
         @chmod($noDir, 0775);
+        @unlink($probe);
         ini_set('error_log', $prevLog === false ? '' : $prevLog);
         @unlink($logFile);
     }
+    if (!$refuses) { ini_set('error_log', $prevLog === false ? '' : $prevLog); @unlink($logFile); }
 
     // ── Retention ──────────────────────────────────────────────────────
     $oldFile = item($conn, $store, $proj, 'zz-40-days.txt');

@@ -46,7 +46,8 @@ if ($conn->query('SELECT DATABASE()')->fetchColumn() !== $expected) { echo "(ski
 // away: ready() answers once per process, so it needs a process of its own. It must not
 // run Database Verify (that would put the table back). Prints one JSON line of checks.
 if (($argv[1] ?? '') === '--before-verify') {
-    $in = json_decode((string)($argv[2] ?? ''), true);
+    // base64: on Windows escapeshellarg() turns every double quote into a space, so raw JSON never arrived.
+    $in = json_decode((string)base64_decode((string)($argv[2] ?? '')), true);
     $out = [];
     $c = function (string $what, bool $ok, $detail = '') use (&$out) { $out[] = [$what, $ok, is_string($detail) ? $detail : json_encode($detail)]; };
     try {
@@ -528,6 +529,25 @@ try {
         check("DELETE ($c)", $c === 200 && ($j['data']['removed'] ?? null) === true && $rows($tr2) === [], json_encode($j));
         [$c, $j] = $api('DELETE', "/tickets/$tr2/participants/$pC", $keys['rw']);
         check("DELETE someone not there: 404 ($c)", $c === 404);
+
+        // Added when merging: a key narrowed to the Default company, whose analyst
+        // also reaches the ZZ company, must not add - or learn about - a ZZ person.
+        $defaultTenant = getDefaultTenantId($conn);
+        $keys['scoped'] = 'fitsm_' . bin2hex(random_bytes(24));
+        $conn->prepare('INSERT INTO api_keys (name, key_prefix, key_hash, analyst_id, permissions, company_ids) VALUES (?, ?, ?, ?, ?, ?)')
+             ->execute([$tag . 'scoped', substr($keys['scoped'], 0, 12), hash('sha256', $keys['scoped']), $actorId,
+                        json_encode(['ticket_participants' => ['read', 'create', 'delete'], 'tickets' => ['read']]), json_encode([$defaultTenant])]);
+        $made['keys'][] = (int)$conn->lastInsertId();
+        $zzPerson = $person('scoped-zz');
+        $conn->prepare("UPDATE users SET tenant_id = ? WHERE id = ?")->execute([$zzTenant, $zzPerson]);
+        $conn->prepare("UPDATE tickets SET tenant_id = ? WHERE id = ?")->execute([$defaultTenant, $tr2]);
+        [$c, $j] = $api('POST', "/tickets/$tr2/participants", $keys['scoped'], ['user_id' => $zzPerson]);
+        check("a key scoped to one company cannot add a person in another, by id: 404 ($c)", $c === 404 && $rows($tr2) === [], json_encode($j));
+        [$c, $j] = $api('POST', "/tickets/$tr2/participants", $keys['scoped'], ['email' => $mail('scoped-zz')]);
+        check("...nor by address, and nothing about them comes back: 404 ($c)", $c === 404 && $rows($tr2) === [] && !str_contains(json_encode($j), 'scoped-zz'), json_encode($j));
+        [$c, $j] = $api('POST', "/tickets/$tr2/participants", $keys['rw'], ['user_id' => $zzPerson]);
+        check("CONTROL: the analyst's unscoped key can ($c)", $c === 201, json_encode($j));
+        $api('DELETE', "/tickets/$tr2/participants/$zzPerson", $keys['rw']);
     }
 
     // An install that has the new code but has not run Database Verification yet: the
@@ -541,7 +561,7 @@ try {
     $conn->exec("RENAME TABLE ticket_participants TO `$away`");
     $childOut = [];
     try {
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' --before-verify ' . escapeshellarg(json_encode($nr)) . ' 2>&1', $childOut);
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' --before-verify ' . escapeshellarg(base64_encode(json_encode($nr))) . ' 2>&1', $childOut);
     } finally {
         $conn->exec("RENAME TABLE `$away` TO ticket_participants");
     }
