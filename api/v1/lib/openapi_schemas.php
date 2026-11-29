@@ -39,7 +39,7 @@ return array (
       'properties' => [
         'counts' => ['type' => 'object', 'properties' => [
           'notes' => ['type' => 'integer'], 'messages' => ['type' => 'integer'], 'attachments' => ['type' => 'integer'], 'forms' => ['type' => 'integer'],
-          'checklists' => ['type' => 'integer'], 'watchers' => ['type' => 'integer'], 'time_entries' => ['type' => 'integer'],
+          'checklists' => ['type' => 'integer'], 'watchers' => ['type' => 'integer'], 'participants' => ['type' => 'integer'], 'time_entries' => ['type' => 'integer'],
         ]],
         'links' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['type'], 'properties' => [
           'type' => ['type' => 'string', 'enum' => ['task', 'problem', 'change', 'project', 'asset', 'cmdb_object', 'ticket', 'external_issue']],
@@ -6682,6 +6682,69 @@ return array (
         'filename' => ['type' => 'string'], 'mime_type' => ['type' => 'string'], 'size_bytes' => ['type' => 'integer'],
         'sha256' => ['type' => 'string'], 'url' => ['type' => 'string'], 'replayed' => ['type' => 'boolean']],
     ],
+    // GH #416: a document on a Knowledge article - metadata only; the bytes come from content_url (documents.download).
+    'KnowledgeDocument' => [
+      'type' => 'object', 'required' => ['id', 'article_id', 'kind', 'title', 'show_in_help_centre', 'content_url'],
+      'properties' => [
+        'id' => ['type' => 'integer'], 'article_id' => ['type' => 'integer'],
+        'kind' => ['type' => 'string', 'enum' => ['file', 'link', 'files'], 'description' => 'file = a file FreeITSM holds; link = an external URL; files = a file kept in Files, opened through Files.'],
+        'title' => ['type' => 'string'], 'description' => ['type' => 'string', 'nullable' => true],
+        'filename' => ['type' => 'string', 'nullable' => true], 'mime_type' => ['type' => 'string', 'nullable' => true],
+        'size_bytes' => ['type' => 'integer', 'nullable' => true], 'sha256' => ['type' => 'string', 'nullable' => true],
+        'external_url' => ['type' => 'string', 'nullable' => true],
+        'show_in_help_centre' => ['type' => 'boolean', 'description' => 'Offered to customers in the Help Centre on THIS article (once it is published, customer-facing and theirs).'],
+        'client_reference' => ['type' => 'string', 'nullable' => true, 'description' => 'The key\'s analyst\'s own reference that added it to this article; null otherwise.'],
+        'uploaded_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true]]],
+        'uploaded_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'url' => ['type' => 'string', 'nullable' => true, 'description' => 'For the article\'s HTML: re-checks the signed-in analyst or portal user against this article on every request. Null for a link or a file in Files.'],
+        'content_url' => ['type' => 'string'],
+        'article_revision' => ['type' => 'string', 'description' => 'On a write: the article\'s revision after it.'],
+        'replayed' => ['type' => 'boolean', 'description' => 'On POST: true when client_reference returned an earlier upload.'],
+        'changed' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['title', 'description', 'show_in_help_centre']], 'description' => 'On PATCH: what changed.'],
+      ],
+    ],
+    // GH #416 / #417: a file sent in pieces, waiting for its hand-over.
+    'Upload' => [
+      'type' => 'object', 'required' => ['upload_id', 'purpose', 'filename', 'size', 'received', 'complete', 'chunk_bytes', 'expires_at'],
+      'properties' => [
+        'upload_id' => ['type' => 'string', 'pattern' => '^u_[0-9a-f]{32}$'],
+        'purpose' => ['type' => 'string', 'enum' => ['knowledge_image', 'knowledge_document']],
+        'filename' => ['type' => 'string'], 'size' => ['type' => 'integer'],
+        'received' => ['type' => 'integer', 'description' => 'Bytes arrived so far: the offset of the next piece.'],
+        'complete' => ['type' => 'boolean'],
+        'sha256' => ['type' => 'string', 'nullable' => true, 'description' => 'The assembled file\'s, once complete.'],
+        'chunk_bytes' => ['type' => 'integer', 'description' => 'The largest piece this server takes.'],
+        'expires_at' => ['type' => 'string', 'format' => 'date-time', 'description' => '24 hours after the last piece - or after the hand-over, once used.'],
+        'used' => ['type' => 'object', 'nullable' => true, 'description' => 'What the upload became, once handed over.', 'properties' => [
+          'parent_id' => ['type' => 'integer', 'description' => 'The article it was handed to.'],
+          'object_id' => ['type' => 'integer', 'description' => 'The picture or document it became.'],
+          'at' => ['type' => 'string', 'format' => 'date-time']]],
+      ],
+    ],
+    'UploadLimits' => [
+      'type' => 'object', 'required' => ['chunk_bytes', 'max_unfinished', 'expires_after_hours', 'purposes'],
+      'properties' => [
+        'chunk_bytes' => ['type' => 'integer', 'description' => '4 MiB, or less where PHP\'s post_max_size is smaller. Any piece up to this size is fine.'],
+        'max_unfinished' => ['type' => 'integer', 'description' => 'Uploads one key may have that are not handed over yet, finished or not.'],
+        'expires_after_hours' => ['type' => 'integer'],
+        'purposes' => ['type' => 'object', 'additionalProperties' => ['type' => 'object', 'required' => ['max_bytes', 'formats'], 'properties' => [
+          'max_bytes' => ['type' => 'integer'],
+          'formats' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['extension', 'mime_types'], 'properties' => [
+            'extension' => ['type' => 'string'], 'mime_types' => ['type' => 'array', 'items' => ['type' => 'string']]]]]]]],
+      ],
+    ],
+    'UploadDeleted' => [
+      'type' => 'object', 'required' => ['upload_id', 'deleted'],
+      'properties' => ['upload_id' => ['type' => 'string'], 'deleted' => ['type' => 'boolean']],
+    ],
+    'KnowledgeDocumentRemoved' => [
+      'type' => 'object', 'required' => ['id', 'article_id', 'removed', 'document_deleted', 'article_revision'],
+      'properties' => [
+        'id' => ['type' => 'integer'], 'article_id' => ['type' => 'integer'], 'removed' => ['type' => 'boolean'],
+        'document_deleted' => ['type' => 'boolean', 'description' => 'True when that was its last link, so the document is deleted as in the app.'],
+        'article_revision' => ['type' => 'string'],
+      ],
+    ],
     'KnowledgeImageConstraints' => [
       'type' => 'object', 'description' => 'GH #417: the image size limit and formats in force on this install.',
       'required' => ['max_bytes', 'default_max_bytes', 'max_base64_length', 'encoding', 'formats', 'request_max_bytes', 'within_server_limits'],
@@ -12460,6 +12523,104 @@ return array (
         ),
       ),
     ),
+    'TicketParticipant' => 
+    array (
+      'type' => 'object',
+      'description' => 'An end user copied on the emails of a ticket (GH #432).',
+      'properties' => 
+      array (
+        'person' => 
+        array (
+          'type' => 'object',
+          'properties' => 
+          array (
+            'id' => 
+            array (
+              'type' => 'integer',
+            ),
+            'name' => 
+            array (
+              'type' => 'string',
+            ),
+            'email' => 
+            array (
+              'type' => 'string',
+              'nullable' => true,
+            ),
+            'is_active' => 
+            array (
+              'type' => 'boolean',
+            ),
+          ),
+        ),
+        'company' => 
+        array (
+          'type' => 'object',
+          'properties' => 
+          array (
+            'id' => 
+            array (
+              'type' => 'integer',
+            ),
+            'name' => 
+            array (
+              'type' => 'string',
+            ),
+          ),
+          'nullable' => true,
+        ),
+        'added_by' => 
+        array (
+          'type' => 'object',
+          'properties' => 
+          array (
+            'id' => 
+            array (
+              'type' => 'integer',
+            ),
+            'name' => 
+            array (
+              'type' => 'string',
+            ),
+          ),
+          'nullable' => true,
+        ),
+        'source' => 
+        array (
+          'type' => 'string',
+          'enum' => 
+          array (
+            0 => 'analyst',
+            1 => 'api',
+          ),
+        ),
+        'added_at' => 
+        array (
+          'type' => 'string',
+          'format' => 'date-time',
+          'nullable' => true,
+        ),
+      ),
+    ),
+    'TicketParticipantRemoved' => 
+    array (
+      'type' => 'object',
+      'properties' => 
+      array (
+        'ticket_id' => 
+        array (
+          'type' => 'integer',
+        ),
+        'user_id' => 
+        array (
+          'type' => 'integer',
+        ),
+        'removed' => 
+        array (
+          'type' => 'boolean',
+        ),
+      ),
+    ),
     'TicketNote' => 
     array (
       'type' => 'object',
@@ -15984,6 +16145,16 @@ return array (
     'GET /knowledge/articles/{id}/images' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/KnowledgeImage']],
     'POST /knowledge/articles/{id}/images' => ['$ref' => '#/components/schemas/KnowledgeImage'],
     'GET /knowledge/images/constraints' => ['$ref' => '#/components/schemas/KnowledgeImageConstraints'],
+    'GET /knowledge/articles/{id}/documents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/KnowledgeDocument']],
+    'POST /knowledge/articles/{id}/documents' => ['$ref' => '#/components/schemas/KnowledgeDocument'],
+    'POST /knowledge/articles/{id}/documents/{document_id}/link' => ['$ref' => '#/components/schemas/KnowledgeDocument'],
+    'PATCH /knowledge/articles/{id}/documents/{document_id}' => ['$ref' => '#/components/schemas/KnowledgeDocument'],
+    'DELETE /knowledge/articles/{id}/documents/{document_id}' => ['$ref' => '#/components/schemas/KnowledgeDocumentRemoved'],
+    'GET /uploads/limits' => ['$ref' => '#/components/schemas/UploadLimits'],
+    'POST /uploads' => ['$ref' => '#/components/schemas/Upload'],
+    'PUT /uploads/{upload_id}' => ['$ref' => '#/components/schemas/Upload'],
+    'GET /uploads/{upload_id}' => ['$ref' => '#/components/schemas/Upload'],
+    'DELETE /uploads/{upload_id}' => ['$ref' => '#/components/schemas/UploadDeleted'],
     'GET /knowledge/articles/{id}/access' => ['$ref' => '#/components/schemas/KnowledgeAccess'],
     'GET /knowledge/folders/{id}/access' => ['$ref' => '#/components/schemas/KnowledgeAccess'],
     'PATCH /knowledge/articles/{id}/access' => ['$ref' => '#/components/schemas/KnowledgeAccess'],
@@ -17595,6 +17766,22 @@ return array (
     array (
       '$ref' => '#/components/schemas/TicketWatcherRemoved',
     ),
+    'GET /tickets/{id}/participants' => 
+    array (
+      'type' => 'array',
+      'items' => 
+      array (
+        '$ref' => '#/components/schemas/TicketParticipant',
+      ),
+    ),
+    'POST /tickets/{id}/participants' => 
+    array (
+      '$ref' => '#/components/schemas/TicketParticipant',
+    ),
+    'DELETE /tickets/{id}/participants/{user_id}' => 
+    array (
+      '$ref' => '#/components/schemas/TicketParticipantRemoved',
+    ),
     'GET /tickets/{id}/notes' => 
     array (
       'type' => 'array',
@@ -18180,16 +18367,41 @@ return array (
   array (
     'POST /knowledge/articles' => ['allOf' => [['$ref' => '#/components/schemas/KnowledgeArticleWrite'], ['type' => 'object', 'required' => ['title']]]],
     'PATCH /knowledge/articles/{id}' => ['$ref' => '#/components/schemas/KnowledgeArticleWrite'],
-    'POST /knowledge/folders' => ['type' => 'object', 'required' => ['name'], 'additionalProperties' => false, 'properties' => [
+    // GH #416. A file goes as multipart/form-data with a part named file and the same fields as text.
+    'POST /knowledge/articles/{id}/documents' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+      'external_url' => ['type' => 'string', 'maxLength' => 2048, 'description' => 'http(s) URL - a link document. A file is sent as multipart/form-data instead.'],
+      'upload_id' => ['type' => 'string', 'pattern' => '^u_[0-9a-f]{32}$', 'description' => 'GH #417: a finished upload with purpose knowledge_document - a file of any size up to the limit.'],
+      'title' => ['type' => 'string', 'maxLength' => 255], 'description' => ['type' => 'string', 'nullable' => true],
+      'show_in_help_centre' => ['type' => 'boolean', 'default' => false],
+      'client_reference' => ['type' => 'string', 'maxLength' => 191],
+      'expected_revision' => ['type' => 'string'],
+    ]],
+    'POST /knowledge/articles/{id}/documents/{document_id}/link' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+      'show_in_help_centre' => ['type' => 'boolean', 'default' => false], 'expected_revision' => ['type' => 'string'],
+    ]],
+    'PATCH /knowledge/articles/{id}/documents/{document_id}' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+      'title' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255], 'description' => ['type' => 'string', 'nullable' => true],
+      'show_in_help_centre' => ['type' => 'boolean'], 'expected_revision' => ['type' => 'string'],
+    ]],
+    'POST /knowledge/folders' =>['type' => 'object', 'required' => ['name'], 'additionalProperties' => false, 'properties' => [
       'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
       'parent_id' => ['type' => 'integer', 'nullable' => true, 'minimum' => 1],
       'tenant_id' => ['type' => 'integer', 'nullable' => true, 'minimum' => 1],
       'access' => ['$ref' => '#/components/schemas/KnowledgeAccess'],
       'client_reference' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191],
     ]],
-    'POST /knowledge/articles/{id}/images' => ['type' => 'object', 'required' => ['filename', 'content_base64'], 'additionalProperties' => false,
+    'POST /knowledge/articles/{id}/images' => ['type' => 'object', 'additionalProperties' => false,
+      // GH #416 / #417: the picture as base64, or as a finished upload (POST /uploads) - one or the other.
+      'oneOf' => [['required' => ['filename', 'content_base64']], ['required' => ['upload_id']]],
       'properties' => ['filename' => ['type' => 'string'], 'content_base64' => ['type' => 'string', 'format' => 'byte', 'maxLength' => 13981016],
+        'upload_id' => ['type' => 'string', 'pattern' => '^u_[0-9a-f]{32}$', 'description' => 'A finished upload with purpose knowledge_image. filename then defaults to the upload\'s.'],
         'client_reference' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191]]],
+    'POST /uploads' => ['type' => 'object', 'required' => ['purpose', 'filename', 'size'], 'additionalProperties' => false, 'properties' => [
+      'purpose' => ['type' => 'string', 'enum' => ['knowledge_image', 'knowledge_document']],
+      'filename' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
+      'size' => ['type' => 'integer', 'minimum' => 1],
+      'sha256' => ['type' => 'string', 'pattern' => '^[0-9a-fA-F]{64}$', 'description' => 'Optional: the assembled file must match it.'],
+    ]],
     'PATCH /knowledge/articles/{id}/access' => ['type' => 'object', 'required' => ['access', 'expected_revision'], 'additionalProperties' => false, 'properties' => ['access' => ['$ref' => '#/components/schemas/KnowledgeAccess'], 'expected_revision' => ['type' => 'string', 'pattern' => '^[0-9a-f]{64}$']]],
     'PATCH /knowledge/folders/{id}/access' => ['type' => 'object', 'required' => ['access', 'expected_revision'], 'additionalProperties' => false, 'properties' => ['access' => ['$ref' => '#/components/schemas/KnowledgeAccess'], 'expected_revision' => ['type' => 'string', 'pattern' => '^[0-9a-f]{64}$']]],
     // GH #279: companies. Only the fields sent change on a PATCH or an upsert that finds one.
@@ -18278,6 +18490,12 @@ return array (
   'requestContentTypes' => ['POST /changes/{id}/attachments'=>'multipart/form-data'],
   'responseContents' => [
     'GET /knowledge/images/{id}/content' => ['image/*' => ['schema' => ['type' => 'string', 'format' => 'binary']]],
+    // GH #416: the file - or, for a link, where it lives.
+    'GET /knowledge/articles/{id}/documents/{document_id}/content' => [
+      'application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+      'application/json' => ['schema' => ['type' => 'object', 'properties' => ['data' => ['type' => 'object', 'properties' => [
+        'kind' => ['type' => 'string', 'enum' => ['link']], 'external_url' => ['type' => 'string']]]]]],
+    ],
     'GET /changes/{id}/attachments/{attachment_id}/content'=>[
       'application/octet-stream'=>['schema'=>['type'=>'string','format'=>'binary']],
     ],

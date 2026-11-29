@@ -625,6 +625,9 @@ return [
         'tenant_id'       => 'INT NULL',
         'location_id'     => 'INT NULL',   // GH #311: System -> Locations - see includes/record_locations.php
         'cost_centre_id'  => 'INT NULL',   // GH #160: the cost centre it is charged to - see includes/cost_centre_assign.php
+        // 5.12.0: NULL = nothing held; 'pending' = waiting for an administrator;
+        // 'declined'; 'approved' = an administrator let them in. includes/portal_registration.php
+        'portal_approval' => 'VARCHAR(16) NULL',
         'created_at'      => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
 
         // --- the person, as opposed to the login (directory sync slice 1) ---
@@ -1551,6 +1554,8 @@ return [
         // GH #120: the conversation an inbound message belongs to (Graph conversationId,
         // Gmail threadId, IMAP References root) - see includes/email_threading.php.
         'thread_key'              => 'VARCHAR(255) NULL',
+        // GH #432: an automatic reply (out-of-office) - see includes/email_auto_reply.php.
+        'is_auto_reply'           => 'TINYINT(1) NOT NULL DEFAULT 0',
         // Which channel this message arrived/left on. 'email' (default) leaves every
         // existing row and the email pipeline untouched; 'whatsapp' reuses this table.
         'channel'                 => 'VARCHAR(20) NOT NULL DEFAULT \'email\'',
@@ -2072,6 +2077,15 @@ return [
         'analyst_id'       => 'INT NOT NULL',
         'added_by_id'      => 'INT NULL',
         'created_datetime' => 'DATETIME NOT NULL',
+    ],
+    // GH #432: end users copied on a ticket's emails (unique per ticket + person - db_verify_indexes.php).
+    'ticket_participants' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'ticket_id'        => 'INT NOT NULL',
+        'user_id'          => 'INT NOT NULL',
+        'added_by_id'      => 'INT NULL',
+        'source'           => "VARCHAR(20) NOT NULL DEFAULT 'analyst'",
+        'added_datetime'   => 'DATETIME NOT NULL',
     ],
 
     'csat_queue' => [
@@ -3871,6 +3885,34 @@ return [
         'expires_datetime'   => 'DATETIME NOT NULL',
     ],
 
+    // "Keep me signed in" (GH #443) - includes/keep_signed_in.php
+    'analyst_login_tokens' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'analyst_id'         => 'INT NOT NULL',
+        'selector'           => 'CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+        'validator_hash'     => 'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+        'previous_hash'      => 'CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL',
+        'rotated_datetime'   => 'DATETIME NULL',
+        'user_agent'         => 'VARCHAR(500) NULL',
+        'ip_address'         => 'VARCHAR(45) NULL',
+        'created_datetime'   => 'DATETIME NOT NULL',
+        'last_used_datetime' => 'DATETIME NULL',
+        'expires_datetime'   => 'DATETIME NOT NULL',
+    ],
+
+    // Signed-in devices (GH #443) - includes/analyst_sessions.php
+    'analyst_sessions' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'analyst_id'         => 'INT NOT NULL',
+        'ip_address'         => 'VARCHAR(45) NULL',
+        'user_agent'         => 'VARCHAR(500) NULL',
+        'signed_in_how'      => "VARCHAR(16) NOT NULL DEFAULT 'sign_in'",
+        'kept_token_id'      => 'INT NULL',
+        'signed_in_datetime' => 'DATETIME NOT NULL',
+        'last_seen_datetime' => 'DATETIME NOT NULL',
+        'revoked_datetime'   => 'DATETIME NULL',
+    ],
+
     'password_reset_tokens' => [
         'id'                => 'INT NOT NULL AUTO_INCREMENT',
         'analyst_id'        => 'INT NOT NULL',
@@ -3880,6 +3922,41 @@ return [
         'created_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
+    // Rate guard (5.12.0) - includes/rate_guard.php. One row per (scope, subject):
+    // the analyst sign-in's IP ban ('login'), portal registration, password resets.
+    'rate_guard' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'scope'             => 'VARCHAR(40) NOT NULL',
+        'subject'           => 'VARCHAR(191) NOT NULL',
+        'attempt_count'     => 'INT NOT NULL DEFAULT 0',
+        'block_count'       => 'INT NOT NULL DEFAULT 0',
+        'blocked_until'     => 'DATETIME NULL',
+        'last_attempt'      => 'DATETIME NULL',
+    ],
+
+    // Portal registrations (5.12.0) - includes/portal_registration.php. Every
+    // sign-up and password set from an unknown address that was decided, held or
+    // refused: who tried, with which address, from where, and what happened.
+    'portal_registration_attempts' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'email'             => 'VARCHAR(255) NOT NULL',
+        'display_name'      => 'VARCHAR(255) NULL',
+        'domain'            => 'VARCHAR(255) NULL',
+        'ip_address'        => 'VARCHAR(45) NULL',
+        'user_agent'        => 'VARCHAR(255) NULL',
+        'route'             => "VARCHAR(16) NOT NULL DEFAULT 'register'",
+        'outcome'           => 'VARCHAR(16) NOT NULL',
+        'reason'            => 'VARCHAR(32) NULL',
+        'user_id'           => 'INT NULL',
+        'decision'          => 'VARCHAR(16) NULL',
+        'decided_by'        => 'INT NULL',
+        'decided_at'        => 'DATETIME NULL',
+        'created_at'        => 'DATETIME NOT NULL',
+    ],
+
+    // TRAP: retired in 5.12.0 - the sign-in's IP ban is the 'login' scope of
+    // rate_guard now. Kept so Database Verification can copy a ban that is still
+    // running across, once (api/system/db_verify.php); nothing reads it after that.
     'ip_login_bans' => [
         'id'                => 'INT NOT NULL AUTO_INCREMENT',
         'ip_address'        => 'VARCHAR(45) NOT NULL',
@@ -4272,6 +4349,9 @@ return [
         'owner_id'              => 'INT NULL',
         'embedding'             => 'LONGTEXT NULL',
         'embedding_updated'     => 'DATETIME NULL',
+        // GH #449: which model made `embedding` (aiEmbeddingModelId()) - only vectors of
+        // the model configured now are compared. includes/knowledge/kb_embeddings.php.
+        'embedding_model'       => 'VARCHAR(191) NULL',
         'is_archived'           => 'TINYINT(1) NULL DEFAULT 0',
         'archived_datetime'     => 'DATETIME NULL',
         'archived_by_id'        => 'INT NULL',
@@ -4661,6 +4741,27 @@ return [
         'api_key_id'    => 'INT NOT NULL',
         'request_count' => 'INT NOT NULL DEFAULT 0',
         'window_start'  => 'DATETIME NOT NULL',
+    ],
+
+    // GH #416 / #417: files sent to the REST API in pieces, waiting for their hand-over.
+    'api_uploads' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'upload_id'             => 'CHAR(34) CHARACTER SET ascii COLLATE ascii_bin NOT NULL',
+        'api_key_id'            => 'INT NOT NULL',
+        'purpose'               => 'VARCHAR(32) NOT NULL',
+        'filename'              => 'VARCHAR(255) NOT NULL',
+        'size_bytes'            => 'BIGINT NOT NULL',
+        'received_bytes'        => 'BIGINT NOT NULL DEFAULT 0',
+        'expected_sha256'       => 'CHAR(64) NULL',
+        'sha256'                => 'CHAR(64) NULL',
+        'stored_name'           => 'VARCHAR(64) NOT NULL',
+        'created_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'completed_datetime'    => 'DATETIME NULL',
+        'expires_datetime'      => 'DATETIME NOT NULL',
+        'used_datetime'         => 'DATETIME NULL',
+        'used_parent_id'        => 'INT NULL',
+        'used_object_id'        => 'INT NULL',
+        'used_client_reference' => 'VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL',
     ],
 
     'task_statuses' => [

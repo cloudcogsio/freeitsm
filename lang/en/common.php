@@ -150,6 +150,7 @@ return [
         'api_key_optional_help'    => 'Optional. Leave blank if the server needs no key. Stored encrypted.',
         'api_key_clear'            => 'Remove the saved key',
         'test_tools_supported'     => 'Tool calling works with this model, so every AI feature can use it.',
+        'test_thinking'            => 'This model thinks before it answers. It used up the test\'s small budget on thinking, so FreeITSM asked again with more room - which every feature does by itself. It works, but each answer costs more tokens and takes longer.',
         'test_tools_not_used'      => 'The model answered but did not call the test tool. The war room bot and the Projects assistant need tool calling and may not work well with it.',
         'test_tools_unsupported'   => 'Tool calling did not work with this model. Everything else can use it, but the war room bot and the Projects assistant need tool calling.',
         'model'               => 'Model',
@@ -724,6 +725,9 @@ return [
             'hyperv' => [
                 'collector' => 'A Hyper-V collector needs your attention',
             ],
+            'portal' => [
+                'registration_pending' => 'Somebody is waiting to be let into the portal',
+            ],
         ],
         // Labels for the per-type switches on the Preferences page. Same nesting
         // rule as above, and for the same reason.
@@ -795,6 +799,9 @@ return [
             'hyperv' => [
                 'collector' => 'A Hyper-V collector stops reporting, or a cluster\'s storage cannot be read (people who manage Hyper-V connections)',
             ],
+            'portal' => [
+                'registration_pending' => 'Somebody signs up for the portal from a domain nobody approved and waits to be let in (administrators)',
+            ],
         ],
     ],
 
@@ -805,6 +812,30 @@ return [
         'change_password' => 'Change Password',
         'mfa'             => 'Multi-Factor Auth',
         'trusted_device'  => 'Trusted Device',
+        // GH #443: Signed-in devices (avatar menu)
+        'devices'         => 'Signed-in devices',
+        'devices_title'   => 'Signed-in devices',
+        'devices_intro'   => 'Every browser you are signed in on. Sign one out and it is asked to sign in again at its next click - wherever it is.',
+        'devices_meta'    => '{ip} - signed in {signed_in} - last active {last_seen}',
+        'devices_kept'    => 'Kept signed in until {until}',
+        'devices_kept_title' => 'Keep me signed in was ticked here: it signs back in by itself until then, unless you sign it out.',
+        'devices_sign_out' => 'Sign out',
+        'devices_sign_out_others' => 'Sign out of all other devices',
+        'devices_others_title' => 'Sign out of all other devices?',
+        'devices_others_msg'   => 'Every other browser will be asked to sign in again at its next click, and none of them stays kept signed in. This one stays signed in.',
+        'devices_done'    => 'Signed out.',
+        'devices_none'    => 'No other devices.',
+        // System -> Analysts -> edit: an administrator's view of another analyst's devices
+        'admin_devices_heading' => 'Signed-in devices',
+        'admin_devices_help'    => 'Every browser this analyst is signed in on. Signing one out asks it to sign in again at its next click, and ends its Keep me signed in.',
+        'admin_devices_sign_out_all' => 'Sign out everywhere',
+        'admin_devices_none'    => 'Not signed in anywhere.',
+        'admin_devices_all_title' => 'Sign this analyst out everywhere?',
+        'admin_devices_all_msg'   => 'Every browser they are signed in on will be asked to sign in again at its next click, and none of them stays kept signed in.',
+        'kept_this'       => 'This device',
+        'kept_browser_on' => '{browser} on {os}',
+        'kept_unknown'    => 'Unknown browser',
+        'kept_failed'     => 'Could not load the list. Try again.',
         // Only rendered when the analyst also has a portal account they could sign
         // in to. See includes/waffle-menu.php (#81).
         'portal'          => 'Self-Service Portal',

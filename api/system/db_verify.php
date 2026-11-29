@@ -146,6 +146,28 @@ try {
         $ticketsTenantColWasMissing = ((int)$tkProbe->fetchColumn() === 0);
     } catch (Exception $e) {}
 
+    // 5.12.0: the sign-in's IP ban moves to rate_guard (scope 'login'). Was the table
+    // absent before this run? Then a ban still running in ip_login_bans is copied
+    // across, ONLY this once - copying on every run would bring a ban back to life
+    // after it had been lifted.
+    $rateGuardWasMissing = false;
+    try {
+        $rgProbe = $conn->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = 'rate_guard'");
+        $rgProbe->execute([$dbName]);
+        $rateGuardWasMissing = ((int)$rgProbe->fetchColumn() === 0);
+    } catch (Exception $e) {}
+
+    // GH #449: knowledge_articles.embedding_model records which model made each vector.
+    // Was it absent before this run? Then every vector already stored is stamped with
+    // the only model that ever made one (OpenAI text-embedding-3-small) - ONLY this
+    // once: afterwards an unstamped vector would be a bug, not a legacy row.
+    $kbEmbedModelColWasMissing = false;
+    try {
+        $kbProbe = $conn->prepare("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'knowledge_articles' AND column_name = 'embedding_model'");
+        $kbProbe->execute([$dbName]);
+        $kbEmbedModelColWasMissing = ((int)$kbProbe->fetchColumn() === 0);
+    } catch (Exception $e) {}
+
     // Contracts and RFPs get an owning company (3.5.0). Was contracts.tenant_id
     // absent before this run? If so, the post-schema section files each existing
     // CUSTOMER contract under its customer's company - ONLY this once. Until now a
@@ -2352,6 +2374,13 @@ try {
             'lockout_duration_minutes'        => '30',
             'max_ip_attempts'                 => '5',
             'min_ip_attempts'                 => '2',
+            // Portal registration (5.12.0, includes/portal_registration.php). An address
+            // from a domain nobody approved waits for an administrator - on an install
+            // that already had registration switched on as much as on a new one, which
+            // is the point: until now anybody at all could sign up.
+            'self_service_registration_domains'         => '',
+            'self_service_registration_company_domains' => '1',
+            'self_service_registration_unapproved'      => 'pending',
             // 0 = passwords never expire. Left off on purpose: forced rotation on a
             // timer is no longer considered good practice (it drives predictable
             // increments), and unlike the settings above, turning it on silently at
@@ -3882,10 +3911,39 @@ try {
         // GH #287: the security log outlives a deleted key (the history is the point).
         ['api_key_events', 'fk_api_key_events_key', "ALTER TABLE api_key_events ADD CONSTRAINT fk_api_key_events_key FOREIGN KEY (api_key_id) REFERENCES api_keys (id) ON DELETE SET NULL"],
         ['api_key_rate_limits', 'fk_api_key_rate_limits_key', "ALTER TABLE api_key_rate_limits ADD CONSTRAINT fk_api_key_rate_limits_key FOREIGN KEY (api_key_id) REFERENCES api_keys (id) ON DELETE CASCADE"],
+        ['api_uploads', 'fk_api_uploads_key', "ALTER TABLE api_uploads ADD CONSTRAINT fk_api_uploads_key FOREIGN KEY (api_key_id) REFERENCES api_keys (id) ON DELETE CASCADE"],
     ];
     foreach ($apiKeyFks as [$tbl, $name, $sql]) {
         if (!$tableExists($tbl) || $fkExists($tbl, $name)) continue;
         try { $conn->exec($sql); } catch (Exception $e) {}
+    }
+
+    // Portal registrations (5.12.0): the record outlives a deleted person - it is the
+    // trail of who tried - so the link to them is cleared, never cascaded.
+    if ($tableExists('portal_registration_attempts') && !$fkExists('portal_registration_attempts', 'fk_portal_reg_user')) {
+        try { $conn->exec("ALTER TABLE portal_registration_attempts ADD CONSTRAINT fk_portal_reg_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL"); } catch (Exception $e) {}
+    }
+
+    // GH #449: the existing article vectors, stamped once (see $kbEmbedModelColWasMissing).
+    if ($kbEmbedModelColWasMissing && $colExists('knowledge_articles', 'embedding_model')) {
+        try {
+            $stamped = $conn->exec("UPDATE knowledge_articles SET embedding_model = 'openai:text-embedding-3-small'
+                                     WHERE embedding IS NOT NULL AND LENGTH(embedding) > 0 AND embedding_model IS NULL");
+            if ($stamped) {
+                $results[] = ['table' => 'knowledge_articles', 'status' => 'migrated', 'details' => ["Recorded the model of $stamped existing article embedding(s): OpenAI text-embedding-3-small"]];
+            }
+        } catch (Exception $e) {}
+    }
+
+    // The sign-in's IP ban, carried into rate_guard once (see $rateGuardWasMissing).
+    if ($rateGuardWasMissing && $tableExists('rate_guard') && $tableExists('ip_login_bans')) {
+        try {
+            $moved = $conn->exec("INSERT IGNORE INTO rate_guard (scope, subject, attempt_count, block_count, blocked_until, last_attempt)
+                                  SELECT 'login', LOWER(ip_address), attempt_count, ban_count, banned_until, last_attempt FROM ip_login_bans");
+            if ($moved) {
+                $results[] = ['table' => 'rate_guard', 'status' => 'migrated', 'details' => ["Carried $moved sign-in IP record(s) across from ip_login_bans"]];
+            }
+        } catch (Exception $e) {}
     }
 
     // Ticket child foreign keys (db_verify $schema only builds columns + PK; FKs

@@ -15,11 +15,19 @@ require __DIR__ . '/_top.php';
             <p>System &rarr; Security is where you tune the defences around the local username-and-password login. Each card is a separate guard rail; set the ones you want, leave the rest at their defaults, and press <strong>Save</strong>.</p>
         </div>
     </div>
-    <p>There are four guard rails, each covered below:</p>
+    <p>These are the guard rails, each covered below:</p>
     <div class="help-cards">
         <div class="help-card">
+            <h4>Portal sign-up</h4>
+            <p>Whether people can create their own portal account, and who is let straight in.</p>
+        </div>
+        <div class="help-card">
             <h4>Trusted device</h4>
-            <p>How long a remembered device can skip a re-prompt after a successful sign-in.</p>
+            <p>How long a remembered device can skip the one-time code after a successful sign-in.</p>
+        </div>
+        <div class="help-card">
+            <h4>Keep me signed in</h4>
+            <p>Let analysts stay signed in on a browser for a set number of days.</p>
         </div>
         <div class="help-card">
             <h4>Password expiry</h4>
@@ -38,12 +46,36 @@ require __DIR__ . '/_top.php';
     <div class="help-note"><strong>Identity-provider users are unaffected.</strong> These rules apply to local passwords only. If someone signs in via SSO, their provider enforces lockout, MFA and password rules — see System &rarr; Single Sign-On.</div>
 </div>
 
+<!-- Portal sign-up (5.12.0) - includes/portal_registration.php -->
+<div class="help-section" id="selfreg">
+    <div class="help-section-header"><?php echo helpSectionNum('selfreg'); ?>
+        <div>
+            <h3>Portal sign-up</h3>
+            <p>With <strong>Allow self-registration</strong> on, anybody can open the self-service portal's sign-in page and create an account - and an account can see the portal's knowledge articles and forms. These settings decide who is let straight in. Every sign-up is still confirmed by an email link before any password is set.</p>
+        </div>
+    </div>
+    <div class="help-table"><table>
+        <tr><th>Setting</th><th>What it does</th></tr>
+        <tr><td><strong>Approved domains</strong></td><td>Addresses at these domains are let in as soon as they confirm. One per line, for example <code>example.com</code>.</td></tr>
+        <tr><td><strong>Also approve companies' own domains</strong></td><td>On by default. The domains registered on each company count as approved, and the person is filed under that company. Free email domains such as gmail.com never count this way - list one above by name if you really mean it.</td></tr>
+        <tr><td><strong>Anyone else</strong></td><td><em>Waits for approval</em> (the default): the account is made once they confirm, but cannot sign in until an administrator approves it. <em>Is refused</em>: they are told an account cannot be made, and no email is sent.</td></tr>
+    </table></div>
+    <ul>
+        <li><strong>People you already know are never held.</strong> Somebody with an existing account that has a company - from an earlier email, or one you created - is let in whatever their domain. On a single-company install every account has the company, so the rule applies to new addresses only.</li>
+        <li><strong>"Forgot your password?" follows the same rule.</strong> Setting a <em>first</em> password on an account with no company - which anybody who has ever emailed you has - waits for approval too, so the reset link is not a way round it.</li>
+        <li><strong>Portal sign-ups</strong>, the card below the settings, lists who is waiting, with <strong>Approve</strong> and <strong>Decline</strong>. On a multi-company install you can choose the company as you approve, which decides the knowledge and forms they see. Administrators also get a bell when somebody starts waiting.</li>
+        <li><strong>The record</strong> under it shows every sign-up: who, which address, their IP address and browser, and what happened - let in, held, refused, or stopped for making too many attempts.</li>
+        <li><strong>Limits:</strong> one IP address may try 10 times an hour, and one email address 3 times an hour; after that they wait an hour. Password-reset requests have the same limits, and say nothing different when a limit is reached.</li>
+    </ul>
+    <div class="help-note"><strong>Upgrading with sign-up already on?</strong> Until 5.12.0 anybody could sign up. Now anybody from a domain you have not approved waits for you. Add your own domains to <strong>Approved domains</strong> (or register them on your companies) and only strangers will wait.</div>
+</div>
+
 <!-- 2. Trusted device -->
 <div class="help-section" id="trusted">
     <div class="help-section-header"><?php echo helpSectionNum('trusted'); ?>
         <div>
             <h3>Trusted device</h3>
-            <p>After a successful sign-in, a device can be remembered so the person isn't challenged again for a while. This setting controls how long that trust lasts.</p>
+            <p>After a successful sign-in with a one-time code, a device can be remembered so the person isn't asked for the <strong>code</strong> again for a while. This setting controls how long that trust lasts. They still type their password whenever they sign in - to stay signed in, see <a href="#keep">Keep me signed in</a>.</p>
         </div>
     </div>
     <div class="help-table"><table>
@@ -52,6 +84,27 @@ require __DIR__ . '/_top.php';
     </table></div>
     <p>Set it to <code>0</code> to never trust a device — every sign-in is treated fresh. A higher number is more convenient but means a lost or shared machine stays trusted for longer.</p>
     <div class="help-note"><strong>Choosing a value:</strong> 30 days suits most internal staff. For higher-sensitivity desks, keep it short (7 days or less), or <code>0</code> to disable trusted devices entirely.</div>
+</div>
+
+<!-- Keep me signed in (GH #443) -->
+<div class="help-section" id="keep">
+    <div class="help-section-header"><?php echo helpSectionNum('keep'); ?>
+        <div>
+            <h3>Keep me signed in</h3>
+            <p>Without it, a sign-in lasts only as long as the browser session: about 24 minutes of no activity, closing the browser, or restarting the server (or the Docker container) means signing in again. With it, analysts can tick <strong>Keep me signed in</strong> on the sign-in page and stay signed in on that browser for the period you choose.</p>
+        </div>
+    </div>
+    <div class="help-table"><table>
+        <tr><th>Setting</th><th>What it does</th></tr>
+        <tr><td><strong>Keep analysts signed in</strong></td><td><em>Off</em> (the default: no tick on the sign-in page), or 1, 7, 14 or 30 days. Shortening it applies to browsers already kept signed in.</td></tr>
+    </table></div>
+    <ul>
+        <li><strong>It ends</strong> when the period is up, when they sign out, when their password changes (by them or an administrator), when they are deactivated or locked, and when you turn this off.</li>
+        <li><strong>Two-factor:</strong> they type the code once, when they tick the box. After that, the browser counts as having passed it.</li>
+        <li><strong>Avatar menu &rarr; Signed-in devices</strong> lists every browser an analyst is signed in on - kept signed in or not - with its IP address, when it signed in and when it was last active. <strong>Sign out</strong> on any of them, or <strong>Sign out of all other devices</strong>, takes effect at that browser's next click and ends its Keep me signed in too. Analysts can only ever sign out their own devices; an administrator can sign out anyone's from <strong>System &rarr; Analysts &rarr; edit &rarr; Signed-in devices</strong>, including <strong>Sign out everywhere</strong>.</li>
+        <li>A copied cookie that is used after the owner's is spotted, and every browser of that analyst is signed out.</li>
+    </ul>
+    <div class="help-note"><strong>Choosing a value:</strong> 14 days suits most desks where each analyst has their own computer. On shared or public computers, analysts should simply not tick it. Not for single sign-on (the identity provider decides how long that lasts) or the self-service portal.</div>
 </div>
 
 <!-- 3. Password expiry -->
