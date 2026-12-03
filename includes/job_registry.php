@@ -150,11 +150,11 @@ function jobRegistry(): array
         'workflow_scheduled' => [
             'command' => 'php cron/workflow_scheduled.php', 'web' => true,
             'interval' => 5, 'grace' => 60, 'max_runtime' => 10,
-            'needed'  => fn(PDO $c) => jobNeedOne($c, "SELECT 1 FROM workflows WHERE is_active = 1 AND trigger_event IN ('contract.expiring','asset.warranty_expiring') LIMIT 1")
+            'needed'  => fn(PDO $c) => jobNeedOne($c, "SELECT 1 FROM workflows WHERE is_active = 1 AND trigger_event IN ('contract.expiring','asset.warranty_expiring','ticket.waiting') LIMIT 1")
                                      || jobNeedOne($c, "SELECT 1 FROM status_planned WHERE state = 'scheduled' LIMIT 1")
                                      || jobNeedOne($c, "SELECT 1 FROM projects LIMIT 1"),
-            // Its three parts, each its own source so one failing part is named.
-            'sources' => fn(PDO $c) => ['part:expiries', 'part:planned_maintenance', 'part:projects'],
+            // Its parts, each its own source so one failing part is named.
+            'sources' => fn(PDO $c) => ['part:tickets_waiting', 'part:expiries', 'part:planned_maintenance', 'part:projects'],
         ],
         'integration_poll' => [
             'command' => 'php cron/integration_poll.php', 'web' => true,
@@ -257,6 +257,12 @@ function jobRegistry(): array
             'interval' => 1440, 'grace' => 360, 'max_runtime' => 1440,
             'needed'  => fn(PDO $c) => jobBackupScheduledToday($c),
         ],
+        // GH #469: one reminder per article owner when reviews are due (Knowledge -> Settings -> Reviews).
+        'knowledge_review_reminders' => [
+            'command' => 'php cron/knowledge_review_reminders.php', 'web' => false,
+            'interval' => 1440, 'grace' => 360, 'max_runtime' => 5,
+            'needed'  => fn(PDO $c) => in_array(jobSettingStrict($c, 'knowledge_review_reminders'), ['daily', 'weekly'], true),
+        ],
         'lms_reminders' => [
             'command' => 'php cron/lms_reminders.php', 'web' => true,
             'interval' => 1440, 'grace' => 360, 'max_runtime' => 10,
@@ -314,7 +320,7 @@ function jobRegistry(): array
     // GH #217. A job whose module is switched off for the install is not needed:
     // it skips by design, and health must not call that overdue.
     $jobModules = [
-        'lms_reminders' => 'lms', 'domains' => 'domains', 'task_recurrence' => 'tasks',
+        'lms_reminders' => 'lms', 'knowledge_review_reminders' => 'knowledge', 'domains' => 'domains', 'task_recurrence' => 'tasks',
         'webhook_deliveries' => 'workflow', 'proxmox_sync' => 'assets', 'vcloud_sync' => 'assets',
         'intune_sync' => 'assets', 'intune_app_sync' => 'assets', 'virt_watch' => 'assets',
         'sla_breach' => 'sla',   // a Tickets feature (slice 2)
