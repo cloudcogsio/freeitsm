@@ -410,6 +410,8 @@ final class FilesStorageService
             'prefix'        => filesSetting($conn, 'files_s3_prefix'),
             'path_style'    => filesSetting($conn, 'files_s3_path_style', '0') === '1',
             'secret_set'    => filesSetting($conn, 'files_s3_secret') !== '',
+            // Storage series S1: Files' own connection is warned about too, not only the shared one.
+            'insecure'      => storageEndpointInsecure(filesSetting($conn, 'files_s3_endpoint')),
         ];
     }
 
@@ -454,6 +456,8 @@ final class FilesStorageService
                 'endpoint' => mb_substr((string)($s['endpoint'] ?? ''), 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
                 'step' => (string)$t['step'], 'error' => mb_substr($secret !== '' ? str_replace($secret, '***', (string)$t['error']) : (string)$t['error'], 0, 300)]);
         }
+        // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
+        $t['insecure'] = storageEndpointInsecure((string)($s['endpoint'] ?? ''));
         return $t;
     }
 
