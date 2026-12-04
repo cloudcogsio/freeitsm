@@ -700,6 +700,9 @@ return [
                 'failed' => 'Kopia zapasowa lub jej sprawdzenie nie powiodły się',
                 'restore' => 'Rozpoczęto lub zakończono przywracanie',
             ],
+            'storage' => [
+                'changed' => 'Zmieniło się miejsce przechowywania zapisanych plików',
+            ],
             'hyperv' => [
                 'collector' => 'Kolektor Hyper-V wymaga uwagi',
             ],
@@ -775,6 +778,9 @@ return [
                 'changed' => 'Zmienia się miejsce docelowe, hasło lub harmonogram kopii zapasowych (administratorzy i osoby z uprawnieniem Magazyn i kopie zapasowe)',
                 'failed' => 'Kopia zapasowa lub sprawdzenie kopii zapasowej kończy się niepowodzeniem (administratorzy i osoby z uprawnieniem Magazyn i kopie zapasowe)',
                 'restore' => 'Kopia zapasowa jest przywracana na tej instalacji: gdy przywracanie się zaczyna oraz gdy się kończy lub nie powiedzie (administratorzy i osoby z uprawnieniem Magazyn i kopie zapasowe)',
+            ],
+            'storage' => [
+                'changed' => 'Zmienia się miejsce przechowywania zapisanych plików albo zaczyna się lub kończy przenoszenie między lokalizacjami (administratorzy)',
             ],
             'hyperv' => [
                 'collector' => 'Kolektor Hyper-V przestaje zgłaszać dane lub nie można odczytać pamięci masowej klastra (osoby zarządzające połączeniami Hyper-V)',

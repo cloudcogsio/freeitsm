@@ -700,6 +700,9 @@ return [
                 'failed' => 'Une sauvegarde ou sa vérification a échoué',
                 'restore' => 'Une restauration a commencé ou s\'est terminée',
             ],
+            'storage' => [
+                'changed' => 'L\'emplacement des fichiers stockés a changé',
+            ],
             'hyperv' => [
                 'collector' => 'Un collecteur Hyper-V demande votre attention',
             ],
@@ -775,6 +778,9 @@ return [
                 'changed' => 'La destination, la phrase secrète ou la planification des sauvegardes change (administrateurs et personnes ayant Stockage et sauvegardes)',
                 'failed' => 'Une sauvegarde ou la vérification d\'une sauvegarde échoue (administrateurs et personnes ayant Stockage et sauvegardes)',
                 'restore' => 'Une sauvegarde est restaurée sur cette installation : quand elle commence, et quand elle se termine ou échoue (administrateurs et personnes ayant Stockage et sauvegardes)',
+            ],
+            'storage' => [
+                'changed' => 'L\'emplacement des fichiers stockés change, ou un déplacement entre emplacements de stockage commence ou se termine (administrateurs)',
             ],
             'hyperv' => [
                 'collector' => 'Un collecteur Hyper-V cesse de remonter des rapports, ou le stockage d\'un cluster est illisible (personnes qui gèrent les connexions Hyper-V)',

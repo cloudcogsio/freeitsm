@@ -700,6 +700,9 @@ return [
                 'failed' => 'Ha fallado una copia de seguridad o su comprobación',
                 'restore' => 'Ha empezado o terminado una restauración',
             ],
+            'storage' => [
+                'changed' => 'Ha cambiado dónde se guardan los archivos almacenados',
+            ],
             'hyperv' => [
                 'collector' => 'Un recopilador de Hyper-V requiere su atención',
             ],
@@ -775,6 +778,9 @@ return [
                 'changed' => 'Cambia el destino, la frase de contraseña o la programación de las copias de seguridad (administradores y quienes tienen Almacenamiento y copias de seguridad)',
                 'failed' => 'Falla una copia de seguridad o la comprobación de una (administradores y quienes tienen Almacenamiento y copias de seguridad)',
                 'restore' => 'Se restaura una copia de seguridad sobre esta instalación: cuando empieza y cuando termina o falla (administradores y quienes tienen Almacenamiento y copias de seguridad)',
+            ],
+            'storage' => [
+                'changed' => 'Cambia dónde se guardan los archivos almacenados, o empieza o termina un traslado entre ubicaciones de almacenamiento (administradores)',
             ],
             'hyperv' => [
                 'collector' => 'Un recopilador de Hyper-V deja de informar, o no se puede leer el almacenamiento de un clúster (personas que gestionan conexiones de Hyper-V)',

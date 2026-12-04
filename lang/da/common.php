@@ -700,6 +700,9 @@ return [
                 'failed' => 'En sikkerhedskopi eller en kontrol af den mislykkedes',
                 'restore' => 'En gendannelse er startet eller afsluttet',
             ],
+            'storage' => [
+                'changed' => 'Hvor gemte filer opbevares, er ændret',
+            ],
             'hyperv' => [
                 'collector' => 'En Hyper-V-collector kræver din opmærksomhed',
             ],
@@ -775,6 +778,9 @@ return [
                 'changed' => 'Hvor sikkerhedskopier sendes hen, adgangsudtrykket eller tidsplanen for sikkerhedskopier ændres (administratorer og personer med Lager og sikkerhedskopier)',
                 'failed' => 'En sikkerhedskopi eller en kontrol af en sikkerhedskopi (Bekræft) mislykkes (administratorer og personer med Lager og sikkerhedskopier)',
                 'restore' => 'En sikkerhedskopi gendannes over denne installation: når det starter, og når det afsluttes eller mislykkes (administratorer og personer med Lager og sikkerhedskopier)',
+            ],
+            'storage' => [
+                'changed' => 'Hvor gemte filer opbevares, ændres, eller en flytning mellem lagringssteder starter eller slutter (administratorer)',
             ],
             'hyperv' => [
                 'collector' => 'En Hyper-V-collector holder op med at rapportere, eller en clusters lager kan ikke læses (personer, der administrerer Hyper-V-forbindelser)',

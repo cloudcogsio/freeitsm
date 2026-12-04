@@ -700,6 +700,9 @@ return [
                 'failed' => 'Pencadangan atau pemeriksaannya gagal',
                 'restore' => 'Pemulihan dimulai atau selesai',
             ],
+            'storage' => [
+                'changed' => 'Tempat penyimpanan berkas telah berubah',
+            ],
             'hyperv' => [
                 'collector' => 'Collector Hyper-V memerlukan perhatian Anda',
             ],
@@ -775,6 +778,9 @@ return [
                 'changed' => 'Tujuan cadangan, frasa sandi cadangan, atau jadwal cadangan berubah (administrator dan pemegang izin Penyimpanan dan cadangan)',
                 'failed' => 'Pencadangan atau pemeriksaan cadangan gagal (administrator dan pemegang izin Penyimpanan dan cadangan)',
                 'restore' => 'Sebuah cadangan dipulihkan ke instalasi ini: saat dimulai, dan saat selesai atau gagal (administrator dan pemegang izin Penyimpanan dan cadangan)',
+            ],
+            'storage' => [
+                'changed' => 'Tempat penyimpanan berkas berubah, atau pemindahan antar lokasi penyimpanan dimulai atau selesai (administrator)',
             ],
             'hyperv' => [
                 'collector' => 'Collector Hyper-V berhenti melapor, atau penyimpanan sebuah cluster tidak dapat dibaca (orang yang mengelola koneksi Hyper-V)',

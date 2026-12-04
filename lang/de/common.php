@@ -700,6 +700,9 @@ return [
                 'failed' => 'Eine Sicherung oder ihre Prüfung ist fehlgeschlagen',
                 'restore' => 'Eine Wiederherstellung hat begonnen oder ist beendet',
             ],
+            'storage' => [
+                'changed' => 'Der Speicherort gespeicherter Dateien hat sich geändert',
+            ],
             'access' => [
                 'change_failed' => 'Eine Zugriffsänderung ist fehlgeschlagen',
             ],
@@ -778,6 +781,9 @@ return [
                 'changed' => 'Das Sicherungsziel, die Sicherungspassphrase oder der Sicherungszeitplan ändert sich (Administratoren und Personen mit Speicher und Sicherungen)',
                 'failed' => 'Eine Sicherung oder die Prüfung einer Sicherung schlägt fehl (Administratoren und Personen mit Speicher und Sicherungen)',
                 'restore' => 'Eine Sicherung wird über diese Installation wiederhergestellt: wenn es beginnt und wenn es endet oder fehlschlägt (Administratoren und Personen mit Speicher und Sicherungen)',
+            ],
+            'storage' => [
+                'changed' => 'Der Speicherort gespeicherter Dateien ändert sich, oder ein Umzug zwischen Speicherorten beginnt oder endet (Administratoren)',
             ],
             'access' => [
                 'change_failed' => 'Das Hinzufügen einer Person zu einer Gruppe oder ihr Entfernen schlägt für einen Zugriffsdienst fehl (Personen, die Zugriffsdienste verwalten, und wer es angestoßen hat)',

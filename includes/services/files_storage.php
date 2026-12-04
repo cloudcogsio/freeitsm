@@ -94,7 +94,7 @@ final class FilesStorageService
     }
 
     /** The Storage tab's data. The S3 secret is reported as set or not, never sent. */
-    public static function describe(PDO $conn): array
+    public static function describe(PDO $conn, ?int $analystId = null): array
     {
         $root  = rtrim(str_replace('\\', '/', filesSetting($conn, 'files_storage_root', filesDefaultStorageRoot())), '/');
         $usage = $conn->query("SELECT COUNT(DISTINCT storage_path) AS n, COALESCE(SUM(size_bytes), 0) AS bytes
@@ -102,6 +102,8 @@ final class FilesStorageService
         $driver = filesSetting($conn, 'files_storage_driver', 'local') === 's3' ? 's3' : 'local';
         $out = [
             'driver'         => $driver,
+            // Storage and backups: without it the location is shown read-only (storage series S3).
+            'can_change_location' => self::canChangeLocation($conn, $analystId),
             'location'       => self::label(filesStorageConfig($conn)),
             'storage_root'   => $root,
             'default_root'   => filesDefaultStorageRoot(),
@@ -123,6 +125,8 @@ final class FilesStorageService
                 'prefix'        => filesSetting($conn, 'files_s3_prefix'),
                 'path_style'    => filesSetting($conn, 'files_s3_path_style', '0') === '1',
                 'secret_set'    => filesSetting($conn, 'files_s3_secret') !== '',
+                // Storage series S1: plain http:// to an address on the internet (a warning, not a block).
+                'insecure'      => storageEndpointInsecure(filesSetting($conn, 'files_s3_endpoint')),
             ],
             'migration'      => (function () use ($conn) {
                 try { return self::migrationSummary($conn); }
@@ -178,6 +182,7 @@ final class FilesStorageService
      */
     public static function save(PDO $conn, int $analystId, array $in): void
     {
+        if ($analystId < 1) throw new InvalidArgumentException('Not signed in.');
         $driver = ($in['driver'] ?? 'local') === 's3' ? 's3' : 'local';
         $mb = (int)($in['max_upload_mb'] ?? 0);
         if ($mb < 1 || $mb > 1024 * 1024) throw new InvalidArgumentException('The largest upload must be between 1 MB and 1 TB.');
@@ -214,6 +219,7 @@ final class FilesStorageService
             foreach (['bucket' => 'the bucket', 'access_key_id' => 'the access key ID', 'secret' => 'the secret access key'] as $k => $what) {
                 if ($s3[$k] === '') throw new InvalidArgumentException('Enter ' . $what . '.');
             }
+            self::requireLocationPermission($conn, $analystId, $s3);
             $t = self::test($s3);
             if (!$t['ok']) throw new InvalidArgumentException('Those S3 settings did not work (failed at ' . $t['step'] . '): ' . $t['error']);
         }
@@ -221,6 +227,7 @@ final class FilesStorageService
         $current = filesStorageConfig($conn);
         $oldRoot = rtrim(str_replace('\\', '/', filesSetting($conn, 'files_storage_root', filesDefaultStorageRoot())), '/');
         $next    = $s3 ?? ['driver' => 'local', 'root' => $rootAbs];
+        if ($s3 === null) self::requireLocationPermission($conn, $analystId, $next);
         $moving  = self::locationKey($current) !== self::locationKey($next)
                    // Different settings, same place (another spelling of one folder or bucket):
                    // nothing to move - and a "move" onto itself must never reach cleanup.
@@ -272,6 +279,14 @@ final class FilesStorageService
         } catch (Throwable $e) {
             if ($own && $conn->inTransaction()) $conn->rollBack();
             throw $e;
+        }
+        if (self::locationKey($current) !== self::locationKey($next)) {
+            // Storage series N1: every other administrator is told (a bell, and an email).
+            require_once __DIR__ . '/../storage/notify.php';
+            storageNotifyAdmins($conn, 'Files storage location changed',
+                'Files are now stored in ' . self::label($next) . ' (were in ' . self::label($current) . ').'
+                . ($queued > 0 ? " Stored files being copied there in the background: $queued. Until each is, it is read from the old place." : ''),
+                'files_storage', $analystId > 0 ? $analystId : null);
         }
         filesStorageReset();
 
@@ -339,7 +354,7 @@ final class FilesStorageService
             filesSaveSetting($conn, 'files_storage_cleanup', '1');
         } elseif ($action === 'finish_keep') {
             if (!$copiedAll) throw new InvalidArgumentException('The move can only be finished once every file has been copied.');
-            storageMigrateEnd($conn, 'finished_kept_old_copies', $m['from_label']);
+            storageMigrateEnd($conn, 'finished_kept_old_copies', $m['from_label'], $analystId > 0 ? $analystId : null);
         } else {
             throw new InvalidArgumentException('Unknown action.');
         }
@@ -363,6 +378,67 @@ final class FilesStorageService
             ? (string)$conn->query("SELECT last_error FROM storage_migration_items WHERE store = 'files' AND state = 'failed' ORDER BY updated_datetime DESC LIMIT 1")->fetchColumn()
             : null;
         return $m;
+    }
+
+    /**
+     * The Storage tab's Test (api/files/settings.php storage_test): a masked secret means
+     * the saved one. A failure is in the Files audit (storage series S4) - endpoint,
+     * bucket, step and error, never the secret.
+     *
+     * @param array $s  endpoint, region, bucket, access_key_id, secret, prefix, path_style
+     */
+    public static function testAudited(PDO $conn, int $analystId, array $s): array
+    {
+        $stored = settingGetDecrypted($conn, 'files_s3_secret');
+        if (self::secretUnchanged((string)($s['secret'] ?? ''), $stored)) $s['secret'] = $stored;
+        $t = self::test($s);
+        if (!$t['ok']) {
+            $secret = (string)($s['secret'] ?? '');
+            $error  = (string)$t['error'];
+            if ($secret !== '') $error = str_replace($secret, '***', $error);
+            filesAudit($conn, $analystId, 'settings', ['path' => '(Settings: storage)'], ['test_failed' => true,
+                'endpoint' => mb_substr((string)($s['endpoint'] ?? ''), 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
+                'step' => (string)$t['step'], 'error' => mb_substr($error, 0, 300)]);
+        }
+        // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
+        $t['insecure'] = storageEndpointInsecure((string)($s['endpoint'] ?? ''));
+        return $t;
+    }
+
+    /**
+     * Changing WHERE Files is stored - another folder or bucket, or other S3 credentials -
+     * needs Storage and backups (Cap::FILES_STORAGE_BACKUPS) beside Files -> Storage: it can
+     * send every file somewhere new, past the folder permissions (storage series S3). The
+     * rest of the tab (the largest upload) does not. save() has already refused an id below 1.
+     *
+     * @param array $next  the location the save would leave in place
+     * @throws InvalidArgumentException
+     */
+    private static function requireLocationPermission(PDO $conn, int $analystId, array $next): void
+    {
+        if (self::canChangeLocation($conn, $analystId)) return;
+        $cur  = filesStorageConfig($conn);
+        $same = self::locationKey($cur) === self::locationKey($next);
+        if ($same && ($next['driver'] ?? 'local') === 's3') {
+            foreach (['region', 'access_key_id', 'secret', 'path_style'] as $k) {
+                if ((string)($cur[$k] ?? '') !== (string)($next[$k] ?? '')) { $same = false; break; }
+            }
+        }
+        if (!$same) throw new InvalidArgumentException('Changing where files are stored needs the Storage and backups permission (System -> Roles).');
+    }
+
+    /**
+     * May this analyst change where Files is stored (Storage and backups)? null is the system
+     * (no person, no check); an id below 1 is what (int) of a missing session id gives, so it
+     * is refused - never "the system".
+     */
+    public static function canChangeLocation(PDO $conn, ?int $analystId): bool
+    {
+        if ($analystId === null) return true;
+        if ($analystId < 1) return false;
+        require_once __DIR__ . '/../rbac.php';
+        try { return analystHasCapability($conn, $analystId, Cap::FILES_STORAGE_BACKUPS); }
+        catch (Throwable $e) { return false; }
     }
 
     /** What identifies a location: moving between two different ones moves the files. */

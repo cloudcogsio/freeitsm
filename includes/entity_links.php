@@ -142,6 +142,9 @@ function entityLink(string $type, int $id): ?string {
         // Backups (#286): a setting changed, or a backup or a Verify failed - one page, whatever the id.
         case 'backup':
             return 'system/backups/';
+        // Files storage changes (storage series N1) - one page, whatever the id.
+        case 'files_storage':
+            return 'files/settings/?tab=storage';
     }
 
     return null;
@@ -159,5 +162,6 @@ function entityLinkTypes(): array {
         'asset', 'cmdb_object', 'knowledge_article', 'contract', 'domain', 'project',
         'person', 'company', 'supplier', 'supplier_contact', 'jml_case', 'help_unanswered', 'virt_connection', 'consumable',
         'catalogue_request', 'portal_registration', 'access_service', 'backup',
+        'files_storage',
     ];
 }
