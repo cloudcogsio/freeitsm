@@ -738,6 +738,10 @@ return [
                 'failed' => 'A backup, or a check of one, failed',
                 'restore' => 'A restore started or finished',
             ],
+            // Storage series N1 - administrators only.
+            'storage' => [
+                'changed' => 'Where stored files are kept has changed',
+            ],
             'access' => [
                 'change_failed' => 'An access change failed',   // GH #505
             ],
@@ -822,6 +826,9 @@ return [
                 'changed' => 'Where backups go, the backup passphrase or the backup schedule changes (administrators, and people with Storage and backups)',
                 'failed' => 'A backup, or a check of a backup (Verify), fails (administrators, and people with Storage and backups)',
                 'restore' => 'A backup is restored over this install: when it starts, and when it finishes or fails (administrators, and people with Storage and backups)',
+            ],
+            'storage' => [
+                'changed' => 'Where stored files are kept changes, or a move between storage locations starts or ends (administrators)',
             ],
             'access' => [
                 'change_failed' => 'Adding somebody to a group, or taking them out, fails for an access service (people who manage access services, and whoever asked)',   // GH #505
