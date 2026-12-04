@@ -29,7 +29,10 @@ $analystId = (int)$_SESSION['analyst_id'];
 if (!analystIsAdmin($conn, $analystId)) requireModuleAccessJson('files');
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    echo json_encode(['success' => true, 'settings' => BackupsService::describe($conn, analystIsAdmin($conn, $analystId)), 'runs' => BackupsService::runs($conn)]);
+    // The first passphrase is set by an administrator (setPassphrase()), as is a restore.
+    $isAdmin  = analystIsAdmin($conn, $analystId);
+    $settings = BackupsService::describe($conn, $isAdmin) + ['may_set_passphrase' => $isAdmin];
+    echo json_encode(['success' => true, 'settings' => $settings, 'runs' => BackupsService::runs($conn)]);
     exit;
 }
 
