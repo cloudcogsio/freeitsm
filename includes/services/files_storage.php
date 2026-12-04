@@ -282,13 +282,6 @@ final class FilesStorageService
                 FilesOfflineService::storageFolderChanged($conn, $oldRoot, $rootAbs, $offlineRelation);
             }
             if ($own) $conn->commit();
-            if (self::locationKey($current) !== self::locationKey($next)) {
-                require_once __DIR__ . '/../storage/notify.php';
-                storageNotifyAdmins($conn, 'Files storage location changed',
-                    'Files are now stored in ' . self::label($next) . ' (were in ' . self::label($current) . ').'
-                    . ($queued > 0 ? " Stored files being copied there in the background: $queued. Until each is, it is read from the old place." : ''),
-                    'files_storage', $analystId);
-            }
         } catch (Throwable $e) {
             if ($own && $conn->inTransaction()) $conn->rollBack();
             throw $e;
@@ -301,6 +294,16 @@ final class FilesStorageService
             'moving_files'   => $moving ? $queued : 0,
             'max_upload_mb'  => $mb,
         ]);
+
+        // N1: administrators are told last, once the change is saved and audited, and only when
+        // files really go somewhere new (another spelling of the same place moves nothing).
+        if ($moving) {
+            require_once __DIR__ . '/../storage/notify.php';
+            storageNotifyAdmins($conn, 'Files storage location changed',
+                'Files are now stored in ' . self::label($next) . ' (were in ' . self::label($current) . ').'
+                . ($queued > 0 ? " Stored files being copied there in the background: $queued. Until each is, it is read from the old place." : ''),
+                'files_storage', $analystId);
+        }
     }
 
     /**
@@ -411,7 +414,7 @@ final class FilesStorageService
             'path_style'    => filesSetting($conn, 'files_s3_path_style', '0') === '1',
             'secret_set'    => filesSetting($conn, 'files_s3_secret') !== '',
             // Storage series S1: Files' own connection is warned about too, not only the shared one.
-            'insecure'      => storageEndpointInsecure(filesSetting($conn, 'files_s3_endpoint')),
+            'insecure'      => filesSetting($conn, 'files_storage_driver') === 's3' && storageEndpointInsecure(filesSetting($conn, 'files_s3_endpoint')),
         ];
     }
 
@@ -453,7 +456,7 @@ final class FilesStorageService
         if (!$t['ok']) {
             $secret = (string)($s['secret'] ?? '');
             filesAudit($conn, $analystId, 'settings', ['path' => '(Settings: storage)'], ['test_failed' => true,
-                'endpoint' => mb_substr((string)($s['endpoint'] ?? ''), 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
+                'endpoint' => mb_substr((string)preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', trim((string)($s['endpoint'] ?? ''))), 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
                 'step' => (string)$t['step'], 'error' => mb_substr($secret !== '' ? str_replace($secret, '***', (string)$t['error']) : (string)$t['error'], 0, 300)]);
         }
         // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
