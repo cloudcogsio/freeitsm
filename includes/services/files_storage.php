@@ -295,14 +295,16 @@ final class FilesStorageService
             'max_upload_mb'  => $mb,
         ]);
 
-        // N1: administrators are told last, once the change is saved and audited, and only when
-        // files really go somewhere new (another spelling of the same place moves nothing).
+        // Storage series N1: every other administrator is told (a bell, and an email), last, once
+        // the change is saved and audited, and only when files really go somewhere new (another
+        // spelling of the same folder or bucket moves nothing). A caller that holds its own
+        // transaction should commit first: the bells are rows in it, the emails are not.
         if ($moving) {
             require_once __DIR__ . '/../storage/notify.php';
             storageNotifyAdmins($conn, 'Files storage location changed',
                 'Files are now stored in ' . self::label($next) . ' (were in ' . self::label($current) . ').'
                 . ($queued > 0 ? " Stored files being copied there in the background: $queued. Until each is, it is read from the old place." : ''),
-                'files_storage', $analystId);
+                'files_storage', $analystId > 0 ? $analystId : null);
         }
     }
 
@@ -363,7 +365,7 @@ final class FilesStorageService
             filesSaveSetting($conn, 'files_storage_cleanup', '1');
         } elseif ($action === 'finish_keep') {
             if (!$copiedAll) throw new InvalidArgumentException('The move can only be finished once every file has been copied.');
-            storageMigrateEnd($conn, 'finished_kept_old_copies', $m['from_label'], $analystId);
+            storageMigrateEnd($conn, 'finished_kept_old_copies', $m['from_label'], $analystId > 0 ? $analystId : null);
         } else {
             throw new InvalidArgumentException('Unknown action.');
         }
@@ -455,9 +457,14 @@ final class FilesStorageService
         $t = self::test($s);
         if (!$t['ok']) {
             $secret = (string)($s['secret'] ?? '');
+            $error  = (string)$t['error'];
+            if ($secret !== '') $error = str_replace($secret, '***', $error);
+            // An address pasted with a user name and password in it (http://user:pass@host) keeps
+            // only the address.
+            $endpoint = preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', trim((string)($s['endpoint'] ?? '')));
             filesAudit($conn, $analystId, 'settings', ['path' => '(Settings: storage)'], ['test_failed' => true,
-                'endpoint' => mb_substr((string)preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', trim((string)($s['endpoint'] ?? ''))), 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
-                'step' => (string)$t['step'], 'error' => mb_substr($secret !== '' ? str_replace($secret, '***', (string)$t['error']) : (string)$t['error'], 0, 300)]);
+                'endpoint' => mb_substr((string)$endpoint, 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
+                'step' => (string)$t['step'], 'error' => mb_substr($error, 0, 300)]);
         }
         // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
         $t['insecure'] = storageEndpointInsecure((string)($s['endpoint'] ?? ''));

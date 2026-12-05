@@ -167,10 +167,11 @@ function filesStorageKeyIsValid(string $rel): bool
  * send instead: 404 (a path we could not have written), 410 (the stored copy is
  * missing, or not the size recorded), 503 (the store cannot be reached).
  *
- * PR #318 review R1: the caller's headers promise size_bytes. A download from the start
+ * Storage series R1: the caller's headers promise size_bytes. A download from the start
  * asks the store for the real size first, and a file that is not that size (truncated,
  * or written over) answers 410 rather than a response shorter or longer than promised.
- * A range further in is not asked again (a viewer's many range requests).
+ * A range further in is not asked again (a viewer's many range requests). An offline
+ * copy is only used when its size matches already, so the check is on the store read.
  *
  * @param array $version  a files_versions row (storage_path and size_bytes are used)
  */
@@ -204,7 +205,6 @@ function filesServeBytes(PDO $conn, array $version, int $start, int $end, callab
             }
         }
         if (!$served) {
-            // PR #318 review R1: from the start, check the store's size against the record first.
             if ($start === 0 && isset($version['size_bytes'])) {
                 $real = $store->size($key);
                 if ($real === null) throw new StorageNotFound('Stored file not found.');
