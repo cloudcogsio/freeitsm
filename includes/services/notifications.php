@@ -275,6 +275,14 @@ class NotificationsService
             // service failed - to the analysts who manage access services, and to whoever
             // asked for it. On: a failed change is never silent (access_services.php).
             'access.change_failed'       => ['default' => true,  'entity' => 'access_service'],
+            // GH #513: a problem was resolved while tickets you are working are linked to it -
+            // one per problem per assignee, not one per ticket (ProblemsService::tellLinkedTickets()).
+            // On: those are the tickets nobody looks at again otherwise.
+            'problem.resolved'           => ['default' => true,  'entity' => 'problem'],
+            // GH #468: a reader said an article I own did not help (with a comment), or an
+            // analyst reported it as outdated (includes/knowledge/feedback.php). On: that is
+            // the reason the feedback exists.
+            'knowledge.feedback'         => ['default' => true,  'entity' => 'knowledge_article'],
         ];
     }
 

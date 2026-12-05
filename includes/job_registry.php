@@ -235,6 +235,14 @@ function jobRegistry(): array
             'needed'  => fn(PDO $c) => (int)jobSettingStrict($c, 'files_recycle_bin_days') > 0
                                      || jobNeedOne($c, "SELECT 1 FROM files_purge_pending LIMIT 1"),
         ],
+        // Backups (System -> Backups). Off until an administrator sets a target, a passphrase
+        // and a schedule. Weekly runs as a daily schedule that is only needed on its day.
+        // A first backup of a large install can take hours: it runs to completion.
+        'backup' => [
+            'command' => 'php cron/backup.php', 'web' => false,
+            'interval' => 1440, 'grace' => 360, 'max_runtime' => 1440,
+            'needed'  => fn(PDO $c) => jobBackupScheduledToday($c),
+        ],
         // Files offline copies: makes the server copies "Make available offline" asks for,
         // removes those nothing covers. Needed while something is marked, while copies are
         // recorded or left on disk, or while an old storage folder (proved to be another
@@ -248,14 +256,6 @@ function jobRegistry(): array
                                      || jobNeedOne($c, "SELECT 1 FROM files_offline_copies LIMIT 1")
                                      || str_contains(jobSettingStrict($c, 'files_offline_old_roots'), '"proven":true')
                                      || jobOfflineCopiesLeft($c),
-        ],
-        // Backups (System -> Backups). Off until an administrator sets a target, a passphrase
-        // and a schedule. Weekly runs as a daily schedule that is only needed on its day.
-        // A first backup of a large install can take hours: it runs to completion.
-        'backup' => [
-            'command' => 'php cron/backup.php', 'web' => false,
-            'interval' => 1440, 'grace' => 360, 'max_runtime' => 1440,
-            'needed'  => fn(PDO $c) => jobBackupScheduledToday($c),
         ],
         // GH #469: one reminder per article owner when reviews are due (Knowledge -> Settings -> Reviews).
         'knowledge_review_reminders' => [

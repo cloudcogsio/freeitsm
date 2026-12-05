@@ -385,34 +385,6 @@ final class FilesStorageService
     }
 
     /**
-     * The Storage tab's Test (api/files/settings.php storage_test): a masked secret means
-     * the saved one. A failure is in the Files audit (storage series S4) - endpoint,
-     * bucket, step and error, never the secret.
-     *
-     * @param array $s  endpoint, region, bucket, access_key_id, secret, prefix, path_style
-     */
-    public static function testAudited(PDO $conn, int $analystId, array $s): array
-    {
-        $stored = settingGetDecrypted($conn, 'files_s3_secret');
-        if (self::secretUnchanged((string)($s['secret'] ?? ''), $stored)) $s['secret'] = $stored;
-        $t = self::test($s);
-        if (!$t['ok']) {
-            $secret = (string)($s['secret'] ?? '');
-            $error  = (string)$t['error'];
-            if ($secret !== '') $error = str_replace($secret, '***', $error);
-            // An address pasted with a user name and password in it (http://user:pass@host) keeps
-            // only the address.
-            $endpoint = preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', trim((string)($s['endpoint'] ?? '')));
-            filesAudit($conn, $analystId, 'settings', ['path' => '(Settings: storage)'], ['test_failed' => true,
-                'endpoint' => mb_substr((string)$endpoint, 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
-                'step' => (string)$t['step'], 'error' => mb_substr($error, 0, 300)]);
-        }
-        // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
-        $t['insecure'] = storageEndpointInsecure((string)($s['endpoint'] ?? ''));
-        return $t;
-    }
-
-    /**
      * Changing WHERE Files is stored - another folder or bucket, or other S3 credentials -
      * needs Storage and backups (Cap::FILES_STORAGE_BACKUPS) beside Files -> Storage: it can
      * send every file somewhere new, past the folder permissions (storage series S3). The
@@ -446,6 +418,34 @@ final class FilesStorageService
         require_once __DIR__ . '/../rbac.php';
         try { return analystHasCapability($conn, $analystId, Cap::FILES_STORAGE_BACKUPS); }
         catch (Throwable $e) { return false; }
+    }
+
+    /**
+     * The Storage tab's Test (api/files/settings.php storage_test): a masked secret means
+     * the saved one. A failure is in the Files audit (storage series S4) - endpoint,
+     * bucket, step and error, never the secret.
+     *
+     * @param array $s  endpoint, region, bucket, access_key_id, secret, prefix, path_style
+     */
+    public static function testAudited(PDO $conn, int $analystId, array $s): array
+    {
+        $stored = settingGetDecrypted($conn, 'files_s3_secret');
+        if (self::secretUnchanged((string)($s['secret'] ?? ''), $stored)) $s['secret'] = $stored;
+        $t = self::test($s);
+        if (!$t['ok']) {
+            $secret = (string)($s['secret'] ?? '');
+            $error  = (string)$t['error'];
+            if ($secret !== '') $error = str_replace($secret, '***', $error);
+            // An address pasted with a user name and password in it (http://user:pass@host) keeps
+            // only the address.
+            $endpoint = preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', trim((string)($s['endpoint'] ?? '')));
+            filesAudit($conn, $analystId, 'settings', ['path' => '(Settings: storage)'], ['test_failed' => true,
+                'endpoint' => mb_substr((string)$endpoint, 0, 200), 'bucket' => mb_substr((string)($s['bucket'] ?? ''), 0, 100),
+                'step' => (string)$t['step'], 'error' => mb_substr($error, 0, 300)]);
+        }
+        // Storage series S1: the endpoint just tested, warned about when it is plain http:// to the internet.
+        $t['insecure'] = storageEndpointInsecure((string)($s['endpoint'] ?? ''));
+        return $t;
     }
 
     /** What identifies a location: moving between two different ones moves the files. */
