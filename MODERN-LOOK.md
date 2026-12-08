@@ -4,7 +4,7 @@ An optional second look for FreeITSM: one calm, consistent frame for every modul
 
 The Modern look was proposed upstream in [discussion #363](https://github.com/edmozley/freeitsm/discussions/363). The parts that make sense for everyone (design tokens beyond colour, a guard against new hard-coded colours, and module colours driving each module's accent) went into FreeITSM itself. The branded look is not part of FreeITSM for now, so it is maintained here, on this fork's `main` branch, and kept up to date with FreeITSM.
 
-> All screenshots use a made-up organisation ("Harbour IT") and an empty test install.
+> All screenshots use a made-up organisation ("Harbour IT") and an empty test install. On the home pages, Global Search is on with "Show a search box on the home page" ticked (System → Search), and the welcome text is hidden (System → Branding).
 
 ## Classic and Modern
 
