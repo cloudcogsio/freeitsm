@@ -237,7 +237,7 @@ $h = fn(string $k, array $p = []) => htmlspecialchars(t($k, $p));
     <script>window.BK_API = '<?php echo $path_prefix; ?>api/system/backups.php';</script>
     <script src="../../assets/js/tz.js?v=5"></script>
     <script src="../../assets/js/i18n.js?v=4"></script>
-    <script src="../../assets/js/system-backups.js?v=4"></script>
+    <script src="../../assets/js/system-backups.js?v=5"></script>
     <script src="../../assets/js/mobile.js?v=87"></script>
 </body>
 </html>

@@ -73,12 +73,12 @@ return [
 
     'actions' => [
         [
-            // #286 (wiki Storage-Series-Follow-Ups S3): where a copy of every stored file goes is
-            // its own grant. Opens System -> Backups; System -> Storage is to use it too. NOT part
-            // of "Manage everything in Files", and not administrator-only. A settings power, not
-            // everyday work: 'everyday' => false. Restore stays with administrators.
+            // Where every stored file goes, and where a copy of everything is sent, is its own grant
+            // (wiki Storage-Series-Follow-Ups S3): Files' location, System -> Storage and System ->
+            // Backups. NOT part of "Manage everything in Files", and not administrator-only. A settings
+            // power, not everyday work: 'everyday' => false. Restore stays with administrators.
             'cap'              => capKey(Cap::FILES_STORAGE_BACKUPS),
-            'grant'            => 'Storage and backups: change where Files keeps its files (with Files -> Storage), and set up System -> Backups - where backups of everything are sent, changing the backup passphrase, the schedule, starting a backup and Verify. A holder can send a copy of everything - every file, the whole database and the encryption key - to a bucket of their choosing, sealed with the passphrase. The first passphrase and restoring a backup stay with administrators',
+            'grant'            => 'Storage and backups: choose where every stored file is kept (Files, and the stores on System -> Storage) and set up System -> Backups - where backups of everything are sent, changing the backup passphrase, the schedule, starting a backup and Verify. A holder can send a copy of everything - every file, the whole database and the encryption key - to a bucket of their choosing, sealed with the passphrase. Never part of "Manage everything in Files"; the first passphrase and restoring a backup stay with administrators',
             'everyday'         => false,
             'sensitive'        => true,
             'restrict'         => null,   // always applies

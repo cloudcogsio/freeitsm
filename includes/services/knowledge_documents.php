@@ -145,12 +145,12 @@ class KnowledgeDocumentService
                     return ['id' => $id];
                 });
         } catch (Throwable $e) {
-            if ($prepared !== null) DocumentsService::discard($prepared);   // nothing points at it
+            if ($prepared !== null) DocumentsService::discard($conn, $prepared);   // nothing points at it
             throw $e;
         }
 
         if ($result['replayed']) {
-            if ($prepared !== null) DocumentsService::discard($prepared);   // the copy just written is not needed
+            if ($prepared !== null) DocumentsService::discard($conn, $prepared);   // the copy just written is not needed
             // TRAP: removed since is removed. Answering with the old id would hand back a
             // document that is no longer on the article; attaching it again would undo
             // somebody's deliberate removal. Same as a deleted picture.

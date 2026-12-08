@@ -1,18 +1,24 @@
 <?php
 /**
- * Telling administrators about storage changes (storage series N1).
+ * Telling administrators about storage changes (storage series N1, PR #318 review).
  *
  * Pointing storage somewhere new copies every stored file there - the change an
  * administrator most needs to hear about, as soon as it happens. So every active
- * administrator gets a bell and, when a mailbox can send, an email whenever Files'
- * storage location changes (Files -> Settings -> Storage) or a move between locations
- * ends. The same pattern as the API threat protection alerts (apiSecurityNotifyAdmins
- * in includes/api_security.php).
+ * administrator gets a bell and, when a mailbox can send, an email whenever a storage
+ * location changes, a move starts or a move ends: Files (Files -> Settings -> Storage)
+ * and each store on System -> Storage. The same pattern as the API threat protection
+ * alerts (apiSecurityNotifyAdmins in includes/api_security.php).
  *
  * The administrator who made the change is not told about their own action. Never
  * throws: telling people must never break the change itself.
  */
 
+/**
+ * @param string $title    one line, e.g. 'Files storage location changed'
+ * @param string $message  what happened, never a secret
+ * @param string $entity   'storage' (System -> Storage) or 'files_storage' (Files -> Settings -> Storage)
+ * @param ?int   $actorId  who did it (not told); null = the system (a job) - never 0 (PR #353 review)
+ */
 /**
  * Tests replace the email sender so a test never emails anyone (as MandatoryFields::$mailer):
  * fn(string $to, string $subject, string $html): void. Null: mail goes out as normal.
@@ -22,13 +28,7 @@ final class StorageNotify
     public static $mailer = null;
 }
 
-/**
- * @param string $title    one line, e.g. 'Files storage location changed'
- * @param string $message  what happened, never a secret
- * @param string $entity   the notification's entity: 'files_storage' (Files -> Settings -> Storage)
- * @param ?int   $actorId  who did it (not told); null = the system (a job)
- */
-function storageNotifyAdmins(PDO $conn, string $title, string $message, string $entity = 'files_storage', ?int $actorId = null): void
+function storageNotifyAdmins(PDO $conn, string $title, string $message, string $entity, ?int $actorId = null): void
 {
     try {
         $admins = $conn->query("SELECT id, email FROM analysts WHERE is_admin = 1 AND is_active = 1")->fetchAll(PDO::FETCH_ASSOC);
@@ -59,7 +59,8 @@ function storageNotifyAdmins(PDO $conn, string $title, string $message, string $
             if (mailboxCanSend($c)) { $mailbox = $c; break; }
         }
         if (!$mailbox && !StorageNotify::$mailer) { error_log('[storage] no mailbox can send: administrators were told by the bell only (' . $title . ')'); return; }
-        $html = '<p>' . htmlspecialchars($message) . '</p><p>Files &rarr; Settings &rarr; Storage has the details.</p>';
+        $where = $entity === 'files_storage' ? 'Files &rarr; Settings &rarr; Storage' : 'System &rarr; Storage';
+        $html = '<p>' . htmlspecialchars($message) . '</p><p>' . $where . ' has the details.</p>';
         foreach ($admins as $a) {
             if (!filter_var((string)$a['email'], FILTER_VALIDATE_EMAIL)) continue;
             if (StorageNotify::$mailer) { (StorageNotify::$mailer)((string)$a['email'], 'FreeITSM: ' . $title, $html); continue; }

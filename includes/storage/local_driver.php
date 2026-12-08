@@ -19,8 +19,13 @@ final class LocalDriver implements StorageDriver, StorageLister
 
     private function path(string $key): string
     {
-        if ($key === '' || str_contains($key, '..') || str_contains($key, '\\') || $key[0] === '/' || str_contains($key, "\0")) {
+        // ".." is refused as a whole segment (it would climb out), not inside a name:
+        // stored attachment names such as "report..final.pdf" are fine.
+        if ($key === '' || str_contains($key, '\\') || $key[0] === '/' || str_contains($key, "\0")) {
             throw new InvalidArgumentException('Bad storage key.');
+        }
+        foreach (explode('/', $key) as $seg) {
+            if ($seg === '' || $seg === '.' || $seg === '..') throw new InvalidArgumentException('Bad storage key.');
         }
         return $this->root . '/' . $key;
     }
@@ -100,6 +105,12 @@ final class LocalDriver implements StorageDriver, StorageLister
         $this->eachObject($prefix, function (string $key, int $size, int $mtime) use (&$keys) { $keys[$key] = ['size' => $size, 'mtime' => $mtime]; });
         ksort($keys, SORT_STRING);
         return $keys;
+    }
+
+    /** The folder this driver stores in (forward slashes, no trailing slash). */
+    public function root(): string
+    {
+        return $this->root;
     }
 
     public function eachObject(string $prefix, callable $fn): void
