@@ -2,7 +2,7 @@
 
 An optional second look for FreeITSM: one calm, consistent frame for every module, the sign-in pages and the self-service portal, carrying **your** logo and brand colour. Switch it on in **System → Branding → Interface**. Classic, the standard FreeITSM look, stays the default and is not changed by any of this.
 
-The Modern look was proposed upstream in [discussion #363](https://github.com/edmozley/freeitsm/discussions/363). The parts that make sense for everyone (design tokens beyond colour, a guard against new hard-coded colours, and module colours driving each module's accent) went into FreeITSM itself. The branded look is not part of FreeITSM for now, so it is maintained here, on this fork, and kept up to date with FreeITSM.
+The Modern look was proposed upstream in [discussion #363](https://github.com/edmozley/freeitsm/discussions/363). The parts that make sense for everyone (design tokens beyond colour, a guard against new hard-coded colours, and module colours driving each module's accent) went into FreeITSM itself. The branded look is not part of FreeITSM for now, so it is maintained here, on this fork's `main` branch, and kept up to date with FreeITSM.
 
 > All screenshots use a made-up organisation ("Harbour IT") and an empty test install.
 
@@ -97,14 +97,9 @@ For anyone reading or changing the code.
 - **Built on FreeITSM's tokens.** Modern sets FreeITSM's own tokens in `theme.css` (`--surface`, `--text`, `--accent`, the type, spacing, radius and shadow tokens) to Modern values, and points every module's accent at the brand colour. No module page is edited.
 - **Checks.** `tests/branding-interface.php` covers validation, contrast on pale and very dark colours, junk in the settings rows, each hook's output (and that Classic prints nothing), the sign-in background rule and the dark logo swap. FreeITSM's `tests/css-colour-guard.php` keeps hard-coded colours out of the Modern stylesheets.
 
-## The `dev-modern-look` branch
+## Where to get it
 
-| Branch on this fork | What it is |
-|---|---|
-| `dev` | FreeITSM `main` plus this fork's open pull requests to FreeITSM |
-| `dev-modern-look` | `dev` plus the Modern look |
-
-`dev-modern-look` is only ever merged into, never rebased or force-pushed, so a clone of it can keep pulling. It follows every FreeITSM release through `dev`. Install and run it the same way as FreeITSM (see the README).
+The Modern look is part of this fork's `main` branch, together with Backups and Storage: see the [fork's overview](.github/README.md). `main` is only ever merged into, never rebased or force-pushed, so a clone of it can keep pulling, and it follows every FreeITSM release. Install and run it the same way as FreeITSM (see the README).
 
 ## Questions and problems
 
