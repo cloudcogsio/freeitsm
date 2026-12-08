@@ -31,6 +31,7 @@ require_once __DIR__ . '/../storage_persistence.php';
 require_once __DIR__ . '/../file_stores.php';
 require_once __DIR__ . '/../files/storage.php';
 require_once __DIR__ . '/../version.php';
+require_once __DIR__ . '/s3_stores.php';   // fork-only: stores kept in S3 (System -> Storage)
 
 /** The manifest's layout: a header line (JSON), then one line per file. Restore and Verify stream it. */
 const BACKUP_MANIFEST_FORMAT = 2;
@@ -166,8 +167,11 @@ final class BackupRunner
                 throw $e;
             }
 
-            // 2. Every other stored file.
-            foreach (self::uploadFolderFiles($this->appRoot, filesStorageRoot($this->conn)) as $f) fwrite($inv, json_encode($f, JSON_UNESCAPED_SLASHES) . "\n");
+            // 2. Every other stored file. A store kept in S3, or moving, is listed through the store and
+            //    its folder skipped (fork-only, s3_stores.php).
+            $viaStore = backupStoresViaStore($this->conn);
+            foreach (self::uploadFolderFiles($this->appRoot, filesStorageRoot($this->conn), array_values($viaStore)) as $f) fwrite($inv, json_encode($f, JSON_UNESCAPED_SLASHES) . "\n");
+            foreach (array_keys($viaStore) as $store) backupInventoryStore($this->conn, $store, $inv);
             if ($this->afterInventory) ($this->afterInventory)();
 
             // 3. Pool every file. The pool is listed once (checking each object would be a request
@@ -416,20 +420,23 @@ final class BackupRunner
      * now and the persistence folders no store covers (backupUploadFolders()), without SKIP_DIRS, the
      * local Files root ($filesRoot), protection files and symbolic links.
      *
+     * @param string[] $skipStores  FILE_STORES ids whose folder is not walked: stores kept in S3 (fork-only),
+     *                             whose folder is not the store
      * @return iterable<array{store: string, path: string, base: string}>  store is 'dir:<rel>' (the
      *         store's default folder, so the manifest reads the same wherever a store has moved);
      *         base is the folder the file is in now
      */
-    public static function uploadFolderFiles(string $appRoot, string $filesRoot): iterable
+    public static function uploadFolderFiles(string $appRoot, string $filesRoot, array $skipStores = []): iterable
     {
         $appRoot = rtrim(str_replace('\\', '/', $appRoot), '/');
         $skip = array_map(fn($d) => backupDefaultPath($appRoot, $d), self::SKIP_DIRS);
         $skip[] = rtrim(str_replace('\\', '/', $filesRoot), '/');
+        $skippedRels = array_map(fn($id) => FILE_STORES[$id]['folder'], $skipStores);
         $folders = backupUploadFolders($appRoot);
         foreach ($folders as $d) {
             $rel  = $d['rel'];
             $base = $d['path'];
-            if (!is_dir($base)) continue;
+            if (in_array($rel, $skippedRels, true) || !is_dir($base)) continue;
             // A folder inside this one that is walked on its own (a store inside uploads/) is not walked
             // twice - nor a store's default folder that the store has left (what is there is not its files).
             $own = $skip;
@@ -482,6 +489,28 @@ final class BackupRunner
                 throw new RuntimeException(backupT('err_files_unreadable', ['error' => $e->getMessage()]));
             }
             $local = $copy;
+        } elseif (isset($f['via'])) {
+            // Fork-only: a store kept in S3 (s3_stores.php). An unchanged object (same size and modified
+            // time as when its checksum was taken) already in the pool is not downloaded again.
+            $known = backupStoreKnownHash($this->conn, $f['via'], $f['path'], (int)$f['listed_size'], (int)$f['mtime']);
+            if ($known !== null) {
+                $name = backupPoolName($poolKey, $known);
+                if (isset($this->seen[hex2bin($name)]) || $this->inPool($name, (int)$f['listed_size'])) {
+                    $this->seen[hex2bin($name)] = true;
+                    $out['files_total']++;
+                    return $entry + ['size' => (int)$f['listed_size'], 'sha256' => $known, 'pool' => $name];
+                }
+            }
+            $copy = $this->tmp . '/file.bin';
+            try {
+                storeHolder($this->conn, $f['via'], $f['path'])->readTo($f['path'], $copy);
+            } catch (StorageNotFound $e) {
+                $warnings[] = backupT('warn_file_deleted', ['path' => substr($f['store'], 4) . '/' . $f['path']]);
+                return $entry + ['missing' => 'deleted during backup'];
+            } catch (StorageUnavailable $e) {
+                throw new RuntimeException(backupT('err_store_unreadable', ['store' => $f['via'], 'error' => $e->getMessage()]));
+            }
+            $local = $copy;
         } else {
             $local = $f['base'] . '/' . $f['path'];
         }
@@ -524,6 +553,7 @@ final class BackupRunner
         }
         $this->seen[hex2bin($name)] = true;
         if ($copy !== null) @unlink($copy);
+        if (isset($f['via']) && (int)$size === (int)$f['listed_size']) backupStoreRememberHash($this->conn, $f['via'], $f['path'], (int)$size, (int)$f['mtime'], $sha);
         return $entry + ['size' => (int)$size, 'sha256' => $sha, 'pool' => $name];
     }
 
@@ -825,4 +855,3 @@ function backupIsProtectionFile(string $path): bool
     $name = basename(str_replace('\\', '/', $path));
     return strcasecmp($name, '.htaccess') === 0 || strcasecmp($name, 'web.config') === 0;
 }
-

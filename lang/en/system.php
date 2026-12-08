@@ -1951,6 +1951,7 @@ return [
         'err_no_target'           => 'No backup target is set (System -> Backups).',
         'err_files_missing'       => 'A file in Files is missing from Files storage: {path}',
         'err_files_unreadable'    => 'Files storage could not be read: {error}',
+        'err_store_unreadable'    => 'The {store} store (System -> Storage) could not be read: {error}',
         'err_file_unreadable'     => 'A stored file could not be read: {path}',
         'warn_files_deleted'      => 'A file in Files was deleted while the backup ran and is not in it: {path}',
         'warn_file_deleted'       => 'A file was deleted while the backup ran and is not in it: {path}',
@@ -1998,6 +1999,7 @@ return [
         'err_maintenance_on'      => 'A restore is already running.',
         'err_maintenance_folder'  => 'The restore cannot start: the folder that holds the encryption key cannot be written to, and maintenance mode is kept there.',
         'err_storage_moving'      => 'Files is moving to another storage location. Restore when the move has finished.',
+        'err_store_moving'        => 'A store on System -> Storage is moving to another storage location. Restore when the move has finished.',
         'err_restore_admin'       => 'Only an administrator can restore a backup.',
         // Watchtower's Backups card (wiki Storage-Series-Follow-Ups W6, W7): shown only when something is wrong.
         'wt_title'                => 'Backups',

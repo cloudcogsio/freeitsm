@@ -97,6 +97,7 @@ $primaryKeys = [
     // silently — the table simply fell through to PRIMARY KEY (`id`).
     'knowledge_article_tags'    => ['article_id', 'tag_id'],
     'task_tag_map'              => ['task_id', 'tag_id'],
+    'storage_object_hashes'     => ['store', 'object_key'],   // #284: one checksum per object of a store (fork-only)
     // 3.3.0: one row per project, day and status - the cumulative flow diagram.
     'project_task_flow'         => ['project_id', 'day', 'status_id'],
     // Microsoft Teams alerts: one workflow per channel and alert.
@@ -469,14 +470,14 @@ try {
         // Non-fatal — everyone with an address is unaffected either way.
     }
 
-    // `object_key` of storage_migration_items (was VARCHAR(255), enough for Files keys):
-    // VARCHAR(500) with a BINARY collation. Moving ticket attachments
+    // `object_key` of storage_migration_items (was VARCHAR(255), enough for Files keys) and
+    // storage_object_hashes: VARCHAR(500) with a BINARY collation. Moving ticket attachments
     // (#284) queues email_attachments.file_path - VARCHAR(500), and an older row can carry the
     // sender's own name - and the default collation would treat "Report.pdf" and "report.pdf"
     // (or "resume" and "résumé") as one key, so one of the two would never be copied. Same
     // probe-then-MODIFY shape as below; widening a VARCHAR, or a stricter collation, cannot
     // invalidate a row, and the (store, object_key) keys still fit.
-    foreach (['storage_migration_items'] as $okTable) {
+    foreach (['storage_migration_items', 'storage_object_hashes'] as $okTable) {
         try {
             $okCol = $conn->prepare(
                 "SELECT CHARACTER_MAXIMUM_LENGTH, COLLATION_NAME FROM information_schema.columns

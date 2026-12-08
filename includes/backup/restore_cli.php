@@ -152,7 +152,11 @@ function backupRestoreCli(array $argv, $in = STDIN, $out = STDOUT): int
     }
 
     try {
-        $r = (new BackupRestore($target, $set, $pass, $db, $appRoot, $keyPath, isset($opt['force']), $say, $filesStore))->run();
+        $br = new BackupRestore($target, $set, $pass, $db, $appRoot, $keyPath, isset($opt['force']), $say, $filesStore);
+        // Fork-only: a trial restore keeps every store of System -> Storage under --app-root too, never in
+        // the bucket the restored settings name. Over this install, the restored settings say where each goes.
+        if ($filesStore !== null) $br->storeDriverFor = fn(string $store) => null;
+        $r = $br->run();
     } catch (BackupWrongPassphrase $e) {
         $say('That passphrase does not open these backups. Nothing was changed.');
         return 2;

@@ -551,6 +551,8 @@ final class BackupsService
         if (backupMaintenanceActive()) throw new BackupsInputError('err_maintenance_on');
         if (self::isRunning($conn)) throw new BackupsInputError('err_running');
         if (backupSetting($conn, 'files_storage_previous') !== '') throw new BackupsInputError('err_storage_moving');
+        require_once __DIR__ . '/../backup/s3_stores.php';   // fork-only: a store of System -> Storage moving
+        if (storesMoving($conn)) throw new BackupsInputError('err_store_moving');
         $check = self::restoreCheck($conn, $runId, $passphrase, $by);
 
         $script = realpath(__DIR__ . '/../../cron/backup_rollback.php');

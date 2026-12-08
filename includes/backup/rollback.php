@@ -59,6 +59,9 @@ final class BackupRollback
     /** True once a restore has begun replacing the database (sessions end afterwards). */
     private bool $replaced = false;
 
+    /** @var array<string, ?StorageDriver> fork-only: where each store of System -> Storage is kept now (null = its folder) */
+    private array $storeDrivers = [];
+
     /** How long to wait for requests still running on this database when maintenance mode went on. */
     public int $connWaitSeconds = 120;
 
@@ -103,6 +106,9 @@ final class BackupRollback
             if (backupSetting($this->conn, 'files_storage_previous') !== '') {
                 throw new RuntimeException(backupT('err_storage_moving'));
             }
+            // Fork-only (s3_stores.php): no store may be moving, and each is restored where it is kept now.
+            if (storesMoving($this->conn)) throw new RuntimeException(backupT('err_store_moving'));
+            $this->storeDrivers = backupCurrentStoreDrivers($this->conn);
             $this->beat(['state' => 'starting'], backupT('rb_opening', ['set' => $this->set]));
             $open = backupOpenSet($this->target, $this->set, $this->passphrase);
             $m = $open['manifest'];
@@ -164,6 +170,7 @@ final class BackupRollback
         $r = new BackupRestore($this->target, $set, $this->passphrase, $this->conn, $this->appRoot, $this->keyPath, true,
                                fn(string $line) => $this->beat([], $line), $this->files);
         $r->removeExtrasFilesRoot = $filesRoot;
+        $r->storeDriverFor = fn(string $store) => $this->storeDrivers[$store] ?? null;
         $r->onFile = fn() => $this->beat();
         $r->afterDatabaseHook = function (PDO $db, string $keyHex) use ($isTarget) {
             $this->snapshot['key_hex'] = $keyHex;
@@ -194,7 +201,7 @@ final class BackupRollback
     /** What describes this install now: its backup and Files storage settings, the backup schedule and history. */
     private function takeSnapshot(): array
     {
-        $keys = array_merge(BACKUP_SETTING_KEYS, BACKUP_ROLLBACK_KEEP_SETTINGS);
+        $keys = array_merge(BACKUP_SETTING_KEYS, BACKUP_ROLLBACK_KEEP_SETTINGS, BACKUP_STORE_KEEP_SETTINGS);
         $s = $this->conn->prepare('SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (' . implode(',', array_fill(0, count($keys), '?')) . ')');
         $s->execute($keys);
         $currentKey = is_file($this->keyPath) ? trim((string)file_get_contents($this->keyPath)) : '';
@@ -235,6 +242,7 @@ final class BackupRollback
             $this->warnings[] = backupT('rb_history_lost');
         }
         FilesStorageCache::$settings = [];   // read again from the restored database (the drivers are this install's, unchanged)
+        storeReset();                         // the stores' settings too (fork-only)
     }
 
     private function insertRow(string $table, array $row): void

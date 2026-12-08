@@ -295,6 +295,17 @@ final class BackupRestore
     /** fn(): void - after each file (a rollback's heartbeat). */
     public ?Closure $onFile = null;
 
+    /**
+     * Fork-only (s3_stores.php): fn(string $store): ?StorageDriver - where a store of System -> Storage is
+     * written back: its driver when it is kept in S3, null for its folder (as any upload folder). Default:
+     * as the RESTORED settings say (a new server). A rollback passes where this install keeps each now.
+     */
+    public ?Closure $storeDriverFor = null;
+
+    /** @var array<string, ?StorageDriver> */
+    private array $storeTargets = [];
+    private string $keyHex = '';
+
     private array $result = ['ok' => false, 'restored_files' => 0, 'skipped_files' => 0, 'removed_files' => 0, 'warnings' => [], 'errors' => []];
     private string $tmp = '';
     private StorageDriver&StorageLister $t;
@@ -376,6 +387,7 @@ final class BackupRestore
             }
 
             // Every stored file.
+            $this->keyHex = trim($keyBytes);
             $files = $this->filesStore ?? $this->restoredFilesStore(trim($keyBytes));
             $this->restoreFiles($open, $files);
             $this->rewriteRfpPaths();
@@ -438,6 +450,17 @@ final class BackupRestore
         ($this->log)(backupT('log_paused'));
     }
 
+    /** Where a store is written back (null = its folder), cached. Fork-only (s3_stores.php). */
+    private function storeTarget(string $store): ?StorageDriver
+    {
+        if (!array_key_exists($store, $this->storeTargets)) {
+            $this->storeTargets[$store] = $this->storeDriverFor
+                ? ($this->storeDriverFor)($store)
+                : backupRestoredStoreDriver($this->db, $store, $this->keyHex);
+        }
+        return $this->storeTargets[$store];
+    }
+
     /** The Files store as the restored settings describe it (its secret read with the restored key). */
     private function restoredFilesStore(string $keyHex): StorageDriver
     {
@@ -477,6 +500,14 @@ final class BackupRestore
                     $files->putFile($f['path'], $this->fetch($f, $open['keys']), true);
                 } elseif (str_starts_with($f['store'], 'dir:')) {
                     if (backupIsProtectionFile((string)$f['path'])) { $this->result['skipped_files']++; continue; }   // never overwrite the install's own
+                    // Fork-only: a store kept in S3 is written back through it (s3_stores.php).
+                    $via = backupStoreOfEntry((string)$f['store'], (string)$f['path']);
+                    if ($via !== null && ($sd = $this->storeTarget($via)) !== null) {
+                        if ($sd->size($f['path']) === (int)$f['size']) { $this->result['skipped_files']++; continue; }
+                        $sd->putFile($f['path'], $this->fetch($f, $open['keys']), true);
+                        $this->result['restored_files']++;
+                        continue;
+                    }
                     $dest = backupRestorePath($this->appRoot, substr($f['store'], 4), (string)$f['path']);
                     if ($dest === null || str_contains($f['path'], '..')) throw new RuntimeException('an unsafe path in the manifest');
                     if (is_file($dest) && hash_file('sha256', $dest) === $f['sha256']) { $this->result['skipped_files']++; continue; }
@@ -508,7 +539,34 @@ final class BackupRestore
         $listed = [];
         foreach (backupSetFiles($open) as $f) $listed[$key((string)$f['store'], (string)$f['path'])] = true;
         $removed = 0;
-        foreach (BackupRunner::uploadFolderFiles($this->appRoot, $filesRoot) as $f) {
+        // Fork-only: stores kept in S3 - their own listing; their folders are not the store.
+        $s3Stores = [];
+        foreach (array_keys(STORAGE_STORES) as $store) {
+            $sd = $this->storeTarget($store);
+            if ($sd === null) continue;
+            $s3Stores[] = STORAGE_STORES[$store];
+            if (!$sd instanceof StorageLister) {
+                $this->result['warnings'][] = "The $store store cannot be listed, so what was added to it since the backup was not removed.";
+                continue;
+            }
+            $name = backupStoreManifestName($store);
+            $rel = substr($name, 4);
+            $drop = [];   // usually few; deleted after the (streamed) listing
+            $sd->eachObject('', function (string $k) use (&$drop, $listed, $key, $name, $rel) {
+                if (!storeListedKeyIsFile($k) || isset($listed[$key($name, $k)])) return;
+                foreach (BackupRunner::SKIP_DIRS as $d) if (str_starts_with("$rel/$k", $d . '/')) return;
+                $drop[] = $k;
+            });
+            foreach ($drop as $k) {
+                try {
+                    $sd->delete($k);
+                    $removed++;
+                } catch (Throwable $e) {
+                    $this->result['errors'][] = "$store: $k could not be removed: " . $e->getMessage();
+                }
+            }
+        }
+        foreach (BackupRunner::uploadFolderFiles($this->appRoot, $filesRoot, $s3Stores) as $f) {
             if (isset($listed[$key($f['store'], $f['path'])]) || backupIsProtectionFile($f['path'])) continue;
             $p = $f['base'] . '/' . $f['path'];
             if (@unlink($p)) $removed++;
