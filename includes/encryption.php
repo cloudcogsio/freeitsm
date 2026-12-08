@@ -89,6 +89,8 @@ define('MASKED_SETTING_KEYS', [
     'projects_ai_api_key',
     'voice_ai_api_key',
     'files_s3_secret',
+    'backup_s3_secret',
+    'backup_pool_name_secret',
 ]);
 
 /**
@@ -213,10 +215,12 @@ function isSecretSettingName($key) {
 
 /**
  * Load the encryption key from the key file
+ *
+ * @param bool $reload  read the file again: a restore (System -> Backups) may have replaced it in this process
  */
-function getEncryptionKey() {
+function getEncryptionKey($reload = false) {
     static $key = null;
-    if ($key === null) {
+    if ($key === null || $reload) {
         if (!file_exists(ENCRYPTION_KEY_PATH)) {
             throw new Exception('Encryption key file not found at ' . ENCRYPTION_KEY_PATH);
         }
@@ -287,7 +291,23 @@ function decryptValue($encrypted) {
         return $encrypted;
     }
 
-    $key = getEncryptionKey();
+    return decryptValueWithKey($encrypted, getEncryptionKey());
+}
+
+/**
+ * Decrypt an ENC: value with a given key rather than this install's key file - for a
+ * backup being restored, whose values were sealed with the key inside the backup.
+ * Same format and errors as decryptValue().
+ *
+ * @param string $encrypted The encrypted value (with ENC: prefix)
+ * @param string $key       The 32-byte binary key
+ * @return string Decrypted plaintext, or the original value if not encrypted
+ */
+function decryptValueWithKey(string $encrypted, string $key): string {
+    if (!str_starts_with($encrypted, ENCRYPTION_PREFIX)) {
+        return $encrypted;
+    }
+
     $data = base64_decode(substr($encrypted, strlen(ENCRYPTION_PREFIX)));
 
     if ($data === false) {

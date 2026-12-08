@@ -698,6 +698,11 @@ return [
             'catalogue_request' => [
                 'awaiting' => 'Ada permintaan yang menunggu persetujuan Anda',
             ],
+            'backup' => [
+                'changed' => 'Pengaturan cadangan berubah',
+                'failed' => 'Pencadangan atau pemeriksaannya gagal',
+                'restore' => 'Pemulihan dimulai atau selesai',
+            ],
             'storage' => [
                 'changed' => 'Tempat penyimpanan berkas telah berubah',
             ],
@@ -778,6 +783,11 @@ return [
             ],
             'catalogue_request' => [
                 'awaiting' => 'Permintaan katalog mencapai langkah persetujuan yang saya putuskan (sebagai penyetuju, atau anggota tim penyetuju)',
+            ],
+            'backup' => [
+                'changed' => 'Tujuan cadangan, frasa sandi cadangan, atau jadwal cadangan berubah (administrator dan pemegang izin Penyimpanan dan cadangan)',
+                'failed' => 'Pencadangan atau pemeriksaan cadangan gagal (administrator dan pemegang izin Penyimpanan dan cadangan)',
+                'restore' => 'Sebuah cadangan dipulihkan ke instalasi ini: saat dimulai, dan saat selesai atau gagal (administrator dan pemegang izin Penyimpanan dan cadangan)',
             ],
             'storage' => [
                 'changed' => 'Tempat penyimpanan berkas berubah, atau pemindahan antar lokasi penyimpanan dimulai atau selesai (administrator)',
