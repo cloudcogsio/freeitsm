@@ -14,7 +14,7 @@
 
 ---
 
-Everything FreeITSM does, this does too: the 24 modules, the self-service portal, the REST API and MCP server, installing and upgrading. For all of that, read **[FreeITSM's README](https://github.com/edmozley/freeitsm/blob/upstream-main/README.md)** (also in this branch as [README.md](/README.md)), the [FreeITSM wiki](https://github.com/edmozley/freeitsm/wiki) and [freeitsm.co.uk](https://freeitsm.co.uk).
+Everything FreeITSM does, this does too: the 24 modules, the self-service portal, the REST API and MCP server, installing and upgrading. For all of that, read **[FreeITSM's README](https://github.com/cloudcogsio/freeitsm/blob/upstream-main/README.md)** (also in this branch as [README.md](/README.md)), the [FreeITSM wiki](https://github.com/edmozley/freeitsm/wiki) and [freeitsm.co.uk](https://freeitsm.co.uk).
 
 All three additions are **off until you switch them on**. With them off, this behaves exactly like the FreeITSM release it is built on.
 
