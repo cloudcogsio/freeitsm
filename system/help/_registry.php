@@ -46,7 +46,7 @@ function getHelpTopics() {
                 ['id' => 'whats',    'label' => "What's encrypted"],
                 ['id' => 'backup',   'label' => 'Backups & recovery'],
             ],
-            'terms' => 'aes key secret credentials at rest cipher rotate',
+            'terms' => 'aes key secret credentials at rest cipher rotate backup restore disaster recovery manifest what to back up veeam restic snapshot',
         ],
         'storage' => [
             'hero' => 'Storage',
@@ -463,12 +463,13 @@ function getHelpTopics() {
             'sub'  => 'Ask FreeITSM anything you look after, by voice or by typing - read-only, as the person asking.',
             'sections' => [
                 ['id' => 'overview',   'label' => 'What it is'],
+                ['id' => 'ask',        'label' => 'What you can ask'],
                 ['id' => 'leaves',     'label' => 'What leaves the server'],
                 ['id' => 'turning-on', 'label' => 'Turning it on'],
                 ['id' => 'live',       'label' => 'OpenAI live voice'],
                 ['id' => 'defences',   'label' => 'Text written by outsiders'],
             ],
-            'terms' => 'talk voice speak speech microphone hands free car assistant ai ask question queue sla breach approval read aloud',
+            'terms' => 'talk voice speak speech microphone hands free car assistant ai ask question queue sla breach approval read aloud changes problems contracts renewals warranty lease calendar checklist knowledge review cmdb morning checks uptime mcp tools watchtower domains certificates workflow training lms report packs files diagram engineering wiki',
         ],
         'status-portal' => [
             'hero' => 'Service status on the portal',
@@ -529,18 +530,20 @@ function getHelpTopics() {
         ],
         'search' => [
             'hero' => 'Search',
-            'sub'  => 'What the search index holds, why a particular document or short word is not being found, and when a rebuild is actually needed.',
+            'sub'  => 'What the search index holds, why a particular document or short word is not being found, when a rebuild is actually needed, and switching on Global Search.',
             'sections' => [
                 ['id' => 'overview',    'label' => 'What this page is for'],
                 ['id' => 'index',       'label' => 'What the index holds'],
                 ['id' => 'min-word',    'label' => 'Short words'],
                 ['id' => 'attachments', 'label' => 'Attachments'],
                 ['id' => 'rebuild',     'label' => 'Rebuilding'],
+                ['id' => 'global-admin', 'label' => 'Global Search'],
             ],
             'terms' => 'search index fulltext full text rebuild reindex not found cannot find missing'
                      . ' attachment pdf scanned ocr tika extract ft_min_word_len innodb_ft_min_token_size'
                      . ' three letter acronym vpn dns sql short words ignored stale drifted'
-                     . " search returns nothing can't find a ticket search not working",
+                     . " search returns nothing can't find a ticket search not working"
+                     . ' global search everywhere all modules switch on enable search box home page',
         ],
         'calendar-sync' => [
             'hero' => 'Calendar sync',
