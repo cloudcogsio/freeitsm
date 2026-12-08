@@ -1,0 +1,291 @@
+/**
+ * The Modern interface: the analyst app's chrome - System -> Branding -> Interface.
+ *
+ * Loaded with modern-base.css (fonts, tokens, the brand accent, buttons and
+ * inputs) by renderModernShellHead() (includes/waffle-menu.php), which every
+ * module header calls through renderWaffleMenuButton(), and by the home page.
+ * With Classic neither file is requested.
+ *
+ * Every rule hangs on :root[data-ui="modern"]. What it does: the header,
+ * logo, module title, nav, header buttons, launcher and the home page. The
+ * module's own colour stays its identity: the header strip, the marker by its
+ * name, its launcher tile. Module content is left alone.
+ *
+ * Phones: mobile.css owns the phone header. Sizes and spacing here are desktop
+ * only (min-width: 769px); colours apply at every width.
+ */
+
+/* Header: neutral, one rule underneath, the module's colour as a 3px strip */
+:root[data-ui="modern"] .header {
+    background: var(--surface) !important;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    box-shadow: inset 0 3px 0 var(--ui-module, var(--accent)) !important;
+}
+@media (min-width: 769px) {
+    :root[data-ui="modern"] .header {
+        min-height: 56px;
+        padding: 3px var(--space-4) 0;
+    }
+}
+
+/* The waffle button */
+:root[data-ui="modern"] .header .waffle-btn { border-radius: var(--radius-sm); margin-right: 10px; }
+:root[data-ui="modern"] .header .waffle-btn:hover { background-color: var(--surface-hover); }
+:root[data-ui="modern"] .header .waffle-icon span { background-color: var(--text-dim); border-radius: 1px; }
+
+/* The organisation's logo, or its name */
+:root[data-ui="modern"] .ui-brand-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 32px;
+    margin-right: 14px;
+    text-decoration: none;
+    color: var(--text);
+    flex-shrink: 0;
+}
+:root[data-ui="modern"] .ui-brand-logo img {
+    display: block;
+    max-height: 28px;
+    max-width: 180px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+:root[data-ui="modern"] .ui-brand-logo .ui-logo-dark { display: none; }
+:root[data-ui="modern"] .ui-brand-name { font-weight: 700; font-size: var(--font-size-xl, 16px); letter-spacing: -.01em; white-space: nowrap; }
+/* Dark: the dark-background logo when there is one; otherwise the logo sits on
+   a small light panel so a dark or transparent logo stays visible. */
+:root[data-ui="modern"][data-theme-mode="dark"] .ui-brand-logo.has-dark .ui-logo-light { display: none; }
+:root[data-ui="modern"][data-theme-mode="dark"] .ui-brand-logo.has-dark .ui-logo-dark { display: block; }
+:root[data-ui="modern"][data-theme-mode="dark"] .ui-brand-logo:not(.has-dark) img {
+    background: var(--ui-logo-panel, #ffffff);
+    padding: 3px 6px;
+    border-radius: 6px;
+    box-sizing: content-box;
+    max-height: 22px;
+}
+
+/* Module title: the module's name with a marker in its colour */
+:root[data-ui="modern"] .header .module-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    background: none;
+    padding: var(--space-1) 0 var(--space-1) 14px;
+    border-left: 1px solid var(--border);
+    border-radius: 0;
+    font-size: var(--font-size-lg);
+    font-weight: 650;
+    letter-spacing: -.01em;
+}
+:root[data-ui="modern"] .header .module-title::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--ui-module, var(--accent));
+    flex-shrink: 0;
+}
+
+/* Module nav: quiet tabs, the current one on a sunk surface */
+:root[data-ui="modern"] .header .nav-btn,
+:root[data-ui="modern"] .header .nav-btn:link,
+:root[data-ui="modern"] .header .nav-btn:visited {
+    background: transparent;
+    border-color: transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted) !important;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-medium, 500);
+}
+:root[data-ui="modern"] .header .nav-btn:hover,
+:root[data-ui="modern"] .header .nav-btn:link:hover,
+:root[data-ui="modern"] .header .nav-btn:visited:hover {
+    background: var(--surface-hover);
+    color: var(--text) !important;
+}
+:root[data-ui="modern"] .header .nav-btn.active,
+:root[data-ui="modern"] .header .nav-btn.active:link,
+:root[data-ui="modern"] .header .nav-btn.active:visited {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-text) !important;
+    font-weight: var(--font-weight-bold, 600);
+}
+:root[data-ui="modern"][data-theme-mode="dark"] .header .nav-btn.active,
+:root[data-ui="modern"][data-theme-mode="dark"] .header .nav-btn.active:link,
+:root[data-ui="modern"][data-theme-mode="dark"] .header .nav-btn.active:visited { color: var(--text) !important; }
+
+/* Header icons and buttons on the right */
+:root[data-ui="modern"] :is(.header, .landing-header) :is(.nb-btn, .wra-btn, .mail-check-btn, .back-link, .hlpa-launch) { color: var(--text-dim); }
+:root[data-ui="modern"] :is(.header, .landing-header) :is(.nb-btn, .wra-btn, .mail-check-btn, .back-link, .hlpa-launch):hover, :root[data-ui="modern"] :is(.header, .landing-header) .hlpa-launch.hlpa-on { color: var(--text); background: var(--surface-hover); }
+:root[data-ui="modern"] :is(.header, .landing-header) :is(.nb-count, .wra-count) { box-shadow: 0 0 0 2px var(--surface); }
+:root[data-ui="modern"] :is(.header, .landing-header) .user-avatar {
+    width: 30px;
+    height: 30px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border: 1px solid var(--border);
+    font-size: var(--font-size-sm, 12px);
+    font-weight: 700;
+}
+:root[data-ui="modern"][data-theme-mode="dark"] :is(.header, .landing-header) .user-avatar { color: var(--text); }
+:root[data-ui="modern"] :is(.header, .landing-header) .user-avatar:hover { border-color: var(--accent-text); }
+
+/* Company switcher (includes/tenancy-switcher.php). Drawn for the coloured
+   Classic bar - white text on translucent white - so on the light bar it
+   vanished. Its panel is hard-coded white; give it the Modern surfaces. */
+:root[data-ui="modern"] :is(.header, .landing-header) .tenant-switcher-btn {
+    background: var(--surface-2);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--control-border);
+    border-radius: var(--radius-sm);
+}
+:root[data-ui="modern"] :is(.header, .landing-header) .tenant-switcher-btn:hover { background: var(--surface-hover); }
+:root[data-ui="modern"] .tenant-switcher-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+}
+:root[data-ui="modern"] .tenant-switcher-head { color: var(--text-dim); }
+:root[data-ui="modern"] :is(.tenant-switcher-item, .tenant-switcher-link) { color: var(--text); border-radius: var(--radius-md); }
+:root[data-ui="modern"] :is(.tenant-switcher-item, .tenant-switcher-link):hover { background: var(--surface-hover); }
+:root[data-ui="modern"] .tenant-switcher-item.current { background: var(--accent-soft); color: var(--accent-text); }
+:root[data-ui="modern"][data-theme-mode="dark"] .tenant-switcher-item.current { color: var(--text); }
+:root[data-ui="modern"] .tenant-switcher-item .ts-check { color: var(--accent-text); }
+:root[data-ui="modern"] .tenant-switcher-sep { background: var(--border); }
+
+/* Launcher: tiles tinted in the module's colour instead of solid gradients */
+:root[data-ui="modern"] .waffle-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+}
+:root[data-ui="modern"] .waffle-module-link { border-radius: var(--radius-md); }
+:root[data-ui="modern"] .waffle-module-link:hover,
+:root[data-ui="modern"] .waffle-module-link.current { background: var(--surface-hover); }
+:root[data-ui="modern"] .waffle-module-icon {
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 14%, var(--surface)) !important;
+    color: var(--ui-tile, var(--accent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-tile, var(--accent)) 26%, transparent);
+    border-radius: var(--radius-xl, 10px);
+}
+:root[data-ui="modern"][data-theme-mode="dark"] .waffle-module-icon {
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 22%, var(--surface)) !important;
+    color: color-mix(in srgb, var(--ui-tile, var(--accent)) 55%, var(--text, #ffffff));
+}
+:root[data-ui="modern"] .waffle-module-icon svg { color: inherit; stroke: currentColor; }
+:root[data-ui="modern"] .waffle-module-name { color: var(--text); }
+
+/* Home page (index.php): the tile launcher. It has no waffle button, so it
+   prints the shell itself. Its header matches the module headers (strip in the
+   brand colour - home belongs to no module); the tiles are the launcher icons
+   at full size. A background chosen in Branding (--login-bg) still wins. */
+:root[data-ui="modern"] body:has(> .landing-container) { background: var(--login-bg, var(--app-bg)); }
+:root[data-ui="modern"] .landing-header {
+    background: var(--surface) !important;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    box-shadow: inset 0 3px 0 var(--accent) !important;
+}
+@media (min-width: 769px) {
+    :root[data-ui="modern"] .landing-header { min-height: 56px; padding: 3px var(--space-4) 0; }
+}
+:root[data-ui="modern"] .landing-header h1 { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold, 600); margin-right: auto; }
+/* No logo uploaded: the logo is the system name, which the title would repeat. */
+:root[data-ui="modern"] .landing-header .ui-brand-logo:not(:has(img)) + h1 { display: none; }
+:root[data-ui="modern"] .landing-header .ui-brand-logo:not(:has(img)) { margin-right: auto; }
+:root[data-ui="modern"] .welcome-text h2 { font-weight: var(--font-weight-bold, 600); letter-spacing: -.02em; }
+:root[data-ui="modern"] .modules-grid > .module-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-1);
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+:root[data-ui="modern"] .modules-grid > .module-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-2);
+    border-color: color-mix(in srgb, var(--ui-tile, var(--accent)) 45%, var(--border));
+}
+:root[data-ui="modern"] .modules-grid > .module-card:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+:root[data-ui="modern"] .modules-grid > .module-card .module-icon {
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 14%, var(--surface));
+    color: var(--ui-tile, var(--accent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-tile, var(--accent)) 26%, transparent);
+}
+:root[data-ui="modern"][data-theme-mode="dark"] .modules-grid > .module-card .module-icon {
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 22%, var(--surface));
+    color: color-mix(in srgb, var(--ui-tile, var(--accent)) 55%, var(--text, #ffffff));
+}
+:root[data-ui="modern"] .modules-grid > .module-card .module-icon svg { color: inherit; stroke: currentColor; }
+
+/* A crowded bar (tablets, narrow windows). assets/js/header-fit.js steps the
+   nav down when the header is wider than the window: .header-fit-tight, then
+   .header-fit-icons. The logo is Modern's addition to the bar, so it gives up
+   room first; the module's name stays whole. header-fit.js measures the full
+   layout before adding a level, so narrowing the logo here cannot loop. */
+@media (min-width: 769px) {
+    :root[data-ui="modern"] .header > .header-right { margin-left: var(--space-3); }
+    :root[data-ui="modern"] .header:is(.header-fit-tight, .header-fit-icons) .ui-brand-logo { margin-right: var(--space-3); }
+    :root[data-ui="modern"] .header:is(.header-fit-tight, .header-fit-icons) .ui-brand-logo img { max-width: 120px; }
+    :root[data-ui="modern"] .header:is(.header-fit-tight, .header-fit-icons) .ui-brand-name {
+        max-width: 140px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    :root[data-ui="modern"] .header.header-fit-icons .ui-brand-logo img { max-width: 88px; }
+    :root[data-ui="modern"] .header.header-fit-icons .ui-brand-name { max-width: 96px; }
+    :root[data-ui="modern"] .header.header-fit-icons .module-title {
+        padding-left: var(--space-3);
+        font-size: var(--font-size-md);
+    }
+}
+
+/* Phones. mobile.css draws its own header for a dark bar (white text); Modern's
+   bar is the surface colour, so the bits it paints white need the text colour.
+   One line holds the waffle, the module's name and the icons on the right, so
+   a module header drops the logo (the launcher and home still show it) and the
+   name ends in an ellipsis rather than being cut off mid-letter. */
+@media (max-width: 768px) {
+    :root[data-ui="modern"] .header .mobile-views-btn { color: var(--text-dim); }
+    :root[data-ui="modern"] .header .mobile-views-btn:hover { color: var(--text); background: var(--surface-hover); }
+    :root[data-ui="modern"] .header .ui-brand-logo { display: none; }
+    :root[data-ui="modern"] .header .module-title {
+        display: block;
+        min-width: 0;
+        padding-left: 0;
+        border-left: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    :root[data-ui="modern"] .header .module-title::before {
+        display: inline-block;
+        margin-right: var(--space-2);
+        vertical-align: middle;
+    }
+
+    /* Home: the logo is the bar's only identity, so it stays, but it shrinks
+       before the switcher, bell or avatar are pushed off the screen. The image
+       scales with its link (max-width: 100%), otherwise it keeps its width and
+       runs under the title and the company switcher. An uploaded logo already
+       says whose desk this is, so the title beside it goes; the name-only logo
+       already hides the title (above). The switcher is capped like the
+       crowded desktop header (inbox.css); its label ends in an ellipsis. */
+    :root[data-ui="modern"] .landing-header .ui-brand-logo {
+        flex: 0 1 auto;
+        min-width: 0;
+        margin-right: auto;
+    }
+    :root[data-ui="modern"] .landing-header .ui-brand-logo img { max-width: min(96px, 100%); }
+    :root[data-ui="modern"] .landing-header .ui-brand-logo:has(img) + h1 { display: none; }
+    :root[data-ui="modern"] .landing-header .ui-brand-name { overflow: hidden; text-overflow: ellipsis; }
+    :root[data-ui="modern"] .landing-header .header-right { gap: var(--space-3); flex-shrink: 0; margin-left: var(--space-2); }
+    :root[data-ui="modern"] .landing-header .tenant-switcher { margin-right: 0; }
+    :root[data-ui="modern"] .landing-header .tenant-switcher-btn { max-width: 140px; }
+}
