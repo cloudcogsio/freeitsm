@@ -48,14 +48,18 @@ $what = function (string $d): string {
     return str_replace('|', '\\|', $d);
 };
 /** Module key to a readable name. */
-$modName = fn(string $k) => ['cmdb' => 'CMDB', 'lms' => 'LMS'][$k] ?? ucwords(str_replace('-', ' ', $k));
+$modName = fn(string $k) => ['cmdb' => 'CMDB', 'lms' => 'LMS', 'other' => 'Other (several modules)'][$k] ?? ucwords(str_replace('-', ' ', $k));
 /** A Warbot tool's module: its own key, else the shared map, else search_chat is the War Room's. */
 $warbotModule = fn(string $name, array $t) => $t['module'] ?? ($roomMap[$name][0] ?? ($shared[$name]['module'] ?? ($name === 'search_chat' ? 'war-room' : '-')));
 
 // ---- per module counts --------------------------------------------------------
 $byModule = [];
 foreach (array_keys($modules) as $m) $byModule[$m] = ['shared' => [], 'room' => [], 'assistant' => []];
-foreach ($shared as $name => $t) $byModule[$t['module'] ?? '-']['shared'][] = $name;
+// A tool that spans modules (global_search: 'module' => null) goes under 'other'.
+$byModule['other'] = ['shared' => [], 'room' => [], 'assistant' => []];
+// A tool with no single module may name the modules it answers about ('covers') - checklist_progress
+// (checklists on tickets and tasks), find_diagram (both mappers) - so they are not counted as gaps.
+foreach ($shared as $name => $t) foreach ($t['covers'] ?? [$t['module'] ?? 'other'] as $m) { $byModule[$m] ??= ['shared' => [], 'room' => [], 'assistant' => []]; if (!in_array($name, $byModule[$m]['shared'], true)) $byModule[$m]['shared'][] = $name; }
 foreach ($warbot as $name => $t) $byModule[$warbotModule($name, $t)]['room'][] = $name;
 foreach ($projects as $t) $byModule['projects']['assistant'][] = $t['name'];
 foreach ($cmdb as $t)     $byModule['cmdb']['assistant'][] = $t['name'];
@@ -88,6 +92,7 @@ $o[] = '';
 $o[] = '| Module | Shared tools | Room-safe | Assistant-only | |';
 $o[] = '|---|---|---|---|---|';
 $rows = $byModule;
+unset($rows['other']);   // not a module: its tools are listed under Shared tools
 uksort($rows, function ($a, $b) use ($rows) {
     $ca = count($rows[$a]['shared']); $cb = count($rows[$b]['shared']);
     return $ca === $cb ? strcmp($a, $b) : $ca <=> $cb;
@@ -102,6 +107,8 @@ foreach ($rows as $m => $r) {
 $o[] = '';
 $o[] = '**' . $none . ' of ' . count($rows) . ' modules have no shared tool at all**, so MCP and Talk cannot answer anything about them.';
 $o[] = '';
+$o[] = 'Two gaps are deliberate: **War Room** stays out of MCP and Talk because its search covers private messages (see `mcpWarbotToolMap()`); **Wiki** is the old System Wiki module, due to be retired - the Engineering wiki that replaces it is searched by `search_wiki` (administrators only).';
+$o[] = '';
 
 // The shared tools.
 $o[] = '## Shared tools (MCP and Talk)';
@@ -109,7 +116,7 @@ $o[] = '';
 $o[] = 'Each is offered only to a caller with access to its module. **Per company** = scoped to the companies the caller can reach; **install-wide** = the same for everyone (a rota, the services list). **Key tick** = the API key needs that tick as well. **Sensitive** = it starts off for Talk and Warbot until allowed on [System -> AI tools](AI-Tools-Settings).';
 $o[] = '';
 $grouped = [];
-foreach ($shared as $name => $t) $grouped[$t['module'] ?? '-'][$name] = $t;
+foreach ($shared as $name => $t) $grouped[$t['module'] ?? 'other'][$name] = $t;
 ksort($grouped);
 foreach ($grouped as $m => $tools) {
     $o[] = '### ' . $modName($m);
@@ -150,9 +157,11 @@ foreach ([['Projects assistant', $projects, 'projects'], ['CMDB assistant', $cmd
     $sharedHere = $byModule[$mod]['shared'];
     $o[] = $mod === 'projects' && $sharedHere
         ? '**Overlap:** the shared set also has ' . count($sharedHere) . ' Projects tools (' . implode(', ', array_map(fn($n) => '`' . $n . '`', $sharedHere)) . '). Since Wave 1 the assistant\'s `list_tasks`, `list_stages`, `list_raid` and `list_milestones` read through the same functions, keeping the ids its proposals need - see *Two untidy spots* on [How AI fits together](How-AI-Fits-Together).'
+        : ($mod === 'cmdb' && $sharedHere
+        ? '**Overlap:** the shared set also has ' . count($sharedHere) . ' CMDB tools (' . implode(', ', array_map(fn($n) => '`' . $n . '`', $sharedHere)) . '). Since Wave 2 the assistant read tools `list_classes`, `get_class`, `list_relationship_types`, `list_asset_types` and `list_objects` read through `CmdbService` (`classesFor()`, `classDetailFor()`, `relationshipTypes()`, `assetTypeNames()`, `objectNamesFor()`), the same service `ci_summary` reads - see *Two untidy spots* on [How AI fits together](How-AI-Fits-Together).'
         : ($sharedHere
         ? '**Overlap:** the shared set also has ' . count($sharedHere) . ' ' . $modName($mod) . ' tools (' . implode(', ', array_map(fn($n) => '`' . $n . '`', $sharedHere)) . '). The assistant\'s read tools and these answer much the same questions in two places - see *Two untidy spots* on [How AI fits together](How-AI-Fits-Together).'
-        : '**Overlap:** none - nothing in the shared set covers ' . $modName($mod) . ' beyond what is listed above, so MCP and Talk cannot use what this assistant knows.');
+        : '**Overlap:** none - nothing in the shared set covers ' . $modName($mod) . ' beyond what is listed above, so MCP and Talk cannot use what this assistant knows.'));
     $o[] = '';
 }
 
