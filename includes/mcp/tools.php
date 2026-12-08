@@ -53,7 +53,7 @@ function mcpWarbotToolMap(): array
         'asset_lookup'     => ['assets',         false],
         'impact_of'        => ['cmdb',           false],
         'known_errors'     => ['problems',       false],
-        'supplier_contact' => ['contracts',      true],    // suppliers and contracts are install-wide
+        'supplier_contact' => ['contracts',      true],    // suppliers are install-wide; its contracts read the reader's companies (4th argument)
         'morning_checks'   => ['morning-checks', true],
         // NOT search_chat (security review, 2026-10-09): the war room's search
         // includes the analyst's DIRECT MESSAGES and private channels, and an
@@ -81,10 +81,36 @@ function mcpTools(): array
             // hand table and column names to the client. mcpRunTool() catches,
             // logs and answers generically. Capability is checked by mcpToolAllowed().
             'capability' => $w['capability'], 'feature' => $w['feature'] ?? null,   // GH #217: on_call needs the duty rota
-            'handler' => fn($conn, $args, $analystId, $key) => call_user_func($w['handler'], $conn, $args, $analystId)];
+            // The reader goes along as a 4th argument: a handler that reads company-scoped data
+            // with it (supplier_contact's contracts) narrows to the KEY's companies too, not
+            // just its analyst's. Handlers that take three ignore it.
+            'handler' => fn($conn, $args, $analystId, $key) => call_user_func($w['handler'], $conn, $args, $analystId,
+                ['analyst_id' => $analystId, 'company_scope' => $key['company_scope'] ?? null])];
     }
     $project = ['type' => 'string', 'description' => 'The project: its code (PRJ-0042), its id, or enough of its name to be unique.'];
     $tools += [
+        // Global Search: every module at once. Its module gate is the search's own
+        // (searchScopeForApiKey: the analyst's modules, in the key's companies),
+        // so 'module' is null and 'available' asks whether it is switched on.
+        'global_search' => [
+            'description' => 'Full-text search across tickets (subjects, messages, notes, attachments), tasks, changes, problems, contracts, projects, knowledge and documents. '
+                           . 'Use it for "where did anyone mention X" when you do not know which module or record. Accepts in:<group>, after:YYYY-MM-DD, before:YYYY-MM-DD and company:<name> in the query.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'query' => ['type' => 'string', 'description' => 'Words to find; may include in:tasks, after:2026-01-01, company:"Acme Ltd", "exact phrase", -excluded.'],
+                'limit' => ['type' => 'integer', 'description' => 'With one in: group, how many records (default 20, max 100).'],
+            ], 'required' => ['query']],
+            // 'sensitive' (Ed, 7 December 2026): it starts OFF for Talk and Warbot - searching
+            // everything is a visual job, done on the results page - until an administrator
+            // ticks it on System -> AI tools. MCP keys are unaffected (no key_tick). It answers
+            // with references, titles, companies and links (no record text); what it SEARCHES
+            // follows the key's ticket text level (mcpTicketTextLevel()), and confidential
+            // tickets stay out under the block policy (exclude_confidential_tickets).
+            'module' => null, 'company_safe' => true, 'capability' => null, 'sensitive' => true, 'handler' => 'mcpToolGlobalSearch',
+            'available' => function (PDO $conn, array $apiKey): bool {
+                require_once __DIR__ . '/../search/global.php';
+                return globalSearchEnabled($conn) && (bool)searchAllowedGroups(searchScopeForApiKey($conn, $apiKey, false, mcpTicketTextLevel($apiKey)));
+            },
+        ],
         // Talk (5 Dec 2026): Ed asked how to fix MFA prompts and was told to go and read article
         // 15 - the tools could find an article but not read it. Now the steps can be given.
         'read_article' => [
@@ -100,6 +126,17 @@ function mcpTools(): array
                            . 'Use it for "do we have an article about X", "is there a runbook for X", "how do we do Y". Try a second search with other words (VPN for remote access) before saying there is none.',
             'schema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'The words to look for, e.g. remote access.']], 'required' => ['query']],
             'module' => 'knowledge', 'company_safe' => true, 'capability' => null, 'handler' => 'mcpToolSearchKnowledge',
+        ],
+        // MCP expansion Wave 2 - Knowledge. KnowledgeService::reviewsDueFor(): the Review tab's rule
+        // (live articles, company + access lists), the reader's companies narrowed, never widened.
+        'reviews_due' => [
+            'description' => 'Knowledge articles overdue for review or due in the next N days, soonest first, with their owner - by default the ones the person owns, or every article they can read. '
+                           . 'Use it for "which of my articles need reviewing", "what knowledge is out of date".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'whose' => ['type' => 'string', 'enum' => ['mine', 'all'], 'description' => 'mine (articles the person owns, the default) or all.'],
+                'days'  => ['type' => 'integer', 'description' => 'How far ahead for upcoming reviews (default 30, max 365). Overdue ones are always included.'],
+            ], 'required' => []],
+            'module' => 'knowledge', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolReviewsDue',
         ],
         'list_projects' => [
             'description' => 'List projects with their health (green / amber / red, worked out from the plan), status, progress, target finish, project manager and any tolerance exceptions. '
@@ -174,6 +211,191 @@ function mcpTools(): array
             'schema' => ['type' => 'object', 'properties' => [], 'required' => []],
             'module' => 'changes', 'company_safe' => true, 'capability' => null, 'handler' => 'mcpToolMyApprovals',
         ],
+        // MCP expansion Wave 2 - Changes. Reads ChangesService::summaryFor() / upcomingFor() with the
+        // key's narrowed companies; linked tickets follow the department rule and the AI rule.
+        'change_summary' => [
+            'description' => 'One change in full: status, type, priority, risk, the work and outage windows, who asked for it, who is doing it, who approves it, the CAB and their votes, '
+                           . 'its description, reason and rollback plan, the linked tickets and configuration items. Use it for "tell me about CHG-0042" or "what is the rollback plan for change 42".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'change' => ['type' => 'string', 'description' => 'The change: CHG-0042, or just 42.'],
+            ], 'required' => ['change']],
+            'module' => 'changes', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolChangeSummary',
+        ],
+        'upcoming_changes' => [
+            'description' => 'Changes in their work window now, and those starting in the next N days - soonest first, with status, risk, the outage window and who is doing them. '
+                           . 'Use it for "what changes are happening this week" or "is anything going on tonight". FreeITSM has no change freezes to report.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days' => ['type' => 'integer', 'description' => 'How far ahead (default 7, max 90).'],
+            ], 'required' => []],
+            'module' => 'changes', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolUpcomingChanges',
+        ],
+        // MCP expansion Wave 2 - Problems. Reads ProblemsService::summaryFor() / findFor() with the
+        // key's narrowed companies (unlike Warbot's known_errors, which is not company_safe);
+        // linked tickets follow the department rule and the AI rule.
+        'problem_summary' => [
+            'description' => 'One problem record in full: status, priority, whether it is a known error, who has it, its description, root cause and WORKAROUND, '
+                           . 'the linked tickets (open ones first), linked changes and the latest notes. Use it for "tell me about PRB-00012", "is there a workaround for the printer problem".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'problem' => ['type' => 'string', 'description' => 'The problem: PRB-00012, just 12, or words from its title.'],
+            ], 'required' => ['problem']],
+            'module' => 'problems', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolProblemSummary',
+        ],
+        // MCP expansion Wave 2 - Contracts. ContractsService::renewalsFor() with the key's narrowed companies.
+        'renewals_due' => [
+            'description' => 'Contracts with a notice date or an end date in the next N days - the ones someone must decide about (renew, give notice, re-tender) - soonest first, '
+                           . 'with the supplier or customer, owner, value and whether the notice date has already passed. Use it for "what contracts are up for renewal", "anything I need to give notice on this month".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days' => ['type' => 'integer', 'description' => 'How far ahead (default 30, max 365).'],
+            ], 'required' => []],
+            'module' => 'contracts', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolRenewalsDue',
+        ],
+        // MCP expansion Wave 2 - Calendar. CalendarService::eventsFor(): install-wide events, minus
+        // those linked to a contract the reader may not see.
+        'whats_on' => [
+            'description' => 'Calendar events today, tomorrow or over the next week - the time (or all day), title, location and category, day by day. '
+                           . 'Use it for "what is on today", "anything in the calendar this week". It is the shared team calendar; for who is on call use on_call.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'when' => ['type' => 'string', 'enum' => ['today', 'tomorrow', 'week'], 'description' => 'today (default), tomorrow, or week (today and the six days after).'],
+            ], 'required' => []],
+            'module' => 'calendar', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolWhatsOn',
+        ],
+        // MCP expansion Wave 2 - Assets. AssetsService::findFor() / summaryFor() / warrantyExpiringFor()
+        // in the key's narrowed companies (unlike Warbot's asset_lookup, which is not company_safe).
+        'asset_summary' => [
+            'description' => 'One asset in full, found by hostname, asset tag or service tag: type, status, company, location, make and model, operating system, '
+                           . 'who holds it, last seen and last user, purchase, warranty and lease dates, supplier, its configuration item and the software found on it. '
+                           . 'Use it for "tell me about LAPTOP-042", "who has asset LT0001", "is that machine still under warranty".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'asset' => ['type' => 'string', 'description' => 'Hostname, asset tag or service tag - or part of one.'],
+            ], 'required' => ['asset']],
+            'module' => 'assets', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolAssetSummary',
+        ],
+        'warranty_expiring' => [
+            'description' => 'Assets still in service whose warranty or lease ends in the next N days, soonest first, with who holds each. '
+                           . 'Use it for "what warranties run out this quarter", "which leased laptops are due back".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days' => ['type' => 'integer', 'description' => 'How far ahead (default 30, max 365).'],
+            ], 'required' => []],
+            'module' => 'assets', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolWarrantyExpiring',
+        ],
+        // MCP expansion Wave 2 - trends, not just today. Install-wide data, like morning_checks and
+        // service_status. MorningChecksService::historyFor(), ServiceUptime::historyAll().
+        'morning_check_history' => [
+            'description' => 'Morning check results over the last N days, per check, worst first: how many days each was not clear, its results by status, and the last time it was not clear with the note. '
+                           . 'Use it for "which checks keep failing", "how has the backup check done this month". For one day use morning_checks.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days'  => ['type' => 'integer', 'description' => 'How far back (default 7, max 90).'],
+                'check' => ['type' => 'string', 'description' => 'Part of a check name, to look at one; leave out for all.'],
+            ], 'required' => []],
+            'module' => 'morning-checks', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolMorningCheckHistory',
+        ],
+        'status_history' => [
+            'description' => 'Service Status history over the last N days: each service\'s uptime and downtime and the incidents that touched it, worst first - the same figures as the Service Status page. '
+                           . 'Use it for "how reliable was email this month", "which services had outages this quarter". For right now use service_status.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days'    => ['type' => 'integer', 'description' => 'How far back (default 30, max 365).'],
+                'service' => ['type' => 'string', 'description' => 'Part of a service name, to look at one; leave out for all.'],
+            ], 'required' => []],
+            'module' => 'service-status', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolStatusHistory',
+        ],
+        // MCP expansion Wave 2 - CMDB. CmdbService::findObjectsFor() / objectSummaryFor(), the reads
+        // the CMDB assistant now shares; the key's narrowed companies (unlike Warbot's impact_of,
+        // which reads every company and is not company_safe).
+        'ci_summary' => [
+            'description' => 'One configuration item (CI) from the CMDB by name: its class, company, parent, whether it is in service, planned or retired, '
+                           . 'every relationship one hop away in both directions with the verb and which way a failure travels, and the asset linked to it. '
+                           . 'Use it for "what is EXCH01 connected to", "what runs on the SAN".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'ci' => ['type' => 'string', 'description' => 'The CI name, or part of it.'],
+            ], 'required' => ['ci']],
+            'module' => 'cmdb', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolCiSummary',
+        ],
+        // MCP expansion Wave 3 - Domains. DomainsService::expiringFor(): the register's company rule
+        // for a reader, and the card's "live" rule (alerts on, not Do not renew).
+        'expiring_soon' => [
+            'description' => 'Domain registrations and certificates (checked by Domains or recorded by hand) that end in the next N days, or ended in the last 30, soonest first - '
+                           . 'with the registrar or issuer, whether the domain auto-renews, and its owner. Use it for "which domains expire this month", "are any certificates about to run out".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days' => ['type' => 'integer', 'description' => 'How far ahead (default 30, max 366).'],
+            ], 'required' => []],
+            'module' => 'domains', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolExpiringSoon',
+        ],
+        // MCP expansion Wave 3 - Watchtower. wtAlertsNow(): the browser extension's own cards, red and
+        // amber lines only. NOT company_safe: Watchtower counts by the analyst's companies.
+        'alerts_now' => [
+            'description' => 'What is red or amber on Watchtower right now - urgent tickets, unapproved changes, failed morning checks, services down, overdue tasks, expiring contracts, domains, warranties and the like - red first. '
+                           . 'Use it for "is anything on fire", "what needs my attention this morning". Optionally only your own work or your team\'s.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'whose' => ['type' => 'string', 'enum' => ['all', 'mine', 'team'], 'description' => 'all (default), mine, or team - Watchtower\'s own switch.'],
+            ], 'required' => []],
+            'module' => 'watchtower', 'company_safe' => false, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolAlertsNow',
+        ],
+        // MCP expansion Wave 3 - Workflow. WorkflowRunsService::failuresFor(): the executions page's
+        // company rule for a reader; never the run's payload or step log.
+        'workflow_failures' => [
+            'description' => 'Workflows whose runs failed or were aborted in the last N days, the one failing most first: how many times, the trigger, when last, and the last error message. '
+                           . 'Use it for "did any workflows fail overnight", "why is the new-starter workflow failing".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'days' => ['type' => 'integer', 'description' => 'How far back (default 1, max 30).'],
+            ], 'required' => []],
+            'module' => 'workflow', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolWorkflowFailures',
+        ],
+        // MCP expansion Wave 3 - Reporting. rpListPacks(): the Report Packs list's own read - the
+        // packs this analyst owns or has been shared. Names only, never a pack's figures.
+        'report_packs' => [
+            'description' => 'The Report Packs the person can open - their own and those shared with them - with the description, owner, whether they may edit it, and when it last changed. '
+                           . 'Names only: it does not run a pack or read its figures (open it in Reporting for that). Use it for "what report packs do we have", "is there a pack about SLAs".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'search' => ['type' => 'string', 'description' => 'Words to look for in the name or description; leave out for all.'],
+            ], 'required' => []],
+            'module' => 'reporting', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolReportPacks',
+        ],
+        // MCP expansion Wave 3 - LMS. lmsTrainingDueFor() (My Courses' own list) and, for LMS
+        // managers only, lmsTeamTrainingDueFor(). Courses belong to no company.
+        'training_due' => [
+            'description' => 'Training (LMS courses) due in the next N days or overdue and not yet finished - your own by default; your teams\' only if you manage the LMS. '
+                           . 'Use it for "what training do I have to do", "is anyone in my team behind on training".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'whose' => ['type' => 'string', 'enum' => ['mine', 'team'], 'description' => 'mine (default) or team (LMS managers only).'],
+                'days'  => ['type' => 'integer', 'description' => 'How far ahead (default 30, max 365). Overdue ones are always included.'],
+            ], 'required' => []],
+            'module' => 'lms', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolTrainingDue',
+        ],
+        // MCP expansion Wave 3 - Files. filesFindByName(): the Files search box's own search, the
+        // folders the analyst holds View on. NOT company_safe: Files are permissioned by folder,
+        // not by company, so a key limited to some companies could still reach any folder.
+        'find_file' => [
+            'description' => 'Find folders and files in Files by NAME (not their contents) - anywhere the person can see - with the folder path, size and when changed. '
+                           . 'Wildcards: * and ? (e.g. *.pdf, invoice-2026-*). Use it for "where is the network diagram PDF", "do we have the firewall config backup".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'name' => ['type' => 'string', 'description' => 'Part of the name, or a wildcard pattern like *.vsdx.'],
+            ], 'required' => ['name']],
+            'module' => 'files', 'company_safe' => false, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolFindFile',
+        ],
+        // MCP expansion Wave 3 - the Engineering wiki (System -> Engineering wiki: how this install's
+        // code and database are built, and the team's handbook). ewSearch(), the page's own search.
+        // Administrators only, like the page (admin_api_guard.php) - hence 'available'.
+        'search_wiki' => [
+            'description' => 'Search the Engineering wiki - how this FreeITSM install is built (its tables, files and functions) and the team\'s engineering handbook - by words, '
+                           . 'with the page name and a line showing where they appear. Administrators only. Use it for "which table holds leases", "what does our handbook say about comments".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'words' => ['type' => 'string', 'description' => 'The words to look for; every word must appear.'],
+            ], 'required' => ['words']],
+            'module' => null, 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolSearchWiki',
+            'available' => fn(PDO $conn, array $key) => analystIsAdmin($conn, (int)$key['analyst_id']),
+        ],
+        // MCP expansion Wave 3 - Network and Process Mapper. DiagramSearch (includes/services/diagram_search.php).
+        // NOT company_safe: diagrams have no company yet, so nothing could narrow them to a key's.
+        'find_diagram' => [
+            'description' => 'Find which diagrams show something: network diagrams (latest versions) whose title or description has the words or that place a CMDB item with that name, '
+                           . 'and process maps whose title, description or a step has them. Use it for "which diagrams show the core switch", "is there a process map for onboarding".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'words' => ['type' => 'string', 'description' => 'A device or item name, a process step, or words from a diagram title.'],
+            ], 'required' => ['words']],
+            'module' => null, 'company_safe' => false, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolFindDiagram',
+            'covers' => ['network-mapper', 'process-mapper'],   // for the AI tools dictionary only: the modules it answers about
+            'available' => fn(PDO $conn, array $key) => analystCanAccessModule($conn, (int)$key['analyst_id'], 'network-mapper') || analystCanAccessModule($conn, (int)$key['analyst_id'], 'process-mapper'),
+        ],
         'project_dates' => [
             'description' => 'Project dates coming up across every project - stage ends, milestones and target finishes in the next N days - and milestones already missed. Use it for "is any project doing something big this week".',
             'schema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'integer', 'description' => 'How far ahead (default 14, max 90).']], 'required' => []],
@@ -206,6 +428,20 @@ function mcpTools(): array
                 'task' => ['type' => 'integer', 'description' => 'The task number.'],
             ], 'required' => ['task']],
             'module' => 'tasks', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolTaskSummary',
+        ],
+        // MCP expansion Wave 2 - Checklists. ChecklistsService::progressFor(): the panel's own read,
+        // after the ticket rule (live, companies, departments) or TasksService::canRead().
+        'checklist_progress' => [
+            'description' => 'The checklists on one ticket or one task: each checklist with its steps done and outstanding, which are mandatory, who did each and any results recorded. '
+                           . 'Use it for "how far through the new starter checklist is ticket 1234", "what steps are left on task 88". Give either ticket or task.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'ticket' => ['type' => 'string', 'description' => 'The ticket reference, e.g. 1234 or its full number.'],
+                'task'   => ['type' => 'integer', 'description' => 'The task number.'],
+            ], 'required' => []],
+            'module' => null, 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolChecklistProgress',
+            'covers' => ['checklists', 'tickets', 'tasks'],   // for the AI tools dictionary only: the modules it answers about
+            // Tickets or Tasks: whichever the record is - the handler checks the module of the one asked for.
+            'available' => fn(PDO $conn, array $key) => analystCanAccessModule($conn, (int)$key['analyst_id'], 'tickets') || analystCanAccessModule($conn, (int)$key['analyst_id'], 'tasks'),
         ],
         // MCP expansion Wave 1 - People. SENSITIVE: personal data. An MCP key needs its own
         // tick (key_tick, mcp.people_details - decided with Ed 2026-12-06); Talk starts without
@@ -318,7 +554,9 @@ function mcpEffectiveScope(PDO $conn, array $apiKey): ?array
 function mcpToolAllowed(PDO $conn, array $apiKey, array $t): bool
 {
     $analystId = (int)$apiKey['analyst_id'];
-    if (!analystCanAccessModule($conn, $analystId, $t['module'])) return false;
+    if ($t['module'] !== null && !analystCanAccessModule($conn, $analystId, $t['module'])) return false;
+    // A tool that spans modules gates itself (global_search: switched on, and at least one module to search).
+    if (isset($t['available']) && !($t['available'])($conn, $apiKey)) return false;
     if (!empty($t['feature']) && !moduleIsEnabled($conn, $t['feature'])) return false;   // GH #217: a switched-off Tickets feature
     if ($t['capability'] !== null && !analystHasCapability($conn, $analystId, Cap::from($t['capability']))) return false;
     if (!$t['company_safe'] && isMultiTenant($conn) && $apiKey['company_scope'] !== null) {
@@ -509,6 +747,46 @@ function mcpToolProjectBudget(PDO $conn, array $args, int $analystId, array $api
             !empty($l['task']) ? ' - a cost of the task "' . $l['task']['title'] . '"' : '');
     }
     return implode("\n", $lines);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   GLOBAL SEARCH - GlobalSearchService with the analyst's modules in the KEY's
+   companies (searchScopeForApiKey(..., false)). One line per record.
+   ══════════════════════════════════════════════════════════════════════════ */
+/**
+ * @param array $args  query (required), limit - untrusted
+ * @param int $analystId  the analyst the key acts as
+ * @param array $apiKey  the authenticated api_keys row, company_scope already narrowed
+ */
+function mcpToolGlobalSearch(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/search.php';
+    $q = trim((string)($args['query'] ?? ''));
+    if ($q === '') throw new ServiceError('validation', 'missing_field', 'Give some words to search for.');
+    $res = GlobalSearchService::search($conn, searchScopeForApiKey($conn, $apiKey, false, mcpTicketTextLevel($apiKey)), $q,
+                                       ['limit' => (int)($args['limit'] ?? 20), 'tz' => 'UTC']);
+    if (!$res['ok']) {
+        if ($res['reason'] !== 'no_usable_terms') return 'The search index is not available.';
+        return $res['dropped']
+            ? 'Nothing searchable in that query - words shorter than ' . $res['min_length'] . ' letters are ignored (' . implode(', ', $res['dropped']) . ').'
+            : 'Add at least one word to search for: in:, after:, before: and company: only narrow a search.';
+    }
+    $line = function (string $group, array $r): string {
+        return sprintf('- [%s] %s%s%s%s', $group, $r['reference'] ? $r['reference'] . ' ' : '', $r['title'],
+            $r['company_name'] ? ' - ' . $r['company_name'] : '', $r['link'] ? ' - ' . $r['link'] : '');
+    };
+    $out = [];
+    if (isset($res['group'])) {
+        $out[] = sprintf('%d %s found.', $res['total'], $res['group']);
+        foreach ($res['results'] as $r) $out[] = $line($res['group'], $r);
+    } else {
+        foreach ($res['groups'] as $g) {
+            $out[] = sprintf('%s: %d found%s', $g['group'], $g['total'], $g['total'] > count($g['results']) ? ' (best ' . count($g['results']) . ' shown; add in:' . $g['group'] . ' for all)' : '');
+            foreach ($g['results'] as $r) $out[] = $line($g['group'], $r);
+        }
+    }
+    if (in_array('company_not_found', $res['notices'], true)) $out[] = 'No company by that name that this key can see.';
+    return $out ? implode("\n", $out) : 'Nothing found.';
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -848,31 +1126,687 @@ function mcpToolTicketSummary(PDO $conn, array $args, int $analystId, array $api
  */
 function mcpToolMyApprovals(PDO $conn, array $args, int $analystId, array $apiKey): string
 {
-    [$cSql, $cArgs] = mcpCompanySql($conn, $apiKey, 'c.tenant_id');
-    $st = $conn->prepare("SELECT c.id, c.title, c.created_datetime, c.work_start_datetime, cp.name AS priority,
-                                 req.full_name AS requester,
-                                 (c.approver_id = ?) AS as_approver,
-                                 EXISTS (SELECT 1 FROM change_cab_members m WHERE m.change_id = c.id AND m.analyst_id = ? AND m.vote IS NULL) AS as_cab
-                            FROM changes c
-                       LEFT JOIN change_statuses cs ON cs.id = c.status_id
-                       LEFT JOIN change_priorities cp ON cp.id = c.priority_id
-                       LEFT JOIN analysts req ON req.id = c.requester_id
-                           WHERE cs.stage = 'awaiting'
-                             AND (c.approver_id = ? OR EXISTS (SELECT 1 FROM change_cab_members m2 WHERE m2.change_id = c.id AND m2.analyst_id = ? AND m2.vote IS NULL))
-                             $cSql
-                        ORDER BY c.work_start_datetime IS NULL, c.work_start_datetime, c.created_datetime LIMIT 25");
-    $st->execute(array_merge([$analystId, $analystId, $analystId, $analystId], $cArgs));
-    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    require_once __DIR__ . '/../services/changes.php';
+    $rows = ChangesService::awaitingFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null]);
     if (!$rows) return 'No change is waiting for your approval or your CAB vote.';
     $out = [count($rows) . ' change' . (count($rows) === 1 ? ' is' : 's are') . ' waiting for you:'];
     foreach ($rows as $r) {
-        $out[] = sprintf('- CHG-%04d "%s" - %s, %s, requested by %s %s ago%s', $r['id'], $r['title'], $r['priority'] ?? 'no priority',
+        $out[] = sprintf('- %s "%s" - %s, %s, requested by %s %s ago%s', $r['reference'], $r['title'], $r['priority'] ?? 'no priority',
             $r['as_approver'] ? 'you are the approver' : 'your CAB vote', $r['requester'] ?? 'someone', mcpAgo($r['created_datetime']),
             $r['work_start_datetime'] ? ', work planned ' . substr((string)$r['work_start_datetime'], 0, 16) . ' UTC' : '');
     }
     $out[] = 'Approving is done in Changes - I can only tell you about them.';
     return implode("\n", $out);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CHANGES (MCP expansion Wave 2) - ChangesService reads; no SQL here.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** A window as "Tue 9 Dec 19:00 - 23:00 UTC" (or across days). */
+function mcpWindow(?string $from, ?string $to): string
+{
+    if (!$from) return 'no time set';
+    $f = strtotime($from);
+    $t = $to ? strtotime($to) : null;
+    $out = gmdate('D j M H:i', $f);
+    if ($t) $out .= ' - ' . (gmdate('Y-m-d', $t) === gmdate('Y-m-d', $f) ? gmdate('H:i', $t) : gmdate('D j M H:i', $t));
+    return $out . ' UTC';
+}
+
+/**
+ * @param array $args  change (CHG-0042 or 42) - untrusted
+ */
+function mcpToolChangeSummary(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/changes.php';
+    $id = ChangesService::idFromReference((string)($args['change'] ?? ''));
+    if ($id <= 0) return 'Which change? Give its number, like CHG-0042.';
+    $c = ChangesService::summaryFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $id);
+    if (!$c) return 'There is no change ' . ChangesService::reference($id) . ' that you can see.';
+    $out = [sprintf('%s "%s" - %s%s.', $c['reference'], $c['title'], $c['status'] ?? 'no status', !empty($c['is_closed']) ? ' (closed)' : '')];
+    $facts = array_filter([
+        $c['change_type'] ? 'Type: ' . $c['change_type'] : null,
+        $c['priority'] ? 'Priority: ' . $c['priority'] : null,
+        $c['impact'] ? 'Impact: ' . $c['impact'] : null,
+        $c['risk_level'] ? 'Risk: ' . $c['risk_level'] . ($c['risk_score'] !== null ? ' (score ' . (int)$c['risk_score'] . ')' : '') : null,
+    ]);
+    if ($facts) $out[] = implode('. ', $facts) . '.';
+    $out[] = 'Work window: ' . mcpWindow($c['work_start_datetime'], $c['work_end_datetime']) . '.'
+           . ($c['outage_start_datetime'] ? ' Outage: ' . mcpWindow($c['outage_start_datetime'], $c['outage_end_datetime']) . '.' : ' No outage set.');
+    $out[] = 'Requested by ' . ($c['requester'] ?: 'nobody named') . '; assigned to ' . ($c['assignee'] ?: 'nobody') . '; approver ' . ($c['approver'] ?: 'none set')
+           . ($c['approval_datetime'] ? ', approved ' . date('j M Y', strtotime($c['approval_datetime'])) : '') . '.';
+    if ($c['cab']) {
+        $out[] = 'CAB: ' . implode(', ', array_map(fn($m) => ($m['name'] ?: 'someone') . ' - ' . ($m['vote'] ?: 'not voted') . (!(int)$m['is_required'] ? ' (optional)' : ''), $c['cab'])) . '.';
+    }
+    // Change text is written by staff, but can be pasted from anywhere: cleaned and fenced as
+    // outsider text, as task descriptions are (includes/ai_untrusted.php).
+    require_once __DIR__ . '/../ai_untrusted.php';
+    foreach (['description_text' => 'Description', 'reason_text' => 'Reason for the change', 'rollback_text' => 'Rollback plan'] as $k => $label) {
+        if ($c[$k] !== '') { $out[] = ''; $out[] = $label . ':'; $out[] = aiUntrustedWrap(mb_substr($c[$k], 0, 1200), 'change'); }
+    }
+    if ($c['tickets']) {
+        require_once __DIR__ . '/../ticket_sensitivity.php';
+        $block = ticketAiConfidentialPolicy($conn) !== 'allow';
+        $out[] = '';
+        $out[] = 'Linked tickets:';
+        foreach ($c['tickets'] as $t) {
+            $subject = ($block && $t['sensitivity'] === 'confidential') ? 'Confidential ticket' : $t['subject'];
+            $out[] = '- ' . ($t['ticket_number'] ?: '#' . (int)$t['id']) . ' "' . $subject . '" - ' . ($t['status'] ?: '?');
+        }
+    }
+    if ($c['cis']['count']) {
+        $out[] = '';
+        $out[] = $c['cis']['names'] !== null ? 'Configuration items: ' . implode(', ', $c['cis']['names']) . '.'
+                                             : $c['cis']['count'] . ' configuration item(s) linked (you do not have CMDB access to see which).';
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * @param array $args  days (1-90, default 7) - untrusted
+ */
+function mcpToolUpcomingChanges(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/changes.php';
+    $days = max(1, min(90, (int)($args['days'] ?? 7)));
+    $rows = ChangesService::upcomingFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
+    if (!$rows) return "No change is in its work window now or starts in the next $days day" . ($days === 1 ? '' : 's') . '.';
+    $now = array_filter($rows, fn($r) => $r['in_window']);
+    $out = [];
+    if ($now) {
+        $out[] = 'In their work window now:';
+        foreach ($now as $r) $out[] = mcpChangeLine($r);
+    }
+    $later = array_filter($rows, fn($r) => !$r['in_window']);
+    if ($later) {
+        $out[] = "Starting in the next $days day" . ($days === 1 ? '' : 's') . ':';
+        foreach ($later as $r) $out[] = mcpChangeLine($r);
+    }
+    return implode("\n", $out);
+}
+
+/** One upcoming change on a line. */
+function mcpChangeLine(array $r): string
+{
+    return sprintf('- %s "%s" - %s%s, %s%s%s', $r['reference'], $r['title'], $r['status'] ?? '?', $r['stage'] === 'awaiting' ? ' (not yet approved)' : '',
+        mcpWindow($r['work_start_datetime'], $r['work_end_datetime']),
+        $r['outage_start_datetime'] ? '; outage ' . mcpWindow($r['outage_start_datetime'], $r['outage_end_datetime']) : '',
+        ($r['risk_level'] ? '; risk ' . $r['risk_level'] : '') . ($r['assignee'] ? '; ' . $r['assignee'] : ''));
+}
+/**
+ * MCP tool: one problem in full (ProblemsService::summaryFor). By number, or by words from its
+ * title - one match is read, several are listed so the person can say which.
+ *
+ * @param array $args  problem - untrusted
+ */
+function mcpToolProblemSummary(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/problems.php';
+    $reader = ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null];
+    $ask = trim((string)($args['problem'] ?? ''));
+    if ($ask === '') return 'Which problem? Give its number, like PRB-00012, or words from its title.';
+    $id = ProblemsService::idFromReference($ask);
+    if ($id <= 0) {
+        $found = ProblemsService::findFor($conn, $reader, $ask);
+        if (!$found) return "No problem you can see has \"$ask\" in its title.";
+        if (count($found) > 1) {
+            $out = [count($found) . " problems match \"$ask\" - which one?"];
+            foreach ($found as $f) $out[] = sprintf('- %s "%s" - %s%s', $f['reference'], $f['title'], $f['status'] ?? '?', (int)$f['is_known_error'] ? ', known error' : '');
+            return implode("
+", $out);
+        }
+        $id = (int)$found[0]['id'];
+    }
+    $p = ProblemsService::summaryFor($conn, $reader, $id);
+    if (!$p) return 'There is no problem ' . ProblemsService::reference($id) . ' that you can see.';
+
+    $out = [sprintf('%s "%s" - %s%s%s.', $p['reference'], $p['title'], $p['status'] ?? 'no status', (int)$p['is_closed'] ? ' (closed)' : '', (int)$p['is_known_error'] ? ', KNOWN ERROR' : '')];
+    $out[] = 'Priority: ' . ($p['priority'] ?: 'none') . '. Assigned to ' . ($p['assignee'] ?: 'nobody') . '. Raised ' . date('j M Y', strtotime($p['created_datetime']))
+           . ($p['closed_datetime'] ? ', closed ' . date('j M Y', strtotime($p['closed_datetime'])) : '') . '.';
+    // Problem text is written by staff but often pasted from vendor notes or emails: cleaned and
+    // fenced as outsider text (includes/ai_untrusted.php). The workaround is the reason most
+    // people ask, so it comes first and is not cut short as much.
+    require_once __DIR__ . '/../ai_untrusted.php';
+    foreach (['workaround_text' => ['Workaround', 2000], 'root_cause_text' => ['Root cause', 1200], 'description_text' => ['Description', 1200]] as $k => [$label, $max]) {
+        if ($p[$k] !== '') { $out[] = ''; $out[] = $label . ':'; $out[] = aiUntrustedWrap(mb_substr($p[$k], 0, $max), 'problem'); }
+    }
+    if ($p['workaround_text'] === '') { $out[] = ''; $out[] = 'No workaround has been written down.'; }
+
+    $out[] = '';
+    if ($p['tickets']) {
+        require_once __DIR__ . '/../ticket_sensitivity.php';
+        $block = ticketAiConfidentialPolicy($conn) !== 'allow';
+        $open = count(array_filter($p['tickets'], fn($t) => !(int)$t['is_closed']));
+        $out[] = 'Linked tickets (' . $open . ' open):';
+        foreach ($p['tickets'] as $t) {
+            $subject = ($block && $t['sensitivity'] === 'confidential') ? 'Confidential ticket' : $t['subject'];
+            $out[] = '- ' . ($t['ticket_number'] ?: '#' . (int)$t['id']) . ' "' . $subject . '" - ' . ($t['status'] ?: '?');
+        }
+    }
+    $hidden = $p['ticket_count'] - count($p['tickets']);
+    if ($hidden > 0) $out[] = ($p['tickets'] ? 'And ' : '') . $hidden . ' linked ticket(s) you cannot see (another department or company).';
+    elseif (!$p['tickets']) $out[] = 'No tickets are linked.';
+
+    if ($p['changes']) {
+        $out[] = '';
+        $out[] = 'Linked changes: ' . implode('; ', array_map(fn($c) => $c['reference'] . ' "' . $c['title'] . '" (' . ($c['status'] ?: '?') . ')', $p['changes'])) . '.';
+    }
+    if ($p['notes']) {
+        $out[] = '';
+        $out[] = 'Latest notes:';
+        foreach ($p['notes'] as $n) {
+            $out[] = '- ' . date('j M Y', strtotime($n['created_datetime'])) . ', ' . ($n['author'] ?: 'someone') . ':';
+            $out[] = aiUntrustedWrap(mb_substr($n['text'], 0, 600), 'problem');
+        }
+    }
+    return implode("
+", $out);
+}
+
+/**
+ * MCP tool: contracts to decide about - notice or end date in the next N days (ContractsService::renewalsFor).
+ *
+ * @param array $args  days (1-365, default 30) - untrusted
+ */
+function mcpToolRenewalsDue(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/contracts.php';
+    $days = max(1, min(365, (int)($args['days'] ?? 30)));
+    $rows = ContractsService::renewalsFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
+    $span = "the next $days day" . ($days === 1 ? '' : 's');
+    if (!$rows) return "No active contract has a notice date or end date in $span.";
+    $d = fn($v) => $v ? date('j M Y', strtotime($v)) : null;
+    $out = [count($rows) . " contract(s) with a notice or end date in $span:"];
+    foreach ($rows as $r) {
+        $bits = [];
+        if ($r['notice_due'])        $bits[] = 'NOTICE BY ' . $d($r['notice_date']);
+        elseif ($r['notice_passed']) $bits[] = 'notice date passed (' . $d($r['notice_date']) . ')';
+        if ($r['contract_end'])      $bits[] = 'ends ' . $d($r['contract_end']);
+        if ($r['value'] !== null)    $bits[] = trim(($r['currency'] ?? '') . ' ' . number_format((float)$r['value'], 2));
+        $bits[] = 'owner ' . ($r['owner'] ?: 'none');
+        $out[] = sprintf('- %s "%s"%s [%s] - %s', $r['contract_number'], $r['title'], $r['party'] ? ' with ' . $r['party'] : '', $r['status'] ?: '?', implode('; ', $bits));
+    }
+    return implode("
+", $out);
+}
+
+/**
+ * MCP tool: Knowledge articles overdue or due for review (KnowledgeService::reviewsDueFor).
+ *
+ * @param array $args  whose (mine|all, default mine), days (1-365, default 30) - untrusted
+ */
+function mcpToolReviewsDue(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/knowledge.php';
+    $mine = ($args['whose'] ?? 'mine') !== 'all';
+    $days = max(1, min(365, (int)($args['days'] ?? 30)));
+    $r = KnowledgeService::reviewsDueFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $mine, $days);
+    $whose = $mine ? 'you own' : 'you can read';
+    $span = "the next $days day" . ($days === 1 ? '' : 's');
+    $out = [];
+    if (!$r['rows']) {
+        $out[] = "No article $whose is overdue for review or due in $span.";
+    } else {
+        $over = array_filter($r['rows'], fn($x) => $x['overdue']);
+        $soon = array_filter($r['rows'], fn($x) => !$x['overdue']);
+        $line = fn($x) => sprintf('- #%d "%s" - review %s%s', (int)$x['id'], $x['title'], date('j M Y', strtotime($x['next_review_date'])), $mine ? '' : '; owner ' . ($x['owner'] ?: 'none'));
+        if ($over) { $out[] = count($over) . " overdue for review (articles $whose):"; foreach ($over as $x) $out[] = $line($x); }
+        if ($soon) { $out[] = count($soon) . " due in $span:"; foreach ($soon as $x) $out[] = $line($x); }
+    }
+    if ($r['no_date']) $out[] = $r['no_date'] . " published article(s) $whose have no review date set.";
+    return implode("
+", $out);
+}
+
+/**
+ * MCP tool: the shared calendar for a day or a week (CalendarService::eventsFor).
+ *
+ * @param array $args  when (today|tomorrow|week) - untrusted
+ */
+function mcpToolWhatsOn(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/calendar.php';
+    $when = in_array($args['when'] ?? '', ['today', 'tomorrow', 'week'], true) ? $args['when'] : 'today';
+    $from = $when === 'tomorrow' ? date('Y-m-d', strtotime('+1 day')) : date('Y-m-d');
+    $days = $when === 'week' ? 7 : 1;
+    $rows = CalendarService::eventsFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $from, $days);
+    $label = ['today' => 'today', 'tomorrow' => 'tomorrow', 'week' => 'in the next seven days'][$when];
+    if (!$rows) return "Nothing in the calendar $label.";
+    $out = [count($rows) . " event(s) in the calendar $label:"];
+    // Day by day: an event spanning several days is listed on each day of the period it covers.
+    for ($i = 0; $i < $days; $i++) {
+        $day = date('Y-m-d', strtotime("$from +$i days"));
+        $on = array_filter($rows, function ($r) use ($day) {
+            $start = substr($r['start_datetime'], 0, 10);
+            $end = substr($r['end_datetime'] ?: $r['start_datetime'], 0, 10);
+            return $start <= $day && $end >= $day;
+        });
+        if (!$on) continue;
+        if ($days > 1) $out[] = date('l j M', strtotime($day)) . ':';
+        foreach ($on as $r) {
+            $time = $r['all_day'] ? 'all day' : (substr($r['start_datetime'], 0, 10) < $day ? 'continues' : substr($r['start_datetime'], 11, 5))
+                  . (!$r['all_day'] && $r['end_datetime'] && substr($r['end_datetime'], 0, 10) === $day ? '-' . substr($r['end_datetime'], 11, 5) : '');
+            $out[] = sprintf('- %s %s%s%s', $time, $r['title'], $r['location'] ? ' @ ' . $r['location'] : '', $r['category'] ? ' (' . $r['category'] . ')' : '');
+        }
+    }
+    return implode("
+", $out);
+}
+
+/**
+ * MCP tool: a ticket's or a task's checklists (ChecklistsService::progressFor).
+ *
+ * @param array $args  ticket (a reference) or task (an id) - untrusted
+ */
+function mcpToolChecklistProgress(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/checklists.php';
+    require_once __DIR__ . '/../ticket_reference.php';
+    $reader = ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null];
+    $ticketRef = trim((string)($args['ticket'] ?? ''));
+    $taskId = (int)($args['task'] ?? 0);
+    if ($ticketRef !== '') {
+        if (!analystCanAccessModule($conn, $analystId, 'tickets')) return 'You do not have the Tickets module.';
+        $found = ChecklistsService::readableTickets($conn, $reader, ticketRefCandidates($conn, $ticketRef));
+        if (!$found) return "There is no ticket \"$ticketRef\" that you can see.";
+        if (count($found) > 1) return "\"$ticketRef\" matches " . count($found) . ' tickets (' . implode(', ', array_column($found, 'ticket_number')) . ') - which one?';
+        [$kind, $id, $name] = ['ticket', (int)$found[0]['id'], 'Ticket ' . $found[0]['ticket_number']];
+    } elseif ($taskId > 0) {
+        if (!analystCanAccessModule($conn, $analystId, 'tasks')) return 'You do not have the Tasks module.';
+        [$kind, $id, $name] = ['task', $taskId, 'Task #' . $taskId];
+    } else {
+        return 'Which ticket or task? Give a ticket reference or a task number.';
+    }
+    $p = ChecklistsService::progressFor($conn, $reader, $kind, $id);
+    if ($p === null) return "There is no $kind " . ($kind === 'task' ? "#$id" : "\"$ticketRef\"") . ' that you can see.';
+    if (!$p['lists']) return "$name has no checklist.";
+    // A confidential ticket under the default 'block' policy: progress and step names (they come
+    // from templates), but not what anyone typed into a step - that is the ticket's own content.
+    require_once __DIR__ . '/../ticket_sensitivity.php';
+    $hideValues = $p['confidential'] && ticketAiConfidentialPolicy($conn) !== 'allow';
+    $out = [];
+    foreach ($p['lists'] as $l) {
+        $out[] = sprintf('%s - checklist "%s": %d of %d steps done (%d%%)%s.', $name, $l['title'], $l['completed_items'], $l['total_items'], $l['percent'],
+            $l['effective_closure_mode'] === 'block' ? '; mandatory steps must be done before it can close' : '');
+        foreach ($l['items'] as $i) {
+            $line = '- [' . (!empty($i['is_completed']) ? 'done' : 'to do') . '] ' . $i['title'] . (!empty($i['is_mandatory']) ? ' (mandatory)' : '');
+            if (!empty($i['is_completed']) && !empty($i['completed_by_name'])) $line .= ' - ' . $i['completed_by_name'] . ($i['completed_datetime'] ? ', ' . date('j M', strtotime($i['completed_datetime'])) : '');
+            if (!empty($i['result'])) $line .= ' - result: ' . $i['result'];
+            if (!$hideValues && trim((string)($i['response_value'] ?? '')) !== '') $line .= ' - recorded: "' . mb_substr(trim((string)$i['response_value']), 0, 200) . '"';
+            $out[] = $line;
+        }
+    }
+    if ($hideValues) $out[] = '(This ticket is confidential: what was typed into its steps is not shared with AI.)';
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: one asset in full (AssetsService::findFor + summaryFor).
+ *
+ * @param array $args  asset (hostname, asset tag or service tag) - untrusted
+ */
+function mcpToolAssetSummary(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/assets.php';
+    $reader = ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null];
+    $ask = trim((string)($args['asset'] ?? ''));
+    if ($ask === '') return 'Which asset? Give its hostname, asset tag or service tag.';
+    $found = AssetsService::findFor($conn, $reader, $ask);
+    if (!$found) return "No asset you can see has \"$ask\" in its hostname, asset tag or service tag.";
+    $exact = array_values(array_filter($found, fn($f) => in_array(mb_strtolower($ask), array_map('mb_strtolower', array_filter([$f['hostname'], $f['asset_tag'], $f['service_tag']])), true)));
+    if (count($exact) === 1) $found = $exact;
+    if (count($found) > 1) {
+        $out = [count($found) . " assets match \"$ask\" - which one?"];
+        foreach ($found as $f) $out[] = sprintf('- %s%s [%s, %s]', $f['hostname'] ?: '(no hostname)', $f['asset_tag'] ? ' tag ' . $f['asset_tag'] : '', $f['type'] ?: '?', $f['status'] ?: '?');
+        return implode("\n", $out);
+    }
+    $a = AssetsService::summaryFor($conn, $reader, (int)$found[0]['id']);
+    if (!$a) return "No asset you can see has \"$ask\" in its hostname, asset tag or service tag.";
+    $d = fn($v) => $v ? date('j M Y', strtotime($v)) : null;
+    $name = $a['hostname'] ?: ($a['asset_tag'] ? 'Asset ' . $a['asset_tag'] : 'Asset #' . (int)$a['id']);
+    $out = [sprintf('%s - %s, %s%s.', $name, $a['type'] ?: 'no type', $a['status'] ?: 'no status', (int)$a['is_retired'] ? ' (retired' . ($a['retired_reason'] ? ': ' . $a['retired_reason'] : '') . ')' : '')];
+    $out[] = implode('. ', array_filter([
+        $a['asset_tag'] ? 'Asset tag ' . $a['asset_tag'] : null,
+        $a['service_tag'] ? 'Service tag ' . $a['service_tag'] : null,
+        $a['company'] ? 'Company ' . $a['company'] : null,
+        $a['location'] ? 'Location ' . $a['location'] : null,
+    ])) ?: null;
+    $out[] = implode('. ', array_filter([
+        trim(($a['manufacturer'] ?? '') . ' ' . ($a['model'] ?? '')) ?: null,
+        $a['operating_system'] ? $a['operating_system'] . ($a['feature_release'] ? ' ' . $a['feature_release'] : '') : null,
+        $a['cpu_name'] ?: null,
+        $a['memory'] ? round($a['memory'] / 1073741824) . ' GB memory' : null,
+    ])) ?: null;
+    if ($a['last_seen']) $out[] = 'Last seen ' . $d($a['last_seen']) . ($a['logged_in_user'] ? ', last user ' . $a['logged_in_user'] : '') . '.';
+    $out[] = $a['holders']
+        ? 'Held by ' . implode(', ', array_map(fn($h) => ($h['name'] ?: 'someone') . ($h['kind'] === 'analyst' ? ' (analyst)' : '') . ($h['since'] ? ' since ' . $d($h['since']) : '') . ($h['expected_return_date'] ? ', due back ' . $d($h['expected_return_date']) : ''), $a['holders'])) . '.'
+        : 'Not assigned to anyone.';
+    $today = date('Y-m-d');
+    $dates = array_filter([
+        $a['purchase_date'] ? 'bought ' . $d($a['purchase_date']) . ($a['supplier'] ? ' from ' . $a['supplier'] : '') . ($a['order_number'] ? ' (order ' . $a['order_number'] . ')' : '') : ($a['supplier'] ? 'supplier ' . $a['supplier'] : null),
+        $a['warranty_expiry'] ? 'warranty ' . ($a['warranty_expiry'] < $today ? 'ENDED ' : 'until ') . $d($a['warranty_expiry']) : 'no warranty date',
+        $a['lease_expiry'] ? 'lease ' . ($a['lease_expiry'] < $today ? 'ENDED ' : 'until ') . $d($a['lease_expiry']) : null,
+    ]);
+    $out[] = ucfirst(implode('; ', $dates)) . '.';
+    if ($a['ci']) $out[] = $a['ci']['name'] !== null ? 'Configuration item: ' . $a['ci']['name'] . '.' : 'Linked to a configuration item (you do not have CMDB access to see which).';
+    if ($a['software']['count']) {
+        $out[] = 'Software found (' . $a['software']['count'] . '): ' . implode(', ', $a['software']['names']) . ($a['software']['count'] > count($a['software']['names']) ? ', ...' : '') . '.';
+    }
+    return implode("\n", array_values(array_filter($out, fn($l) => $l !== null && $l !== '')));
+}
+
+/**
+ * MCP tool: warranties and leases ending soon (AssetsService::warrantyExpiringFor).
+ *
+ * @param array $args  days (1-365, default 30) - untrusted
+ */
+function mcpToolWarrantyExpiring(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/assets.php';
+    $days = max(1, min(365, (int)($args['days'] ?? 30)));
+    $rows = AssetsService::warrantyExpiringFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
+    $span = "the next $days day" . ($days === 1 ? '' : 's');
+    if (!$rows) return "No asset in service has a warranty or lease ending in $span.";
+    $d = fn($v) => date('j M Y', strtotime($v));
+    $out = [count($rows) . " asset(s) with a warranty or lease ending in $span:"];
+    foreach ($rows as $r) {
+        $ends = array_filter([$r['warranty_due'] ? 'warranty ends ' . $d($r['warranty_expiry']) : null, $r['lease_due'] ? 'LEASE ends ' . $d($r['lease_expiry']) . ' (to hand back)' : null]);
+        $out[] = sprintf('- %s%s [%s] - %s; %s', $r['hostname'] ?: '(no hostname)', $r['asset_tag'] ? ' tag ' . $r['asset_tag'] : '', $r['type'] ?: '?', implode(', ', $ends), $r['holder'] ? 'held by ' . $r['holder'] : 'not assigned');
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: morning checks over a period (MorningChecksService::historyFor).
+ *
+ * @param array $args  days (1-90, default 7), check (part of a name) - untrusted
+ */
+function mcpToolMorningCheckHistory(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/morning_checks.php';
+    $h = MorningChecksService::historyFor($conn, (int)($args['days'] ?? 7), (string)($args['check'] ?? ''));
+    $span = 'the last ' . $h['days'] . ' day' . ($h['days'] === 1 ? '' : 's');
+    if (!$h['checks']) return trim((string)($args['check'] ?? '')) !== '' ? 'No active morning check has that in its name.' : 'There are no active morning checks.';
+    $bad = array_filter($h['checks'], fn($c) => $c['not_clear'] > 0);
+    $out = [count($h['checks']) . " check(s) over $span; " . count($bad) . (count($bad) === 1 ? ' was' : ' were') . ' not ' . ($h['clear'] ?: 'clear') . ' at least once.'];
+    require_once __DIR__ . '/../ai_untrusted.php';
+    foreach ($h['checks'] as $c) {
+        if (!$c['recorded']) { $out[] = '- ' . $c['name'] . ': nothing recorded'; continue; }
+        $counts = implode(', ', array_map(fn($k, $v) => "$k $v", array_keys($c['by_status']), $c['by_status']));
+        $line = sprintf('- %s: %s (recorded on %d day%s)', $c['name'], $counts, $c['recorded'], $c['recorded'] === 1 ? '' : 's');
+        if ($c['last_not_clear']) $line .= '; last not clear ' . date('j M', strtotime($c['last_not_clear']['date'])) . ' (' . $c['last_not_clear']['status'] . ')';
+        $out[] = $line;
+        if ($c['last_not_clear'] && $c['last_not_clear']['notes'] !== '') $out[] = aiUntrustedWrap(mb_substr($c['last_not_clear']['notes'], 0, 300), 'check');
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: Service Status over a period (ServiceUptime::historyAll - the page's own figures).
+ *
+ * @param array $args  days (1-365, default 30), service (part of a name) - untrusted
+ */
+function mcpToolStatusHistory(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/service_uptime.php';
+    $days = max(1, min(365, (int)($args['days'] ?? 30)));
+    $rows = ServiceUptime::historyAll($conn, $days, (string)($args['service'] ?? ''));
+    if (!$rows) return trim((string)($args['service'] ?? '')) !== '' ? 'No active service has that in its name.' : 'There are no services on Service Status.';
+    $out = ["Service history over the last $days day" . ($days === 1 ? '' : 's') . ':'];
+    foreach ($rows as $s) {
+        $sum = $s['summary'];
+        $out[] = sprintf('- %s: %s%% up%s, %d incident(s)', $s['name'], rtrim(rtrim(number_format($sum['uptime_percent'], 3), '0'), '.'),
+            $sum['downtime_seconds'] ? ', down ' . ServiceUptime::humanDuration((int)$sum['downtime_seconds']) : '', count($s['incidents']));
+        foreach (array_slice($s['incidents'], 0, 5) as $i) {
+            $out[] = sprintf('    %s "%s" - %s, %s%s', date('j M', strtotime($i['started'] . ' UTC')), $i['title'], $i['impact'],
+                $i['ongoing'] ? 'still going' : 'lasted ' . ServiceUptime::humanDuration((int)$i['seconds']), $i['counts'] ? '' : ' (not counted as downtime)');
+        }
+        if (count($s['incidents']) > 5) $out[] = '    and ' . (count($s['incidents']) - 5) . ' more';
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: one configuration item and its neighbours (CmdbService::findObjectsFor + objectSummaryFor).
+ *
+ * @param array $args  ci (a name or part of one) - untrusted
+ */
+function mcpToolCiSummary(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/cmdb.php';
+    $companies = readerCompanyScope($conn, $analystId, $apiKey['company_scope'] ?? null);
+    $ask = trim((string)($args['ci'] ?? ''));
+    if ($ask === '') return 'Which configuration item? Give its name.';
+    $found = CmdbService::findObjectsFor($conn, $companies, $ask);
+    if (!$found) return "No configuration item you can see has \"$ask\" in its name.";
+    $exact = array_values(array_filter($found, fn($f) => mb_strtolower($f['name']) === mb_strtolower($ask)));
+    if (count($exact) === 1) $found = $exact;
+    if (count($found) > 1) {
+        $out = [count($found) . " configuration items match \"$ask\" - which one?"];
+        foreach ($found as $f) $out[] = '- ' . $f['name'] . ' (' . ($f['class_name'] ?: 'no class') . ')';
+        return implode("\n", $out);
+    }
+    $o = CmdbService::objectSummaryFor($conn, $companies, (int)$found[0]['id']);
+    if (!$o) return "No configuration item you can see has \"$ask\" in its name.";
+    $out = [sprintf('%s - %s, %s.', $o['name'], $o['class_name'] ?: 'no class', $o['state'])];
+    $facts = array_filter([$o['company'] ? 'Company ' . $o['company'] : null, $o['parent'] ? 'Part of ' . $o['parent'] : null, $o['asset'] ? 'Linked asset ' . $o['asset'] : null]);
+    if ($facts) $out[] = implode('. ', $facts) . '.';
+    if ($o['relationships']) {
+        $out[] = 'Relationships:';
+        foreach ($o['relationships'] as $r) $out[] = '- ' . $r['verb'] . ' ' . $r['other'] . ($r['impact'] ? ' (' . $r['impact'] . ')' : '');
+    } else {
+        $out[] = 'No relationships recorded' . ($o['hidden_relationships'] ? '' : '.');
+    }
+    if ($o['hidden_relationships']) $out[] = 'And ' . $o['hidden_relationships'] . ' relationship(s) with CIs in companies you cannot see.';
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: domains and certificates ending soon (DomainsService::expiringFor).
+ *
+ * @param array $args  days (1-366, default 30) - untrusted
+ */
+function mcpToolExpiringSoon(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/domains.php';
+    $days = max(1, min(366, (int)($args['days'] ?? 30)));
+    $rows = DomainsService::expiringFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
+    $span = "the next $days day" . ($days === 1 ? '' : 's');
+    if (!$rows) return "No domain registration or certificate ends in $span (or ended in the last 30 days).";
+    $what = ['registration' => 'registration', 'certificate' => 'certificate', 'manual_certificate' => 'certificate (recorded by hand)'];
+    $out = [count($rows) . " ending in $span or recently ended:"];
+    foreach ($rows as $r) {
+        $when = $r['days_left'] < 0 ? 'ENDED ' . date('j M Y', strtotime($r['expires'])) . ' (' . -$r['days_left'] . ' days ago)'
+              : 'ends ' . date('j M Y', strtotime($r['expires'])) . ($r['days_left'] === 0 ? ' (today)' : ' (in ' . $r['days_left'] . ' days)');
+        $extra = array_filter([
+            $r['kind'] === 'registration' ? ($r['renewal_mode'] === 'auto' ? 'auto-renews - check the payment card' : ($r['renewal_mode'] === 'manual' ? 'renewed by hand' : 'renewal not known')) : null,
+            $r['detail'] ? ($r['kind'] === 'registration' ? 'registrar ' : ($r['kind'] === 'certificate' ? 'issuer ' : 'for ')) . $r['detail'] : null,
+            $r['owner'] ? 'owner ' . $r['owner'] : null,
+        ]);
+        $out[] = sprintf('- %s %s %s%s', $r['domain'], $what[$r['kind']], $when, $extra ? '; ' . implode('; ', $extra) : '');
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: Watchtower's red and amber lines now (wtAlertsNow).
+ *
+ * @param array $args  whose (all|mine|team) - untrusted
+ */
+function mcpToolAlertsNow(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../watchtower_extension_cards.php';
+    $whose = in_array($args['whose'] ?? '', ['mine', 'team'], true) ? $args['whose'] : 'all';
+    $rows = wtAlertsNow($conn, $analystId, $whose);
+    if (!$rows) return 'Nothing is red or amber on Watchtower' . ($whose === 'all' ? '' : " for $whose") . ' right now.';
+    $out = [count($rows) . ' thing(s) red or amber on Watchtower' . ($whose === 'all' ? '' : " ($whose)") . ':'];
+    foreach ($rows as $r) $out[] = '- ' . strtoupper($r['tone']) . ' ' . $r['card'] . ': ' . $r['text'];
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: failed and aborted workflow runs (WorkflowRunsService::failuresFor).
+ *
+ * @param array $args  days (1-30, default 1) - untrusted
+ */
+function mcpToolWorkflowFailures(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/workflow_runs.php';
+    require_once __DIR__ . '/../ai_untrusted.php';
+    $days = max(1, min(30, (int)($args['days'] ?? 1)));
+    $rows = WorkflowRunsService::failuresFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
+    $span = $days === 1 ? 'the last 24 hours' : "the last $days days";
+    if (!$rows) return "No workflow run failed or was aborted in $span.";
+    $out = [count($rows) . " workflow(s) with failed or aborted runs in $span:"];
+    foreach ($rows as $r) {
+        $n = array_filter([$r['failed'] ? $r['failed'] . ' failed' : null, $r['aborted'] ? $r['aborted'] . ' aborted' : null]);
+        $out[] = sprintf('- "%s" (%s) - %s, last %s%s', $r['workflow'], $r['trigger_event'], implode(', ', $n),
+            date('j M H:i', strtotime($r['last_at'] . ' UTC')), $r['workflow_id'] === null ? '; the workflow has since been deleted' : ($r['is_active'] === false ? '; now switched off' : ''));
+        // An error message can quote the record it was working on - a name, an address, a
+        // subject - so it is cleaned and fenced like any other outsider text.
+        if (trim((string)$r['last_error']) !== '') $out[] = aiUntrustedWrap(mb_substr(trim((string)$r['last_error']), 0, 400), 'workflow run');
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: the Report Packs this person can open (rpListPacks - the Reporting list's own read).
+ *
+ * @param array $args  search (words in the name or description) - untrusted
+ */
+function mcpToolReportPacks(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../report_packs/access.php';
+    $packs = rpListPacks($conn, $analystId);
+    $q = mb_strtolower(trim((string)($args['search'] ?? '')));
+    if ($q !== '') $packs = array_values(array_filter($packs, fn($p) => str_contains(mb_strtolower($p['name'] . ' ' . ($p['description'] ?? '')), $q)));
+    if (!$packs) return $q !== '' ? "No Report Pack you can open mentions \"$q\"." : 'You cannot open any Report Packs yet - make one in Reporting, or ask someone to share theirs.';
+    $role = ['owner' => 'yours', 'edit' => 'shared with you to edit', 'view' => 'shared with you to view'];
+    $out = [count($packs) . ' Report Pack(s) you can open' . ($q !== '' ? " mentioning \"$q\"" : '') . ':'];
+    foreach (array_slice($packs, 0, 30) as $p) {
+        $out[] = sprintf('- "%s"%s - %s%s, changed %s', $p['name'], $p['description'] ? ' (' . mb_substr($p['description'], 0, 150) . ')' : '',
+            $role[$p['role']] ?? $p['role'], $p['role'] !== 'owner' && $p['owner_name'] ? ' by ' . $p['owner_name'] : '', date('j M Y', strtotime($p['updated'])));
+    }
+    if (count($packs) > 30) $out[] = 'and ' . (count($packs) - 30) . ' more - search to narrow it.';
+    $out[] = 'Each pack\'s figures are worked out when it is opened in Reporting, with the reader\'s own access; FreeITSM keeps no run history for packs.';
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: training due or overdue (lmsTrainingDueFor / lmsTeamTrainingDueFor).
+ *
+ * @param array $args  whose (mine|team), days (1-365, default 30) - untrusted
+ */
+function mcpToolTrainingDue(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../lms_access.php';
+    $days = max(1, min(365, (int)($args['days'] ?? 30)));
+    $span = "the next $days day" . ($days === 1 ? '' : 's');
+    $d = fn($v) => date('j M Y', strtotime($v));
+    if (($args['whose'] ?? 'mine') === 'team') {
+        $rows = lmsTeamTrainingDueFor($conn, $analystId, $days);
+        if ($rows === null) return 'Only someone who manages the LMS can see other people\'s training. Ask about your own instead.';
+        if (!$rows) return "Nobody in your teams has training overdue or due in $span.";
+        $out = [count($rows) . " course(s) overdue or due in $span across your teams:"];
+        foreach ($rows as $r) $out[] = sprintf('- %s: "%s" - %s %s (%s)', $r['analyst'], $r['course'], $r['is_overdue'] ? 'OVERDUE since' : 'due', $d($r['deadline']), str_replace('_', ' ', $r['status']));
+        return implode("\n", $out);
+    }
+    $rows = lmsTrainingDueFor($conn, $analystId, $days);
+    if (!$rows) return "You have no training overdue or due in $span.";
+    $out = [count($rows) . " course(s) for you, overdue or due in $span:"];
+    foreach ($rows as $r) {
+        $where = !empty($r['lesson_count']) ? ', lesson ' . (int)$r['lesson_position'] . ' of ' . (int)$r['lesson_count'] : '';
+        $out[] = sprintf('- "%s" - %s %s (%s%s)', $r['title'], $r['is_overdue'] ? 'OVERDUE since' : 'due', $d($r['deadline']), str_replace('_', ' ', $r['status']), $where);
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: find files and folders by name (filesFindByName - the Files search box's search).
+ * Audited like the search box, marked as asked through an AI tool.
+ *
+ * @param array $args  name - untrusted
+ */
+function mcpToolFindFile(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../files/search.php';
+    require_once __DIR__ . '/../files/audit.php';
+    $q = trim((string)($args['name'] ?? ''));
+    if (mb_strlen($q) < 2 && strpbrk($q, '*?') === false) return 'Give at least two letters of the name, or a pattern like *.pdf.';
+    $found = filesFindByName($conn, $analystId, $q, 20, 30);
+    if (FilesAcl::levels($conn, $analystId)) {
+        filesAudit($conn, $analystId, 'search', ['path' => '(Search)'], ['q' => mb_substr($q, 0, 200), 'found' => count($found['folders']) + count($found['items']), 'via' => 'ai_tool']);
+    }
+    if (!$found['folders'] && !$found['items']) return "Nothing in Files that you can see is named like \"$q\". (Only names are searched, not what is inside the files.)";
+    $out = [];
+    if ($found['folders']) {
+        $out[] = count($found['folders']) . ' folder(s):';
+        foreach ($found['folders'] as $f) $out[] = '- ' . $f['path'];
+    }
+    if ($found['items']) {
+        $out[] = count($found['items']) . ' file(s)' . (count($found['items']) >= 30 ? ' (the first 30 - be more specific)' : '') . ':';
+        foreach ($found['items'] as $i) {
+            $size = $i['size'] >= 1048576 ? round($i['size'] / 1048576, 1) . ' MB' : max(1, (int)round($i['size'] / 1024)) . ' KB';
+            $out[] = sprintf('- %s - in %s, %s, changed %s', $i['name'], $i['path'], $size, date('j M Y', strtotime($i['modified'])));
+        }
+    }
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: search the Engineering wiki (ewSearch - the System page's own search). The tool is
+ * offered only to administrators ('available'); the handler checks again.
+ *
+ * @param array $args  words - untrusted
+ */
+function mcpToolSearchWiki(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    if (!analystIsAdmin($conn, $analystId)) return 'The Engineering wiki is for administrators only.';
+    require_once __DIR__ . '/../engineering_wiki/store.php';
+    $q = trim((string)($args['words'] ?? ''));
+    if (mb_strlen($q) < 2) return 'Give a word or two to look for.';
+    $hits = ewSearch($q, 10);
+    if (!$hits) return "No Engineering wiki page has all of \"$q\". (Has System -> Engineering wiki been scanned on this install?)";
+    $out = [count($hits) . " Engineering wiki page(s) with \"$q\":"];
+    foreach ($hits as $h) $out[] = '- ' . $h['title'] . ' (' . $h['page'] . ')' . ($h['snippet'] !== '' ? ' - "' . $h['snippet'] . '"' : '');
+    $out[] = 'Open them on System -> Engineering wiki.';
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: which network diagrams and process maps show something (DiagramSearch). Each half
+ * only for someone with that module.
+ *
+ * @param array $args  words - untrusted
+ */
+function mcpToolFindDiagram(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/diagram_search.php';
+    $q = trim((string)($args['words'] ?? ''));
+    if (mb_strlen($q) < 2) return 'Give a name or a few words to look for.';
+    $out = [];
+    $looked = [];
+    if (analystCanAccessModule($conn, $analystId, 'network-mapper')) {
+        $looked[] = 'network diagrams';
+        $rows = DiagramSearch::networkDiagrams($conn, $q);
+        if ($rows) {
+            $out[] = count($rows) . ' network diagram(s):';
+            foreach ($rows as $r) $out[] = '- "' . $r['title'] . '"' . ($r['version_label'] ? ' (' . $r['version_label'] . ')' : '') . ($r['matched'] ? ' - shows ' . implode(', ', $r['matched']) : ' - by its title or description');
+        }
+    }
+    if (analystCanAccessModule($conn, $analystId, 'process-mapper')) {
+        $looked[] = 'process maps';
+        $rows = DiagramSearch::processMaps($conn, $q);
+        if ($rows) {
+            $out[] = count($rows) . ' process map(s):';
+            foreach ($rows as $r) $out[] = '- "' . $r['title'] . '"' . ($r['matched'] ? ' - steps: ' . implode(', ', $r['matched']) : ' - by its title or description');
+        }
+    }
+    if (!$looked) return 'You do not have the Network Mapper or the Process Mapper.';
+    return $out ? implode("\n", $out) : 'No ' . implode(' or ', $looked) . " mention \"$q\".";
+}
+
 /**
  * MCP tool: one Knowledge article, as plain text a model can walk someone through - headings on
  * their own lines, list items as "1." / "-" lines. Only an article this key / person may read
@@ -1003,7 +1937,7 @@ function mcpToolTaskSummary(PDO $conn, array $args, int $analystId, array $apiKe
         require_once __DIR__ . '/../ai_untrusted.php';
         $out[] = '';
         $out[] = 'Description:';
-        $out[] = aiUntrustedWrap(mb_substr($t['description_text'], 0, 1500));
+        $out[] = aiUntrustedWrap(mb_substr($t['description_text'], 0, 1500), 'task');
     }
     if ($t['subtasks']) {
         $done = count(array_filter($t['subtasks'], fn($s) => !empty($s['done'])));
