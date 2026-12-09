@@ -368,7 +368,7 @@ $translationNamespaces = ['common', 'system'];
         <form id="brandingForm" enctype="multipart/form-data">
             <!-- Interface: Classic (the standard look) or Modern (one header for
                  every module, with the logo and brand colour). includes/branding.php
-                 section 3; the header side is renderWaffleMenuButton(). -->
+                 section 3; the header side is renderWaffleMenuButton. -->
             <div class="settings-card">
                 <h3 id="interface"><?php echo htmlspecialchars(t('system.branding.interface_heading')); ?></h3>
                 <p class="card-desc"><?php echo htmlspecialchars(t('system.branding.interface_desc')); ?></p>

@@ -453,7 +453,7 @@ function brandingContrastRatio(string $hexA, string $hexB): float
  * Branding -> Interface. Classic is FreeITSM as it has always looked, and is
  * what every install gets until an administrator chooses otherwise: with
  * Classic nothing below prints a byte. Modern gives every module the same
- * header, with the organisation's logo and colour (renderWaffleMenuButton()
+ * header, with the organisation's logo and colour (renderWaffleMenuButton
  * prints it, assets/css/shell.css styles it).
  *
  * Same doctrine as the login designer above: the administrator supplies a
