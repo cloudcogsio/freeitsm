@@ -33,7 +33,7 @@ require_once '../../../includes/theme.php';
 require_once '../../../includes/rbac.php';
 $current_page = 'integrations';
 // The people who could use the Intune tab in Assets may use it here too.
-$system_page_grant = ['module' => 'assets', 'cap' => Cap::ASSETS_INTUNE];
+$system_page_grant = ['module' => 'assets', 'cap' => capKey(Cap::ASSETS_INTUNE)];
 require_once __DIR__ . '/../../includes/page_gate.php';
 $path_prefix  = '../../../';
 $translationNamespaces = ['common', 'system', 'asset-management', 'reporting'];
@@ -72,8 +72,8 @@ $activeTab = in_array($_GET['tab'] ?? '', ['devices', 'types', 'software'], true
     <?php echo Tz::scriptTag(); ?>
     <script src="<?php echo BASE_URL; ?>assets/js/tz.js?v=5"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/chart.min.js?v=4.6.1"></script>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=97">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/integrations.css?v=3">
     <style>
         body {
@@ -282,7 +282,7 @@ $activeTab = in_array($_GET['tab'] ?? '', ['devices', 'types', 'software'], true
                     </div>
                     <?php /* #342: both syncs are scheduled jobs now (cron/intune_sync.php, cron/intune_app_sync.php). */ ?>
                     <div class="form-hint" style="margin-top:6px;"><?php echo htmlspecialchars(t('asset-management.settings.intune_schedule_hint')); ?>
-                        <a href="<?php echo BASE_URL; ?>reporting/logs/?tab=jobs"><?php echo htmlspecialchars(t('asset-management.settings.intune_schedule_link')); ?></a>
+                        <a href="<?php echo BASE_URL; ?>reporting/logs/jobs/"><?php echo htmlspecialchars(t('asset-management.settings.intune_schedule_link')); ?></a>
                         <?php
                         // #342: and when each last ran, however it was started, with its outcome.
                         require_once __DIR__ . '/../../../includes/intune.php';

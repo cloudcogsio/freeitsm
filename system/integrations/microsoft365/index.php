@@ -37,7 +37,7 @@ require_once '../../../includes/functions.php';
 require_once '../../../includes/theme.php';
 require_once '../../../includes/rbac.php';
 $current_page = 'integrations';
-$system_page_grant = ['module' => 'assets', 'cap' => Cap::ASSETS_INTUNE];
+$system_page_grant = ['module' => 'assets', 'cap' => capKey(Cap::ASSETS_INTUNE)];
 require_once __DIR__ . '/../../includes/page_gate.php';
 $path_prefix  = '../../../';
 $translationNamespaces = ['common', 'system'];
@@ -132,8 +132,8 @@ if ($isAdmin) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.integrations.title'), 'Microsoft 365')); ?></title>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=97">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/integrations.css?v=3">
     <style>
         body {

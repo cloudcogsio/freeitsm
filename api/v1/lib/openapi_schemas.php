@@ -13883,7 +13883,34 @@ return array (
         'code' => 
         array (
           'type' => 'string',
-          'description' => 'The reference people say out loud, e.g. PRJ-0042.',
+          'description' => 'The reference people say out loud: the issued number (6.4.0 numbering, e.g. ORG-AP-IT-2027-0001) or, until it has one, PRJ-0042.',
+        ),
+        'number' => 
+        array (
+          'type' => 'string',
+          'nullable' => true,
+          'description' => '6.4.0: the number issued in its own format (Projects -> Settings -> Numbering); null until issued. Never changes once issued.',
+        ),
+        'number_values' => 
+        array (
+          'type' => 'object',
+          'description' => '6.4.0: the value chosen from each numbering list, {list_id: value_id}.',
+          'additionalProperties' => 
+          array (
+            'type' => 'integer',
+          ),
+        ),
+        'parent' =>
+        array (
+          'type' => 'object',
+          'nullable' => true,
+          'description' => '6.4.0 nested projects: the project this one sits inside, {id, code, name} - null at the top, or when the key\'s owner may not open the parent. Write it as parent_project_id.',
+          'properties' =>
+          array (
+            'id' => array ('type' => 'integer'),
+            'code' => array ('type' => 'string'),
+            'name' => array ('type' => 'string'),
+          ),
         ),
         'name' => 
         array (
@@ -15569,6 +15596,18 @@ return array (
         'child_count' => 
         array (
           'type' => 'integer',
+        ),
+        'catalogue_account' =>
+        array (
+          'type' => 'object',
+          'nullable' => true,
+          'description' => '6.4.0: the account of the second catalogue (System -> Chart of Accounts) this one rolls up to, {id, code, name}, or null. Write it as catalogue_account_id.',
+          'properties' =>
+          array (
+            'id' => array ('type' => 'integer'),
+            'code' => array ('type' => 'string'),
+            'name' => array ('type' => 'string'),
+          ),
         ),
         'created_at' => 
         array (

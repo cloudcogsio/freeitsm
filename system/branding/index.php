@@ -28,8 +28,8 @@ $translationNamespaces = ['common', 'system'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.branding.title'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="../../assets/css/inbox.css?v=97">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <style>
         body {
             /* System is the FIRST module whose DARK accent is a LIGHT colour (#90a4ae).
@@ -368,7 +368,7 @@ $translationNamespaces = ['common', 'system'];
         <form id="brandingForm" enctype="multipart/form-data">
             <!-- Interface: Classic (the standard look) or Modern (one header for
                  every module, with the logo and brand colour). includes/branding.php
-                 section 3; the header side is renderWaffleMenuButton(). -->
+                 section 3; the header side is renderWaffleMenuButton. -->
             <div class="settings-card">
                 <h3 id="interface"><?php echo htmlspecialchars(t('system.branding.interface_heading')); ?></h3>
                 <p class="card-desc"><?php echo htmlspecialchars(t('system.branding.interface_desc')); ?></p>

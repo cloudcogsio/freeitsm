@@ -1773,8 +1773,20 @@ function renderHeaderRight($analyst_name, $path_prefix) {
            more gaps, so bell to refresh was ~52px. Desktop only: the phone header is its own. */
         @media (min-width: 769px) {
             .header-right, .header.header-fit-tight .header-right { gap: 8px; }
-            .header-right > .nb-wrap, .header-right > .wra-wrap,
+            .header-right > .nb-wrap, .header-right > .wra-wrap, .header-right > .tk-launch,
             .header-right > .hlpa-launch, .header-right > .mail-check-btn { margin-right: 0; }
+            /* One size for every round icon (Ed 2026-12-08: they looked unevenly spaced).
+               The bell was a 30x26 rectangle beside 32px circles and a 34px avatar, and
+               its count was pinned by its RIGHT edge, so "99+" grew leftwards over the
+               bell and pulled the eye off-centre. Now: 32px circles throughout, the count
+               centred on the bell glyph's top-right corner (centre + 9px), so it grows
+               both ways evenly, and - only while a count shows - the bell gets 6px more
+               room on its right, because "99+" is part of the bell to the eye and
+               otherwise touched the avatar (Ed, same day). */
+            .header-right .nb-btn { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; }
+            .header-right .nb-count { top: -1px; right: auto; left: calc(50% + 9px); transform: translateX(-50%); padding: 0 3px; }
+            .header-right > .nb-wrap:has(.nb-count:not([hidden])) { margin-right: 6px; }
+            .header-right > .user-avatar { width: 32px; height: 32px; box-sizing: border-box; }
             /* TRAP: the war room button is shown by JS setting style.display = 'flex'; until
                then its wrapper is an empty flex item that still takes a gap on each side. */
             .header-right > .wra-wrap:not(:has(> .wra-btn[style*="flex"])) { display: none; }

@@ -25,7 +25,7 @@ I18n::initFromSession();
 
 $current_page = 'locations-in-use';
 // The locations editor's own people (Assets -> Settings -> Locations) may use it too.
-$system_page_grant = ['module' => 'assets', 'cap' => Cap::ASSETS_LOCATIONS];
+$system_page_grant = ['module' => 'assets', 'cap' => capKey(Cap::ASSETS_LOCATIONS)];
 require_once __DIR__ . '/../includes/page_gate.php';
 require_once '../../includes/record_locations.php';
 $path_prefix = '../../';
@@ -52,8 +52,8 @@ $e = function (string $k, array $p = []): string { return htmlspecialchars(t('sy
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.locations_in_use.heading'))); ?></title>
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <script src="../../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/inbox.css?v=97">
+    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/inbox.css?v=98">
     <style>
         body {
             --accent: var(--sys-accent, #546e7a);

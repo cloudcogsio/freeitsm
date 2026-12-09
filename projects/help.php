@@ -59,6 +59,8 @@ $sections = [
     'reports'   => 4,
     'assistant' => 4,   // 3.3.0: Ask AI - the project assistant
     'companies' => 2,   // p2: moving a project (GH #370)
+    'numbering' => 5,   // 6.4.0: project numbers in your own format
+    'nesting'   => 5,   // 6.4.0: projects inside projects (p5: the Roadmap)
     'settings'  => 1,
     'api'       => 3,   // p3: documents (GH #287)
 ];
@@ -90,9 +92,9 @@ $prjHelpIcon = fn(string $paths) => '<svg xmlns="http://www.w3.org/2000/svg" wid
     <?php echo Tz::scriptTag(); ?>
     <script src="<?php echo BASE_URL; ?>assets/js/tz.js?v=5"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=97">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/projects.css?v=52">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/projects.css?v=60">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/help.css?v=6">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/mobile.css?v=196">
     <style>
@@ -239,7 +241,7 @@ $prjHelpIcon = fn(string $paths) => '<svg xmlns="http://www.w3.org/2000/svg" wid
 
                     <?php if ($id === 'settings'): ?>
                     <div class="help-defs">
-                        <?php foreach (['general', 'health', 'roles', 'raid', 'templates', 'budget', 'ai'] as $k): ?>
+                        <?php foreach (['general', 'health', 'roles', 'raid', 'templates', 'budget', 'numbering', 'ai'] as $k): ?>
                         <div class="help-def">
                             <div class="help-def-term"><?php echo htmlspecialchars(t('projects.settings.tab_' . $k)); ?></div>
                             <div class="help-def-desc"><?php echo $h('settings.' . $k . '_d'); ?></div>

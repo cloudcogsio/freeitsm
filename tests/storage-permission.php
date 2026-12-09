@@ -104,7 +104,7 @@ try {
        && (FilesStorageService::describe($conn, $holder)['can_change_location'] ?? null) === true);
 
     echo "\nSystem -> Storage\n";
-    $grant = ['module' => 'files', 'cap' => $cap];
+    $grant = ['module' => 'files', 'cap' => capKey($cap)];   // the key, as the page holds it
     ok('the page grants Storage and backups (as Intune\'s pages grant theirs)', str_contains((string)file_get_contents("$root/system/storage/index.php"), 'Cap::FILES_STORAGE_BACKUPS'));
     ok('...a holder may open it', systemPageAllowed($conn, $holder, 'storage', $grant) === true);
     ok('...Files -> Storage alone may not', systemPageAllowed($conn, $tabOnly, 'storage', $grant) === false);

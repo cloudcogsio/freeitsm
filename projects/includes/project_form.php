@@ -72,6 +72,12 @@
                         <option value="members"><?php echo htmlspecialchars(t('projects.visibility.members')); ?></option>
                     </select>
                 </div>
+                <!-- 6.4.0 nested projects - includes/projects/hierarchy.php; filled by openProjectForm() -->
+                <div class="form-group" id="pfParentWrap" hidden>
+                    <label for="pfParent"><?php echo htmlspecialchars(t('projects.nest.form_parent')); ?></label>
+                    <select id="pfParent"></select>
+                    <small class="prj-muted" id="pfParentHint"><?php echo htmlspecialchars(t('projects.nest.form_parent_hint')); ?></small>
+                </div>
                 <div class="form-group prj-edit-only">
                     <label for="pfStatus"><?php echo htmlspecialchars(t('projects.form.status')); ?></label>
                     <select id="pfStatus"></select>
@@ -88,6 +94,14 @@
                     <label for="pfHealthNote"><?php echo htmlspecialchars(t('projects.form.health_note')); ?></label>
                     <input type="text" id="pfHealthNote" maxlength="500" placeholder="<?php echo htmlspecialchars(t('projects.form.health_note_ph')); ?>">
                 </div>
+            </div>
+
+            <?php /* 6.4.0: one dropdown per list in the number's format (Projects -> Settings ->
+                     Numbering), or the issued number. Hidden while numbering is off. Filled by projects.js. */ ?>
+            <div class="form-group prj-pn-form" id="pfNumberWrap" hidden>
+                <label><?php echo htmlspecialchars(t('projects.numbering.form_title')); ?></label>
+                <div class="prj-form-grid" id="pfNumber"></div>
+                <p class="prj-hint" id="pfNumberHint"></p>
             </div>
 
             <div class="form-group">

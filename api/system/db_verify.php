@@ -78,6 +78,7 @@ $primaryKeys = [
     // the read-and-increment happen in one statement (#1147).
     'ticket_number_counters'    => 'counter_key',
     'asset_tag_counters'        => 'counter_key',   // the same design, for asset tags (PR #164)
+    'project_number_counters'   => 'counter_key',   // and for project numbers (6.4.0)
     'job_schedules'             => 'job_key',       // one row per job, claimed by one atomic UPDATE (#233)
     'attachment_text'           => 'attachment_id',
     'document_text'             => 'document_id',
@@ -98,6 +99,7 @@ $primaryKeys = [
     'knowledge_article_tags'    => ['article_id', 'tag_id'],
     'task_tag_map'              => ['task_id', 'tag_id'],
     'storage_object_hashes'     => ['store', 'object_key'],   // #284: one checksum per object of a store (fork-only)
+    'project_number_values'     => ['project_id', 'list_id'],   // 6.4.0: one value per list per project
     // 3.3.0: one row per project, day and status - the cumulative flow diagram.
     'project_task_flow'         => ['project_id', 'day', 'status_id'],
     // Microsoft Teams alerts: one workflow per channel and alert.
@@ -3472,6 +3474,11 @@ try {
         ['tasks',          'fk_tasks_project',          "ALTER TABLE tasks ADD CONSTRAINT fk_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE SET NULL"],
         ['tasks',          'fk_tasks_project_stage',    "ALTER TABLE tasks ADD CONSTRAINT fk_tasks_project_stage FOREIGN KEY (project_stage_id) REFERENCES project_stages (id) ON DELETE SET NULL"],
         // Phase 2.
+        // 6.4.0 project numbering.
+        ['project_number_list_values', 'fk_pnlv_list', "ALTER TABLE project_number_list_values ADD CONSTRAINT fk_pnlv_list FOREIGN KEY (list_id) REFERENCES project_number_lists (id) ON DELETE CASCADE"],
+        ['project_number_values', 'fk_pnv_project', "ALTER TABLE project_number_values ADD CONSTRAINT fk_pnv_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE"],
+        ['project_number_values', 'fk_pnv_list', "ALTER TABLE project_number_values ADD CONSTRAINT fk_pnv_list FOREIGN KEY (list_id) REFERENCES project_number_lists (id) ON DELETE CASCADE"],
+        ['project_number_values', 'fk_pnv_value', "ALTER TABLE project_number_values ADD CONSTRAINT fk_pnv_value FOREIGN KEY (value_id) REFERENCES project_number_list_values (id)"],
         ['project_members', 'fk_pmem_project', "ALTER TABLE project_members ADD CONSTRAINT fk_pmem_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE"],
         ['project_members', 'fk_pmem_analyst', "ALTER TABLE project_members ADD CONSTRAINT fk_pmem_analyst FOREIGN KEY (analyst_id) REFERENCES analysts (id) ON DELETE CASCADE"],
         ['project_members', 'fk_pmem_team', "ALTER TABLE project_members ADD CONSTRAINT fk_pmem_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE"],
@@ -3695,6 +3702,8 @@ try {
         // Chart of accounts (GH #282) - the same rules as cost centres.
         ['accounts', 'fk_accounts_parent', "ALTER TABLE accounts ADD CONSTRAINT fk_accounts_parent FOREIGN KEY (parent_id) REFERENCES accounts (id) ON DELETE SET NULL"],
         ['accounts', 'fk_accounts_tenant', "ALTER TABLE accounts ADD CONSTRAINT fk_accounts_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE"],
+        // 6.4.0: the second account catalogue - one company's, gone with it.
+        ['catalogue_accounts', 'fk_catalogue_accounts_tenant', "ALTER TABLE catalogue_accounts ADD CONSTRAINT fk_catalogue_accounts_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE"],
     ];
     foreach ($costCentreFks as [$tbl, $name, $sql]) {
         if (!$tableExists($tbl) || $fkExists($tbl, $name)) continue;

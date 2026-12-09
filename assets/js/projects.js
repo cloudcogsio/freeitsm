@@ -284,7 +284,12 @@
         return (map[id] || []).map(Number).includes(Number(tid));
     }
 
-    async function openProjectForm(project, onSaved) {
+    /**
+     * @param {object|null} project  the project to edit, or null for a new one
+     * @param {Function} onSaved  called with (id, isNew, body)
+     * @param {{parentId?: number}} [opts]  6.4.0: a new project's preset parent (Sub-projects -> Add)
+     */
+    async function openProjectForm(project, onSaved, opts) {
         const L = await lookups();
         setPalette(L.colours);
         const isEdit = !!(project && project.id);
@@ -311,8 +316,45 @@
         // Who can see it (3.3.0) - hidden until Database Verification has added it.
         $('pfVisibilityWrap').hidden = !L.default_visibility;
         $('pfVisibility').value = isEdit ? (project.visibility || 'everyone') : (L.default_visibility || 'everyone');
+        // 6.4.0 nested projects: the parents this person may use (the server checks again).
+        // For an existing project they come from get.php (nest.parent_options), for a new one
+        // from the lookups. The project's current parent stays listed even if it no longer
+        // qualifies, so an unrelated edit never moves the project; and the value is only
+        // sent when it was changed.
+        const nestOpts = isEdit ? ((project._nest && project._nest.parent_options) || []) : (L.parent_options || []);
+        const curParent = isEdit ? (project.parent_project_id ? String(project.parent_project_id) : '') : (opts && opts.parentId ? String(opts.parentId) : '');
+        const fillParent = tenantId => {
+            const norm = t => (t === null || t === undefined || t === '') ? (L.default_company !== null && L.default_company !== undefined ? String(L.default_company) : '') : String(t);
+            const want = norm(tenantId);
+            const list = nestOpts.filter(o => !L.multi_company || norm(o.tenant_id) === want);
+            const anc = isEdit && project._nest ? project._nest.ancestors || [] : [];
+            const known = curParent && !list.some(o => String(o.id) === curParent)
+                ? (anc.length ? [{ id: curParent, code: anc[anc.length - 1].code, name: anc[anc.length - 1].name, level: anc.length }] : [{ id: curParent, code: '#' + curParent, name: '', level: 1 }])
+                : [];
+            $('pfParent').innerHTML = '<option value="">' + esc(T('nest.form_parent_none')) + '</option>'
+                + known.concat(list).map(o => '<option value="' + Number(o.id) + '">' + '\u00a0\u00a0'.repeat(Math.max(0, (o.level || 1) - 1)) + esc(o.code + ' ' + o.name) + '</option>').join('');
+            $('pfParent').value = curParent && [...$('pfParent').options].some(o => o.value === curParent) ? curParent : '';
+        };
+        $('pfParentWrap').hidden = !(nestOpts.length || curParent);
+        formState.parentStart = curParent;
         $('pfActual').value = isEdit ? (project.actual_end_date || '') : '';
         $('pfHealthNote').value = isEdit ? (project.health_note || '') : '';
+        // 6.4.0 numbering: a dropdown per list in the format until the project has its
+        // number; then just the number, which never changes.
+        const N = L.numbering;
+        const numWrap = $('pfNumberWrap');
+        numWrap.hidden = !N || (!N.lists.length && !(isEdit && project.number));
+        if (!numWrap.hidden) {
+            const has = isEdit && project.number;
+            const vals = (isEdit && project.number_values) || {};
+            $('pfNumber').innerHTML = has ? '<span class="prj-pn-has">' + esc(T('numbering.form_has', { number: project.number })) + '</span>'
+                : N.lists.map(l => '<div class="form-group"><label for="pfNum' + l.id + '">' + esc(l.name) + '</label>'
+                    + '<select id="pfNum' + l.id + '" data-pn-list="' + l.id + '"><option value="">' + esc(T('numbering.form_choose')) + '</option>'
+                    + l.values.map(v => '<option value="' + v.id + '"' + (Number(vals[l.id]) === v.id ? ' selected' : '') + '>' + esc(v.code + (v.label ? ' - ' + v.label : '')) + '</option>').join('')
+                    + '</select></div>').join('');
+            $('pfNumberHint').textContent = has ? '' : T('numbering.form_hint') + (isEdit ? ' ' + T('numbering.form_waiting', { code: project.code }) : '');
+            $('pfNumberHint').hidden = !!has;
+        }
         $('pfError').hidden = true;
         $('pfSave').textContent = isEdit ? TC('save') : T('form.create');
         document.querySelectorAll('#prjFormModal .prj-edit-only').forEach(el => { el.hidden = !isEdit; });
@@ -351,11 +393,13 @@
         if (isEdit) {
             fillOwner(project.tenant_id, project.owner_analyst_id || '');
             fillLocation(project.tenant_id, project.location_id || '');
+            fillParent(project.tenant_id);
         } else {
             const newCompany = () => cw.hidden ? (L.multi_company ? L.active_company : null) : $('pfCompany').value;
             fillOwner(newCompany(), String(window.PRJ_ME || ''));
             fillLocation(newCompany(), '');
-            $('pfCompany').onchange = () => { fillOwner(newCompany(), $('pfOwner').value); fillLocation(newCompany(), $('pfLocation').value); };
+            fillParent(newCompany());
+            $('pfCompany').onchange = () => { fillOwner(newCompany(), $('pfOwner').value); fillLocation(newCompany(), $('pfLocation').value); fillParent(newCompany()); };
         }
 
         $('pfStatus').innerHTML = L.statuses.map(s => '<option value="' + s + '">' + esc(T('status.' + s)) + '</option>').join('');
@@ -492,6 +536,11 @@
                 icon: formState.icon,
             };
             if (!$('pfVisibilityWrap').hidden) body.visibility = $('pfVisibility').value;
+            // 6.4.0: the parent, only when it was changed - see fillParent().
+            if (!$('pfParentWrap').hidden && $('pfParent').value !== (formState.parentStart || '')) body.parent_project_id = $('pfParent').value ? Number($('pfParent').value) : null;
+            // 6.4.0: the numbering values, only while the project is still waiting for its number.
+            const numSel = document.querySelectorAll('#pfNumber [data-pn-list]');
+            if (numSel.length) { body.number_values = {}; numSel.forEach(s => { body.number_values[s.dataset.pnList] = s.value ? Number(s.value) : null; }); }
             if (!body.name) { showFormError(T('form.name_required')); $('pfName').focus(); return; }
             if (id) {
                 body.id = parseInt(id, 10);
