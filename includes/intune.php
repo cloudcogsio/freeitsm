@@ -611,12 +611,16 @@ function intuneRunSync(PDO $conn, int $jobId): array {
     // TRAP: through appLogPath() - it protects logs/ before the first line (a bare mkdir left it web-readable).
     require_once __DIR__ . '/app_logs.php';
     $logFile = appLogPath('intune_sync.log');
-    $log = function (string $msg) use ($logFile, $jobId) {
+    // Also the run's own log (Job logs Stage 2) when a background job run is open in this
+    // process; a sync started from a page has none, and keeps only the file above.
+    require_once __DIR__ . '/job_runs.php';
+    $log = function (string $msg, string $level = 'info') use ($logFile, $jobId, $conn) {
         @file_put_contents(
             $logFile,
             sprintf("[%s] job=%d %s\n", gmdate('Y-m-d H:i:s'), $jobId, $msg),
             FILE_APPEND
         );
+        JobLog::line($conn, JobRun::current(), $level, strtok($msg, "\n"));   // first line only: no stack traces in the run's log
     };
 
     $update = $conn->prepare(
@@ -674,7 +678,7 @@ function intuneRunSync(PDO $conn, int $jobId): array {
                 $processed++;
             } catch (Throwable $e) {
                 $failed++;
-                $log("UPSERT FAIL id=" . ($row['id'] ?? '?') . " name=" . ($row['deviceName'] ?? '?') . ": " . $e->getMessage());
+                $log("UPSERT FAIL id=" . ($row['id'] ?? '?') . " name=" . ($row['deviceName'] ?? '?') . ": " . $e->getMessage(), 'error');
             }
             if (($processed + $failed) % 10 === 0) {
                 $setProgress($processed, $processed, 'running', 'Importing devices...', false);
@@ -757,7 +761,7 @@ function intuneRunSync(PDO $conn, int $jobId): array {
     } catch (Throwable $e) {
         $msg = $e->getMessage();
         $setProgress(0, 0, 'error', $msg, true);
-        $log("ERROR: $msg\n" . $e->getTraceAsString());
+        $log("ERROR: $msg\n" . $e->getTraceAsString(), 'error');
         return ['processed' => 0, 'failed' => 0, 'error' => $msg];
     }
 }
@@ -1106,6 +1110,67 @@ function intuneScheduledAppSync(PDO $conn, int $budgetSeconds, ?callable $runBat
 }
 
 /**
+ * What failed in one run of the scheduled software sync - the job registry's `details` reader
+ * for intune_app_sync, shown as "Failed items" in the run's window (Reporting -> Logs ->
+ * Background jobs) and printed to stderr by cron/intune_app_sync.php.
+ *
+ * The reasons were always recorded (intune_app_sync_job_assets.error_message) but shown
+ * nowhere: the run said "82 failed" and nothing said why (Job-Logs-Design, Stage 1).
+ *
+ * A run owns the batches STARTED while it ran (both clocks are UTC). A batch that failed as a
+ * whole (its credentials, a Graph outage) is one row with the batch's own message - its
+ * devices were never tried, so listing them would repeat the same reason a hundred times.
+ *
+ * TRAP: these are NOT job_run_sources rows. Health treats a source's newest row as its current
+ * state, so a device that failed once would stay "failing" until a success row was written
+ * for it - every device, every run, to keep the health page honest.
+ *
+ * @param array $run  the job_runs row (started_datetime, finished_datetime - null while running)
+ * @param int $limit  most rows returned; 'total' counts them all
+ * @return array{total:int, items:list<array{label:string,message:string}>}
+ */
+function intuneAppSyncRunFailures(PDO $conn, array $run, int $limit = 500): array {
+    $from = (string)$run['started_datetime'];
+    $to   = (string)($run['finished_datetime'] ?? '') ?: gmdate('Y-m-d H:i:s');
+    $limit = max(1, min(5000, $limit));
+
+    $s = $conn->prepare(
+        "SELECT a.hostname, ja.asset_id, ja.error_message
+           FROM intune_app_sync_jobs j
+           JOIN intune_app_sync_job_assets ja ON ja.job_id = j.id AND ja.status = 'error'
+      LEFT JOIN assets a ON a.id = ja.asset_id
+          WHERE j.started_datetime BETWEEN ? AND ? AND j.status <> 'error'
+          ORDER BY ja.id
+          LIMIT {$limit}");
+    $s->execute([$from, $to]);
+    $items = array_map(fn($r) => [
+        // A device whose asset was deleted since still gets a row - by its number, never hidden.
+        'label'   => (string)($r['hostname'] ?? '') !== '' ? (string)$r['hostname'] : '#' . (int)$r['asset_id'],
+        'message' => (string)($r['error_message'] ?? ''),
+    ], $s->fetchAll(PDO::FETCH_ASSOC));
+
+    $c = $conn->prepare(
+        "SELECT COUNT(*) FROM intune_app_sync_jobs j
+           JOIN intune_app_sync_job_assets ja ON ja.job_id = j.id AND ja.status = 'error'
+          WHERE j.started_datetime BETWEEN ? AND ? AND j.status <> 'error'");
+    $c->execute([$from, $to]);
+    $total = (int)$c->fetchColumn();
+
+    $b = $conn->prepare(
+        "SELECT id, total, message FROM intune_app_sync_jobs
+          WHERE started_datetime BETWEEN ? AND ? AND status = 'error' ORDER BY id");
+    $b->execute([$from, $to]);
+    foreach ($b->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $total++;
+        if (count($items) < $limit) {
+            $items[] = ['label'   => 'Batch ' . (int)$r['id'] . ' (' . (int)$r['total'] . ' device(s))',
+                        'message' => (string)($r['message'] ?: 'The batch failed.')];
+        }
+    }
+    return ['total' => $total, 'items' => $items];
+}
+
+/**
  * Fetch the detectedApps array for a single Intune-managed device.
  *
  * @param string $intuneId  the device's Graph managedDevice id (intune_devices.intune_id)
@@ -1191,12 +1256,16 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
     // TRAP: through appLogPath() - it protects logs/ before the first line (a bare mkdir left it web-readable).
     require_once __DIR__ . '/app_logs.php';
     $logFile = appLogPath('intune_app_sync.log');
-    $log = function (string $msg) use ($logFile, $jobId) {
+    // Also the run's own log (Job logs Stage 2) when a background job run is open in this
+    // process; a sync started from a page has none, and keeps only the file above.
+    require_once __DIR__ . '/job_runs.php';
+    $log = function (string $msg, string $level = 'info') use ($logFile, $jobId, $conn) {
         @file_put_contents(
             $logFile,
             sprintf("[%s] job=%d %s\n", gmdate('Y-m-d H:i:s'), $jobId, $msg),
             FILE_APPEND
         );
+        JobLog::line($conn, JobRun::current(), $level, strtok($msg, "\n"));   // first line only: no stack traces in the run's log
     };
 
     $jobUpdate = $conn->prepare(
@@ -1251,7 +1320,7 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
                     ':error_message' => 'No linked intune_devices row',
                     ':synced' => null, ':app_count' => null, ':id' => $childId,
                 ]);
-                $log("asset_id=$assetId ($hostname) skipped: no intune_id");
+                $log("asset_id=$assetId ($hostname) skipped: no intune_id", 'warning');
                 $processed++;
                 $jobUpdate->execute([
                     ':status' => 'running', ':processed' => $processed, ':failed' => $failed,
@@ -1271,7 +1340,7 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
                     ':app_count' => $count,
                     ':id' => $childId,
                 ]);
-                $log("asset_id=$assetId ($hostname) ok: $count apps");
+                $log("asset_id=$assetId ($hostname) ok: $count apps", 'detail');
                 $processed++;
             } catch (Throwable $e) {
                 $msg = $e->getMessage();
@@ -1282,7 +1351,7 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
                         ':error_message' => 'Device not found in Intune (likely deleted)',
                         ':synced' => null, ':app_count' => null, ':id' => $childId,
                     ]);
-                    $log("asset_id=$assetId ($hostname) obsolete: 404");
+                    $log("asset_id=$assetId ($hostname) obsolete: 404 - the device is no longer in Intune", 'warning');
                     $processed++;
                 } else {
                     $childUpdate->execute([
@@ -1290,7 +1359,7 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
                         ':error_message' => substr($msg, 0, 1000),
                         ':synced' => null, ':app_count' => null, ':id' => $childId,
                     ]);
-                    $log("asset_id=$assetId ($hostname) FAIL: $msg");
+                    $log("asset_id=$assetId ($hostname) FAIL: $msg", 'error');
                     $failed++;
                 }
             }
@@ -1316,7 +1385,7 @@ function intuneRunAppSyncJob(PDO $conn, int $jobId): void {
             ':status' => 'error', ':processed' => 0, ':failed' => 0,
             ':finished' => gmdate('Y-m-d H:i:s'), ':message' => $msg, ':id' => $jobId,
         ]);
-        $log("ERROR: $msg\n" . $e->getTraceAsString());
+        $log("ERROR: $msg\n" . $e->getTraceAsString(), 'error');
     }
 }
 

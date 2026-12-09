@@ -279,19 +279,63 @@ function projectDecorate(array $p, array $stats, ?array $cfg = null): array
     $p['shown_health'] = in_array($p['status'], projectFinishedStatuses(), true)
         ? null
         : ($p['health'] !== 'auto' ? $p['health'] : $p['auto_health']);
-    $p['code'] = projectCode((int)$p['id']);
+    $p['code'] = projectCode((int)$p['id'], $p['number'] ?? null);
     $p['tools'] = projectEnabledTools($p);
     return $p;
 }
 
 /**
- * The reference people say out loud: PRJ-0042.
+ * The reference people say out loud: the project's issued number (ORG-AP-IT-2027-0001,
+ * Projects -> Settings -> Numbering) or, until it has one, PRJ-0042.
+ *
+ * Callers that loaded the row pass its `number`, which costs nothing. Without it, the
+ * issued numbers are read ONCE per request (one query for every project - a list of 200
+ * is still one query, never 200) through the connection projectCodeUseConnection() was
+ * given, or a connection of its own.
+ *
+ * TRAP: the PRJ- code is not retired when a number is issued. projectIdFromRef()
+ *   (includes/projects/numbering.php) keeps finding a project by PRJ-0042 for ever -
+ *   it is in old emails, calendar entries and printed reports.
  *
  * @param int $id  the projects id
+ * @param ?string $number  the row's `number` column when the caller has it
  */
-function projectCode(int $id): string
+function projectCode(int $id, ?string $number = null): string
+{
+    if ($number !== null && $number !== '') return $number;
+    $map = projectCodeMap();
+    return $map[$id] ?? projectPrjCode($id);
+}
+
+/** The PRJ-0042 code, which every project keeps whatever its number. */
+function projectPrjCode(int $id): string
 {
     return 'PRJ-' . str_pad((string)$id, 4, '0', STR_PAD_LEFT);
+}
+
+/** Gives projectCode() a connection to read issued numbers through (so it opens none of its own). */
+function projectCodeUseConnection(PDO $conn): void
+{
+    $GLOBALS['__project_code_conn'] = $conn;
+}
+
+/** Records a number issued during this request, so projectCode() shows it straight away. */
+function projectCodeRemember(int $id, string $number): void
+{
+    projectCodeMap();
+    $GLOBALS['__project_code_map'][$id] = $number;
+}
+
+/** [project id => issued number], read once per request; empty before Database Verification. */
+function projectCodeMap(): array
+{
+    if (isset($GLOBALS['__project_code_map'])) return $GLOBALS['__project_code_map'];
+    $map = [];
+    try {
+        $conn = $GLOBALS['__project_code_conn'] ?? connectToDatabase();
+        foreach ($conn->query("SELECT id, number FROM projects WHERE number IS NOT NULL AND number <> ''")->fetchAll(PDO::FETCH_KEY_PAIR) as $id => $n) $map[(int)$id] = (string)$n;
+    } catch (Throwable) { /* no number column yet: every project is PRJ- */ }
+    return $GLOBALS['__project_code_map'] = $map;
 }
 
 /**
@@ -323,6 +367,7 @@ function projectListRows(PDO $conn, int $analystId, array $f = []): array
                    p.start_date, p.target_end_date, p.actual_end_date, p.colour, p.icon, p.tailoring, p.created_by_id,
                    " . (function () use ($conn) { require_once __DIR__ . '/intake.php'; return projectProposalApprovalColumn($conn); })() . ",
                    p.created_datetime, p.updated_datetime, p.closed_datetime,
+                   " . (function () use ($conn) { require_once __DIR__ . '/hierarchy.php'; return projectHierarchyReady($conn) ? 'p.parent_project_id' : 'NULL AS parent_project_id'; })() . ",   -- 6.4.0 nested projects
                    (SELECT s.name FROM project_stages s WHERE s.project_id = p.id AND s.status = 'active' ORDER BY s.position, s.id LIMIT 1) AS active_stage_name,
                    (SELECT COUNT(*) FROM project_stages s WHERE s.project_id = p.id) AS stage_count,
                    " . projectExceptionColumns($conn) . "
@@ -338,6 +383,28 @@ function projectListRows(PDO $conn, int $analystId, array $f = []): array
     $cfg = projectHealthConfig($conn);
     foreach ($rows as &$r) {
         $r = projectDecorate($r, $stats[(int)$r['id']] ?? [], $cfg);
+    }
+    unset($r);
+    // 6.4.0 nested projects: name the parent on each card - only one this analyst may open
+    // (in this list already, or checked on its own), never a hidden one.
+    $byId = array_column($rows, null, 'id');
+    $parentRef = [];
+    foreach ($rows as &$r) {
+        $pid = (int)($r['parent_project_id'] ?? 0);
+        $r['parent_ref'] = null;
+        if ($pid <= 0) continue;
+        if (!array_key_exists($pid, $parentRef)) {
+            if (isset($byId[$pid])) $parentRef[$pid] = ['id' => $pid, 'code' => $byId[$pid]['code'], 'name' => $byId[$pid]['name']];
+            else {
+                require_once __DIR__ . '/visibility.php';
+                $st2 = $conn->prepare("SELECT * FROM projects WHERE id = ?");
+                $st2->execute([$pid]);
+                $pr = $st2->fetch(PDO::FETCH_ASSOC);
+                $parentRef[$pid] = $pr && projectVisibleTo($conn, $analystId, $pr)
+                    ? ['id' => $pid, 'code' => projectCode($pid, $pr['number'] ?? null), 'name' => $pr['name']] : null;
+            }
+        }
+        $r['parent_ref'] = $parentRef[$pid];
     }
     unset($r);
     return $rows;
@@ -394,6 +461,9 @@ function projectDetail(PDO $conn, array $row): array
     $row['location_path'] = recordLocationPath($conn, !empty($row['location_id']) ? (int)$row['location_id'] : null);
     $stats = projectTaskStats($conn, [$id]);
     $project = projectDecorate($row, $stats[$id] ?? [], projectHealthConfig($conn));
+    // 6.4.0: its value from each numbering list, for the form's dropdowns.
+    require_once __DIR__ . '/numbering.php';
+    $project['number_values'] = (object)projectNumberValuesFor($conn, $id);
 
     $s = $conn->prepare("SELECT s.*,
                                 (SELECT COUNT(*) FROM tasks t WHERE t.project_stage_id = s.id AND t.parent_task_id IS NULL) AS task_total,

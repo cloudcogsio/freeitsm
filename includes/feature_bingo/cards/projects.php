@@ -409,4 +409,28 @@ return [
         'link'     => 'projects/',
         'check'    => ['rows', 'project_audit', "field_name = 'company'"],
     ],
+    [
+        'id'       => 'projects.numbering',   // 6.4.0 - includes/projects/numbering.php
+        'module'   => 'projects',
+        'tier'     => 'extra',
+        'category' => 'organisation',
+        'title'    => 'Project numbers in your own format',
+        'what'     => 'Projects - Settings - Numbering builds project numbers such as ORG-AP-IT-2027-0001 from fixed text, your own lists (Department, Plan), the year and a counter for each department, given once and never changed.',
+        'why'      => 'A project is quoted by the number your organisation already uses on paper, and the old PRJ- code still finds it.',
+        'done'     => 'At least one project has been given a number in your own format.',
+        'link'     => 'projects/settings/?tab=numbering',
+        'check'    => ['rows', 'projects', 'number IS NOT NULL'],
+    ],
+    [
+        'id'       => 'projects.nesting',   // 6.4.0 - includes/projects/hierarchy.php
+        'module'   => 'projects',
+        'tier'     => 'extra',
+        'category' => 'organisation',
+        'title'    => 'Projects inside projects',
+        'what'     => 'A project can sit inside another, up to four levels: an annual plan, a directorate, a department, a team. Its page shows where it sits, and a Sub-projects tab adds up progress, dates and budget beneath it.',
+        'why'      => 'A director on the directorate\'s project sees every project beneath it without being added to each one, and can only change the ones they have a role on.',
+        'done'     => 'At least one project sits inside another.',
+        'link'     => 'projects/',
+        'check'    => ['rows', 'projects', 'parent_project_id IS NOT NULL'],
+    ],
 ];

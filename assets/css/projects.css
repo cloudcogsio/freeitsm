@@ -1478,3 +1478,56 @@ button.prj-tl-label { cursor: pointer; }
 .prj-viz-dia.ms-done { background: #0ca30c; border-color: #0ca30c; }
 .prj-viz-dia.ms-missed { background: #d03b3b; border-color: #d03b3b; }
 .prj-viz-dia.ms-due { background: var(--surface, #fff); }
+
+/* ---- Projects -> Settings -> Numbering (6.4.0) - assets/js/projects-numbering.js ---- */
+.prj-pn-parts { display: flex; flex-wrap: wrap; gap: 8px; min-height: 36px; align-items: center; }
+.prj-pn-part { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--surface-hover); }
+.prj-pn-part.prj-pn-kind-list { border-color: var(--prj-accent, #e11d48); }
+.prj-pn-name { font-weight: 600; font-size: var(--font-size-md, 13px); color: var(--text, #222); }
+input.prj-pn-text { width: 90px; padding: 3px 6px; }
+.prj-pn-digits { width: 52px; padding: 3px 4px; }
+.prj-pn-move, .prj-pn-x { border: 0; background: none; cursor: pointer; color: var(--text-dim, #888); font-size: var(--font-size-lg, 14px); line-height: 1; padding: 2px 4px; border-radius: 4px; }
+.prj-pn-move:hover:not(:disabled), .prj-pn-x:hover { background: var(--surface-hover, #eef2f7); color: var(--text, #222); }
+.prj-pn-move:disabled { opacity: .3; cursor: default; }
+.prj-pn-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.prj-pn-scope { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.prj-pn-example { display: inline-block; font-size: var(--font-size-lg, 14px); padding: 6px 10px; border-radius: 6px; background: var(--surface-hover); color: var(--text, #222); }
+.prj-pn-listbox { margin-bottom: 12px; }
+.prj-pn-listbox h3 { margin: 0; }
+/* The settings rows make every input full width; the parts' own boxes stay small. */
+.prj-settings .set-row .prj-pn-part input.prj-pn-text { width: 96px; padding: 4px 6px; }
+.prj-settings .set-row .prj-pn-part input.prj-pn-digits { width: 56px; padding: 4px; }
+/* The chip holds its parts at their own size - it was allowed to shrink, and the text box
+   then spilled out of it. Focus: the module's accent, not the browser's bright ring. */
+.prj-pn-part { flex: none; }
+.prj-pn-part input { flex: none; }
+.prj-settings .set-row .prj-pn-part input:focus { outline: none; border-color: var(--prj-accent, #e11d48); box-shadow: 0 0 0 2px color-mix(in srgb, var(--prj-accent, #e11d48) 30%, transparent); }
+.prj-settings .set-row .prj-pn-add select { width: auto; }
+.prj-settings .set-row .prj-pn-scope input { width: auto; }
+/* The project form's number section */
+.prj-pn-form { margin-top: 4px; }
+.prj-pn-form .prj-pn-has { font-weight: 600; color: var(--text, #222); }
+.prj-pn-waiting { margin: 6px 0 0; padding-left: 18px; font-size: var(--font-size-md, 13px); }
+.prj-pn-waiting a { color: var(--prj-accent, #e11d48); text-decoration: none; }
+.prj-pn-waiting a:hover { text-decoration: underline; }
+.prj-pn-backlog .prj-btn:disabled { opacity: .5; cursor: default; }
+.prj-pn-backlog { margin-top: 20px; }
+
+/* 6.4.0 nested projects - assets/js/projects-nest.js. The breadcrumb sits on the
+   banner's gradient, so it takes the banner's own text colour (inherit). */
+.prj-crumb { margin: 0 0 4px; font-size: var(--font-size-md, 13px); opacity: .92; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.prj-crumb a { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.prj-crumb a:hover, .prj-crumb a:focus-visible { opacity: 1; text-decoration-thickness: 2px; }
+.prj-crumb-label { font-weight: 500; }
+.prj-crumb-sep { opacity: .75; }
+.prj-nest-table th[scope="row"] { text-align: left; font-weight: 600; }
+.prj-nest-total th, .prj-nest-total td { font-weight: 700; border-top: 2px solid var(--border); }
+.prj-nest-warn { background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-border); padding: 8px 12px; border-radius: 6px; margin: 10px 0 0; }
+
+.prj-card-parent { margin: 2px 0 0; font-size: var(--font-size-sm, 12px); color: var(--text-muted); }
+
+/* 6.4.0: the By-account panel's switch - our accounts or the second catalogue */
+.prj-acc-view { margin: 0 8px 0 0; vertical-align: middle; }
+
+/* 6.4.0 nested projects on the Roadmap: a sub-project's label is indented under its parent */
+.prj-rm-nest { flex: none; display: inline-block; margin-left: calc((var(--d, 1) - 1) * 14px); margin-right: 4px; color: var(--text-muted); }

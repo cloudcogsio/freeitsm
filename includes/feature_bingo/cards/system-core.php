@@ -871,6 +871,18 @@ return [
         'check'    => ['rows', 'accounts', 'is_active = 1 AND is_demo = 0'],
     ],
     [
+        'id'       => 'system.accounts_catalogue',   // 6.4.0 - includes/services/catalogue_accounts.php
+        'module'   => 'system',
+        'tier'     => 'extra',
+        'category' => 'organisation',
+        'title'    => 'A second account catalogue',
+        'what'     => 'A second set of codes your spending is also reported under - a lender\'s, or public budget codes - with each of your accounts mapped to one of them. Project budgets, the portfolio and report packs can then show the figures either way.',
+        'why'      => 'Report to a funder or to the public budget without keeping a second set of books: nothing is entered twice, and the totals always agree.',
+        'done'     => 'At least one of your accounts is mapped to the second catalogue.',
+        'link'     => 'system/accounts/',
+        'check'    => ['rows', 'accounts', 'catalogue_account_id IS NOT NULL'],
+    ],
+    [
         'id'       => 'system.cost_centre_charging',
         'module'   => 'system',
         'tier'     => 'extra',
@@ -1157,7 +1169,7 @@ return [
         'tier'     => 'recommended',
         'category' => 'productivity',
         'title'    => 'Global Search',
-        'what'     => 'One search across tickets, tasks, changes, problems, contracts, projects, knowledge and documents in every company you can access - from Ctrl-K, a results page with previews, or a box on the home page.',
+        'what'     => 'One search across tickets, tasks, changes, problems, contracts, projects, knowledge and documents in every company you can access - from Ctrl-K, a results page (tabs and one column, or filters, results and a preview side by side - your choice) sorted by best match or newest, or a box on the home page.',
         'why'      => '"Where did anyone mention the VPN certificate?" answered in one place, showing only what each person may open.',
         'done'     => 'Global Search is switched on (System -> Search).',
         'link'     => 'system/search/',

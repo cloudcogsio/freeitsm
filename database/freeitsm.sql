@@ -10701,11 +10701,35 @@ CREATE TABLE IF NOT EXISTS `accounts` (
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
+    -- 6.4.0: the second catalogue's account this one rolls up to (catalogue_accounts), or
+    -- NULL. Many to one, same company. No FK: CatalogueAccountsService refuses deleting
+    -- a catalogue account that accounts still map to.
+    `catalogue_account_id` INT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_accounts_code` (`tenant_id`, `code`),
     KEY `ix_accounts_parent` (`parent_id`),
+    KEY `ix_accounts_catalogue` (`catalogue_account_id`),
     CONSTRAINT `fk_accounts_parent` FOREIGN KEY (`parent_id`) REFERENCES `accounts` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_accounts_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
+-- A second account catalogue (6.4.0) - System -> Chart of Accounts -> Second catalogue.
+-- Someone else's codes the spending is also reported under (a lender's, the public
+-- budget codes); each account maps to one (accounts.catalogue_account_id), many to one.
+-- Its name is the setting accounts_catalogue_name. See includes/services/catalogue_accounts.php.
+-- ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `catalogue_accounts` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`        INT NOT NULL,
+    `code`             VARCHAR(50) NOT NULL,       -- TEXT, like accounts.code
+    `name`             VARCHAR(150) NOT NULL,
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_catalogue_accounts_code` (`tenant_id`, `code`),
+    CONSTRAINT `fk_catalogue_accounts_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------
@@ -10917,7 +10941,17 @@ CREATE TABLE IF NOT EXISTS `projects` (
     `proposed_by_name`  VARCHAR(200) NULL,
     `proposed_by_email` VARCHAR(255) NULL,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
+    -- 6.4.0: the number in the organisation's own format (includes/projects/numbering.php).
+    -- NULL until issued, then never changed. Unique: two projects never share one.
+    `number`            VARCHAR(80) NULL,
+    `number_issued_datetime` DATETIME NULL,
+    -- 6.4.0: the project this one sits inside (includes/projects/hierarchy.php), at most
+    -- 4 levels deep. No foreign key on purpose: a parent with sub-projects cannot be
+    -- deleted (the service refuses), so nothing is ever silently orphaned.
+    `parent_project_id` INT NULL,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_projects_number` (`number`),
+    KEY `idx_projects_parent` (`parent_project_id`),
     KEY `idx_projects_tenant` (`tenant_id`),
     KEY `idx_projects_approval` (`approval_status`),
     KEY `idx_projects_status` (`status`),
@@ -11240,6 +11274,52 @@ CREATE TABLE IF NOT EXISTS `project_problems` (
     CONSTRAINT `fk_ppr_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_ppr_target` FOREIGN KEY (`problem_id`) REFERENCES `problems` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_ppr_analyst` FOREIGN KEY (`created_by_analyst_id`) REFERENCES `analysts` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---- Project numbering (6.4.0) - includes/projects/numbering.php ----
+-- The lists a number is built from (Department, Plan...), install-wide like project roles.
+CREATE TABLE IF NOT EXISTS `project_number_lists` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_project_number_lists_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A list's values: the CODE goes into the number (IT), the label is what people read.
+-- A value a project uses is switched off, never deleted.
+CREATE TABLE IF NOT EXISTS `project_number_list_values` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `list_id`           INT NOT NULL,
+    `code`              VARCHAR(20) NOT NULL,
+    `label`             VARCHAR(100) NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_pnlv_list_code` (`list_id`, `code`),
+    CONSTRAINT `fk_pnlv_list` FOREIGN KEY (`list_id`) REFERENCES `project_number_lists` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Each project's chosen value per list.
+CREATE TABLE IF NOT EXISTS `project_number_values` (
+    `project_id`        INT NOT NULL,
+    `list_id`           INT NOT NULL,
+    `value_id`          INT NOT NULL,
+    PRIMARY KEY (`project_id`, `list_id`),
+    KEY `ix_pnv_value` (`value_id`),
+    CONSTRAINT `fk_pnv_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_pnv_list` FOREIGN KEY (`list_id`) REFERENCES `project_number_lists` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_pnv_value` FOREIGN KEY (`value_id`) REFERENCES `project_number_list_values` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One counter per scope and year ("y2027|1=5"): no AUTO_INCREMENT id on purpose -
+-- counter_key as the PK is what lets the claim be ONE statement (the ticket numbering design).
+CREATE TABLE IF NOT EXISTS `project_number_counters` (
+    `counter_key`       VARCHAR(190) NOT NULL,
+    `next_value`        BIGINT NOT NULL DEFAULT 1,
+    `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`counter_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---- Projects phase 2 (3.2.0): roles, members, scope, RACI, RAID, tolerances ----

@@ -28,8 +28,8 @@ $translationNamespaces = ['common', 'reporting'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('reporting', t('reporting.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=29">
-    <link rel="stylesheet" href="../assets/css/inbox.css?v=97">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
@@ -262,7 +262,7 @@ $translationNamespaces = ['common', 'reporting'];
                         <div class="help-step">
                             <div class="help-step-num">2</div>
                             <div>
-                                <strong><?php echo htmlspecialchars(t('reporting.help.s3_step2_title')); ?></strong> &mdash; <?php echo htmlspecialchars(t('reporting.help.s3_step2_body')); ?>
+                                <strong><?php echo htmlspecialchars(t('reporting.help.s3_step2b_title')); ?></strong> &mdash; <?php echo htmlspecialchars(t('reporting.help.s3_step2b_body')); ?>
                             </div>
                         </div>
                         <div class="help-step">
@@ -278,10 +278,24 @@ $translationNamespaces = ['common', 'reporting'];
                     <!-- Background jobs (#182) -->
                     <h4 id="background-jobs"><?php echo htmlspecialchars(t('reporting.help.s3_jobs_heading')); ?></h4>
                     <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_intro')); ?></p>
-                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_scheduler')); ?></p>
-                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_fallback')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_tabs')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_scheduler_v2')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_fallback_v2')); ?></p>
                     <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_states')); ?></p>
                     <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_rules')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_failed_items')); ?></p>
+                    <h4 id="job-logs"><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_heading')); ?></h4>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_intro')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_viewer')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_levels')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_where')); ?></p>
+                    <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.s3_joblogs_keep')); ?></p>
+                    <h4 id="job-ask"><?php echo htmlspecialchars(t('reporting.help.s3_jobask_heading')); ?></h4>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobask_problems')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobask_write')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobask_ask')); ?></p>
+                    <p><?php echo htmlspecialchars(t('reporting.help.s3_jobask_setup')); ?></p>
+                    <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.s3_jobask_sent')); ?></p>
                     <p><?php echo htmlspecialchars(t('reporting.help.s3_jobs_told')); ?></p>
                     <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.s3_jobs_edit')); ?></p>
                     <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.s3_jobs_run_now')); ?></p>

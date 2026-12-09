@@ -29,6 +29,7 @@ require_once dirname(__DIR__, 3) . '/includes/services/projects.php';
 require_once dirname(__DIR__, 3) . '/includes/services/project_tools.php';
 require_once dirname(__DIR__, 3) . '/includes/projects/read.php';
 require_once dirname(__DIR__, 3) . '/includes/projects/budget.php';
+require_once dirname(__DIR__, 3) . '/includes/projects/numbering.php';   // 6.4.0
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -57,7 +58,15 @@ function apiProjectDecorate(PDO $conn, array $rows): array {
     if (!$rows) return [];
     $stats = projectTaskStats($conn, array_map(fn($r) => (int)$r['id'], $rows));
     $cfg = projectHealthConfig($conn);
-    return array_map(fn($r) => projectDecorate($r, $stats[(int)$r['id']] ?? [], $cfg) + ['_budget' => $stats[(int)$r['id']]['budget'] ?? null], $rows);
+    // 6.4.0: every row's numbering values in ONE query, not one per project.
+    $nv = [];
+    if (projectNumberingReady($conn)) {
+        $ids = implode(',', array_map(fn($r) => (int)$r['id'], $rows));
+        foreach ($conn->query("SELECT project_id, list_id, value_id FROM project_number_values WHERE project_id IN ($ids)")->fetchAll(PDO::FETCH_ASSOC) as $v) {
+            $nv[(int)$v['project_id']][(int)$v['list_id']] = (int)$v['value_id'];
+        }
+    }
+    return array_map(fn($r) => projectDecorate($r, $stats[(int)$r['id']] ?? [], $cfg) + ['_budget' => $stats[(int)$r['id']]['budget'] ?? null, '_number_values' => $nv[(int)$r['id']] ?? []], $rows);
 }
 
 /**
@@ -66,12 +75,30 @@ function apiProjectDecorate(PDO $conn, array $rows): array {
  *
  * @param array $p  one project row after apiProjectDecorate() - with shown_health, progress, tools, exceptions and _budget
  */
-function apiSerializeProject(PDO $conn, array $p): array {
+/** The parent as {id, code, name}, or null - null too when $viewer may not open it. */
+function apiProjectParentRef(PDO $conn, array $p, int $viewer): ?array {
+    if (empty($p['parent_project_id'])) return null;
+    $st = $conn->prepare("SELECT * FROM projects WHERE id = ?");
+    $st->execute([(int)$p['parent_project_id']]);
+    $parent = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$parent || !projectVisibleTo($conn, $viewer, $parent)) return null;
+    return ['id' => (int)$parent['id'], 'code' => projectCode((int)$parent['id'], $parent['number'] ?? null), 'name' => $parent['name']];
+}
+
+function apiSerializeProject(PDO $conn, array $p, int $viewer = 0): array {
     $rel = fn($id, $name) => $id === null ? null : ['id' => (int)$id, 'name' => $name];
     $b = $p['_budget'] ?? null;
     return [
         'id'              => (int)$p['id'],
-        'code'            => projectCode((int)$p['id']),
+        'code'            => projectCode((int)$p['id'], $p['number'] ?? null),
+        // 6.4.0 numbering: the issued number (null until issued - then `code` is PRJ-0042),
+        // and the value chosen from each numbering list, keyed by list id.
+        'number'          => ($p['number'] ?? null) ?: null,
+        'number_values'   => (object)($p['_number_values'] ?? projectNumberValuesFor($conn, (int)$p['id'])),
+        // 6.4.0 nested projects: the project this one sits inside - {id, code, name}, or null at
+        // the top OR when the key's owner may not open the parent (never named to them). Write it
+        // as parent_project_id; GET /projects?parent_id=N lists what sits directly inside N.
+        'parent'          => apiProjectParentRef($conn, $p, $viewer),
         'name'            => $p['name'],
         'summary'         => $p['summary'],
         'goal'            => $p['goal'],
@@ -157,7 +184,8 @@ function apiProjectTry(callable $fn) {
 
 /** Only the fields the service accepts, so a body cannot reach a column it should not. */
 function apiProjectFields(array $body): array {
-    return array_intersect_key($body, ProjectsService::fieldMap() + ['project_manager_id' => true]);
+    // number_values (6.4.0): {list_id: value_id} - ProjectsService checks each belongs to its list.
+    return array_intersect_key($body, ProjectsService::fieldMap() + ['project_manager_id' => true, 'number_values' => true]);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +218,15 @@ function apiProjectsList(PDO $conn, array $apiKey, array $params, array $body): 
         $where[] = ($cid === getDefaultTenantId($conn)) ? '(p.tenant_id = ? OR p.tenant_id IS NULL)' : 'p.tenant_id = ?';
         $args[] = $cid;
     }
+    // 6.4.0 nested projects: ?parent_id=N - what sits directly inside N (still only what this key may see).
+    if (isset($_GET['parent_id']) && $_GET['parent_id'] !== '') {
+        $where[] = 'p.parent_project_id = ?'; $args[] = (int)$_GET['parent_id'];
+    }
     $health = null;
+    // 6.4.0: ?code= finds one project by its PRJ- code or its issued number.
+    if (isset($_GET['code']) && trim((string)$_GET['code']) !== '') {
+        $where[] = 'p.id = ?'; $args[] = projectIdFromRef($conn, (string)$_GET['code']) ?? 0;
+    }
     if (isset($_GET['health']) && $_GET['health'] !== '') {
         $health = array_filter(array_map('trim', explode(',', (string)$_GET['health'])));
         foreach ($health as $h) if (!in_array($h, ['green', 'amber', 'red'], true)) apiError(400, 'invalid_parameter', 'Unknown health. One of: green, amber, red');
@@ -226,7 +262,7 @@ function apiProjectsList(PDO $conn, array $apiKey, array $params, array $body): 
         $total = count($all);
         $rows = array_slice($all, $offset, $perPage);
     }
-    apiRespond(array_map(fn($p) => apiSerializeProject($conn, $p), $rows), 200, [
+    apiRespond(array_map(fn($p) => apiSerializeProject($conn, $p, (int)($apiKey['analyst_id'] ?? 0)), $rows), 200, [
         'page' => $page, 'per_page' => $perPage, 'total' => $total, 'total_pages' => (int)ceil($total / max(1, $perPage)),
     ]);
 }
@@ -235,7 +271,7 @@ function apiProjectsList(PDO $conn, array $apiKey, array $params, array $body): 
 // GET /projects/{id}
 // ---------------------------------------------------------------------------
 function apiProjectsGet(PDO $conn, array $apiKey, array $params, array $body): void {
-    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, (int)$params[0])));
+    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, (int)$params[0]), (int)($apiKey['analyst_id'] ?? 0)));
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +295,7 @@ function apiProjectsCreate(PDO $conn, array $apiKey, array $params, array $body)
         }
         return ProjectsService::createProject($conn, apiProjectCtx($apiKey), $in, $tenantId);
     });
-    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, (int)$id)), 201);
+    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, (int)$id), (int)($apiKey['analyst_id'] ?? 0)), 201);
 }
 
 // ---------------------------------------------------------------------------
@@ -281,7 +317,7 @@ function apiProjectsUpdate(PDO $conn, array $apiKey, array $params, array $body)
     if (array_key_exists('project_manager_id', $in)) { $in['owner_analyst_id'] = $in['project_manager_id']; unset($in['project_manager_id']); }
     if (!$in) apiError(422, 'missing_field', 'No fields to update.');
     apiProjectTry(fn() => ProjectsService::updateProject($conn, apiProjectCtx($apiKey), $id, $in));
-    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, $id)));
+    apiRespond(apiSerializeProject($conn, apiLoadProject($conn, $apiKey, $id), (int)($apiKey['analyst_id'] ?? 0)));
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +344,7 @@ function apiProjectsMoveToCompany(PDO $conn, array $apiKey, array $params, array
     if (!getTenantById($conn, $target)) apiError(422, 'invalid_field', "Unknown company id: {$target}");
     if (!apiKeyCanAccessTenant($conn, $apiKey, $target)) apiError(403, 'forbidden', 'This API key is not scoped to that company.');
     $r = apiProjectTry(fn() => ProjectsService::moveProjectToCompany($conn, apiProjectCtx($apiKey), $id, $target));
-    apiRespond(['project' => apiSerializeProject($conn, apiLoadProject($conn, $apiKey, $id)),
+    apiRespond(['project' => apiSerializeProject($conn, apiLoadProject($conn, $apiKey, $id), (int)($apiKey['analyst_id'] ?? 0)),
                 'moved_tasks' => (int)$r['moved_tasks'], 'location_cleared' => (bool)$r['location_cleared']]);
 }
 
@@ -639,7 +675,9 @@ function apiProjectIncomeLinesDelete(PDO $conn, array $apiKey, array $params, ar
  * @param array $b  from projectAccountBreakdown() or one currency of projectAccountPortfolio()
  */
 function apiSerializeBreakdown(array $b): array {
-    $row = fn(array $r) => ['account' => $r['account'] === null ? null : apiAccountRef($r['account']), 'planned' => $r['planned'], 'actual' => $r['actual'], 'forecast' => $r['forecast'], 'minutes' => (int)$r['minutes']];
+    // 6.4.0: a catalogue view's row names a catalogue account ({id, code, name, catalogue: true}) or {not_mapped: true}.
+    $ref = fn(array $a) => !empty($a['not_mapped']) ? ['not_mapped' => true] : (!empty($a['catalogue']) ? ['id' => $a['id'], 'code' => $a['code'], 'name' => $a['name'], 'catalogue' => true] : apiAccountRef($a));
+    $row = fn(array $r) => ['account' => $r['account'] === null ? null : $ref($r['account']), 'planned' => $r['planned'], 'actual' => $r['actual'], 'forecast' => $r['forecast'], 'minutes' => (int)$r['minutes']];
     $sections = [];
     foreach ($b['sections'] as $kind => $s) $sections[$kind] = ['rows' => array_map($row, $s['rows']), 'planned' => $s['planned'], 'actual' => $s['actual'], 'forecast' => $s['forecast'], 'minutes' => (int)$s['minutes']];
     return ['currency' => $b['currency'], 'sections' => $sections, 'unassigned' => $b['unassigned'] === null ? null : $row($b['unassigned']),
@@ -673,7 +711,13 @@ function apiProjectsByAccount(PDO $conn, array $apiKey, array $params, array $bo
     $st = $conn->prepare("SELECT p.* FROM projects p WHERE " . implode(' AND ', $where) . $scopeSql . $vSql);
     $st->execute(array_merge($args, $scopeArgs, $vArgs));
     $out = [];
-    foreach (projectAccountPortfolio($conn, $st->fetchAll(PDO::FETCH_ASSOC)) as $b) $out[] = apiSerializeBreakdown($b);
+    // 6.4.0: ?by=catalogue - grouped by the second catalogue (409 when it is not set up).
+    $byCat = ($_GET['by'] ?? '') === 'catalogue';
+    if ($byCat) {
+        require_once dirname(__DIR__, 3) . '/includes/services/catalogue_accounts.php';
+        if (CatalogueAccountsService::name($conn) === '') apiError(409, 'not_ready', 'The second catalogue is not set up: name it on System -> Chart of Accounts first.');
+    }
+    foreach (projectAccountPortfolio($conn, $st->fetchAll(PDO::FETCH_ASSOC), $byCat) as $b) $out[] = apiSerializeBreakdown($b);
     apiRespond($out);
 }
 
@@ -735,6 +779,9 @@ function apiProjectBudget(PDO $conn, array $apiKey, array $params, array $body):
         // #282: where time and lines without an account count; source = project | install.
         // #282 slice 5: costs and income by account; the costs add up to planned / actual / forecast.
         'by_account' => $d['by_account'] === null ? null : apiSerializeBreakdown($d['by_account']),
+        // 6.4.0: the same breakdown grouped by the second catalogue (null when it is not set up), and its name.
+        'by_catalogue'   => empty($d['by_catalogue']) ? null : apiSerializeBreakdown($d['by_catalogue']),
+        'catalogue_name' => ($d['catalogue_name'] ?? '') !== '' ? $d['catalogue_name'] : null,
         // #282 slice 4: money the project brings in - never in planned / actual above.
         'income' => $d['income'] === null ? null : [
             'planned' => $d['income']['planned'], 'received' => $d['income']['received'],

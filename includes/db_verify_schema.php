@@ -7134,6 +7134,19 @@ return [
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
         'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+        // 6.4.0: the second catalogue's account it rolls up to - includes/services/catalogue_accounts.php.
+        'catalogue_account_id' => 'INT NULL',
+    ],
+
+    // 6.4.0 a second account catalogue - includes/services/catalogue_accounts.php.
+    'catalogue_accounts' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'        => 'INT NOT NULL',
+        'code'             => 'VARCHAR(50) NOT NULL',
+        'name'             => 'VARCHAR(150) NOT NULL',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ],
 
     // ---- Preference templates (discussion #124) - includes/preference_templates.php ----
@@ -7254,6 +7267,11 @@ return [
         'alert_exceptions' => 'VARCHAR(100) NULL',
         // Budget currency, stamped at creation - see includes/projects/budget.php.
         'currency'         => 'CHAR(3) NULL',
+        // 6.4.0: the issued number (includes/projects/numbering.php) - NULL until issued, never changed.
+        'number'                 => 'VARCHAR(80) NULL',
+        'number_issued_datetime' => 'DATETIME NULL',
+        // 6.4.0: the project this one sits inside - includes/projects/hierarchy.php (no FK: see freeitsm.sql).
+        'parent_project_id'      => 'INT NULL',
         // #282: the project's default accounts (NULL = the install default by code).
         'labour_account_id' => 'INT NULL',
         'other_account_id'  => 'INT NULL',
@@ -7364,6 +7382,33 @@ return [
         'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     // Projects phase 2 (3.2.0): roles, members, scope, RACI, RAID, tolerances.
+    // 6.4.0 project numbering - includes/projects/numbering.php.
+    'project_number_lists' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(60) NOT NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'project_number_list_values' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'list_id'          => 'INT NOT NULL',
+        'code'             => 'VARCHAR(20) NOT NULL',
+        'label'            => 'VARCHAR(100) NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+    ],
+    // ⚠️ Composite PK (project_id, list_id) - declared in db_verify.php's $primaryKeys.
+    'project_number_values' => [
+        'project_id'       => 'INT NOT NULL',
+        'list_id'          => 'INT NOT NULL',
+        'value_id'         => 'INT NOT NULL',
+    ],
+    // ⚠️ counter_key is the PK (db_verify.php's $primaryKeys): the claim is one statement.
+    'project_number_counters' => [
+        'counter_key'      => 'VARCHAR(190) NOT NULL',
+        'next_value'       => 'BIGINT NOT NULL DEFAULT 1',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ],
     'project_roles' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
         'name'             => 'VARCHAR(100) NOT NULL',
