@@ -542,8 +542,16 @@ function brandingDarkLogoUrl(?PDO $conn = null): ?string
     return brandingInterface($conn)['dark_logo'];
 }
 
-/** Cache-buster for the Modern stylesheets (modern-base, shell, portal, auth). */
-const BRANDING_MODERN_CSS_V = 13;
+/**
+ * Cache-buster for one Modern stylesheet: the file's modification time, so a
+ * changed sheet is fetched again without anyone remembering to bump a number.
+ *
+ * @param string $file  a name in assets/css, e.g. 'shell.css'
+ */
+function brandingModernCssVersion(string $file): int
+{
+    return (int)@filemtime(__DIR__ . '/../assets/css/' . basename($file)) ?: 1;
+}
 
 /**
  * The brand colours as CSS, light and dark, worked out from the one Branding
@@ -596,7 +604,7 @@ function brandingModernHead(array $ui, string $page, array $sheets, string $css 
     }
     $out = '<script>' . $js . "</script>\n";
     foreach (array_merge(['modern-base.css'], $sheets) as $f) {
-        $out .= '<link rel="stylesheet" href="' . $base . htmlspecialchars($f) . '?v=' . BRANDING_MODERN_CSS_V . '">' . "\n";
+        $out .= '<link rel="stylesheet" href="' . $base . htmlspecialchars($f) . '?v=' . brandingModernCssVersion($f) . '">' . "\n";
     }
     return $out . '<style id="ui-brand">' . brandingModernCss($ui) . $css . "</style>\n";
 }

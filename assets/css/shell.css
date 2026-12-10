@@ -15,12 +15,15 @@
  * only (min-width: 769px); colours apply at every width.
  */
 
-/* Header: neutral, one rule underneath, the module's colour as a 3px strip */
+/* Header: neutral, one rule underneath, the module's colour as a 3px strip.
+   Specificity (0,3,0) already beats waffle-menu.php's module gradients and
+   the dark wash; the !important on the background (and on the nav colours
+   below) is for Checklists, whose header.php sets its own with !important. */
 :root[data-ui="modern"] .header {
     background: var(--surface) !important;
     color: var(--text);
     border-bottom: 1px solid var(--border);
-    box-shadow: inset 0 3px 0 var(--ui-module, var(--accent)) !important;
+    box-shadow: inset 0 3px 0 var(--ui-module, var(--accent));
 }
 @media (min-width: 769px) {
     :root[data-ui="modern"] .header {
@@ -170,13 +173,13 @@
 :root[data-ui="modern"] .waffle-module-link:hover,
 :root[data-ui="modern"] .waffle-module-link.current { background: var(--surface-hover); }
 :root[data-ui="modern"] .waffle-module-icon {
-    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 14%, var(--surface)) !important;
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 14%, var(--surface));
     color: var(--ui-tile, var(--accent));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-tile, var(--accent)) 26%, transparent);
     border-radius: var(--radius-xl, 10px);
 }
 :root[data-ui="modern"][data-theme-mode="dark"] .waffle-module-icon {
-    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 22%, var(--surface)) !important;
+    background: color-mix(in srgb, var(--ui-tile, var(--accent)) 22%, var(--surface));
     color: color-mix(in srgb, var(--ui-tile, var(--accent)) 55%, var(--text, #ffffff));
 }
 :root[data-ui="modern"] .waffle-module-icon svg { color: inherit; stroke: currentColor; }
@@ -188,10 +191,10 @@
    at full size. A background chosen in Branding (--login-bg) still wins. */
 :root[data-ui="modern"] body:has(> .landing-container) { background: var(--login-bg, var(--app-bg)); }
 :root[data-ui="modern"] .landing-header {
-    background: var(--surface) !important;
+    background: var(--surface);
     color: var(--text);
     border-bottom: 1px solid var(--border);
-    box-shadow: inset 0 3px 0 var(--accent) !important;
+    box-shadow: inset 0 3px 0 var(--accent);
 }
 @media (min-width: 769px) {
     :root[data-ui="modern"] .landing-header { min-height: 56px; padding: 3px var(--space-4) 0; }
@@ -205,12 +208,16 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-1);
-    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+    transition: box-shadow .15s ease, border-color .15s ease;
 }
 :root[data-ui="modern"] .modules-grid > .module-card:hover {
-    transform: translateY(-2px);
     box-shadow: var(--shadow-2);
     border-color: color-mix(in srgb, var(--ui-tile, var(--accent)) 45%, var(--border));
+}
+/* The lift, only for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-ui="modern"] .modules-grid > .module-card { transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+    :root[data-ui="modern"] .modules-grid > .module-card:hover { transform: translateY(-2px); }
 }
 :root[data-ui="modern"] .modules-grid > .module-card:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 :root[data-ui="modern"] .modules-grid > .module-card .module-icon {

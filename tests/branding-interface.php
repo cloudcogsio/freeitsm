@@ -84,6 +84,17 @@ $t = brandingDeriveAccent('#0f766e');
 ok('a dark teal is lifted in dark mode so links in it read (was 3.2:1)', $t['dark']['accent'] !== '#0f766e'
    && brandingContrastRatio($t['dark']['accent'], '#161b22') >= 4.5 && $t['light']['accent'] === '#0f766e', $t['dark']['accent']);
 
+echo "\nPART 1b - Modern stylesheets\n";
+// Every module with its own accent set must follow the brand in Modern. A
+// module upstream adds to MODULE_ACCENT_PREFIX needs a line in modern-base.css.
+require_once __DIR__ . '/../includes/module_accent.php';
+$base = (string)file_get_contents(__DIR__ . '/../assets/css/modern-base.css');
+foreach (array_unique(MODULE_ACCENT_PREFIX) as $prefix) {
+    ok("modern-base.css points --$prefix-accent at the brand", str_contains($base, "--$prefix-accent: var(--accent);"));
+}
+ok('each Modern stylesheet gets its own cache-buster', brandingModernCssVersion('shell.css') > 1
+   && brandingModernCssVersion('no-such-sheet.css') === 1);
+
 echo "\nPART 2 - settings, the save validator and the header\n";
 $db = getenv('FREEITSM_TEST_DATABASE');
 if (!$db || !defined('DB_NAME') || $db !== DB_NAME) {

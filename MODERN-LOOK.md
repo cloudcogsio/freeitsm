@@ -60,7 +60,9 @@ The preview on the card shows your colour on a button, a link and a selection, i
 | Area | In Modern |
 |---|---|
 | Module headers | One light header with your logo; the module's colour as a strip, a marker by its name and its launcher tile; quiet navigation tabs |
-| Buttons, links, tabs, selections | Your brand colour (in the shared header and shared components) |
+| Buttons, links, tabs, selections | Your brand colour (in the shared header and shared components), and checkboxes, radio buttons and progress bars too. If links or button text in your colour would be hard to read, a deeper shade is used (in light mode) or a lighter one (in dark mode), and the Interface card says so |
+| Inside the modules | The parts every module shares take the same shape: dialogs, tables, status pills, toasts, menus and pop-overs, System's cards and side panels. Their colours stay the module's own |
+| Keyboard and motion | One focus ring in the brand colour on everything you can tab to. If your device asks for less motion, the home tiles don't lift |
 | Home page | Same header; tiles tinted in each module's colour |
 | Sign-in pages | Analyst sign-in (including the MFA step), SSO confirm, forgot / reset / forced password change; the portal's sign-in, register, forgot, reset and email confirmation pages |
 | Self-service portal | Same light header and brand colour; a portal header colour, if set, becomes the strip along the top |
@@ -70,7 +72,7 @@ The preview on the card shows your colour on a button, a link and a selection, i
 
 **Left alone:**
 
-- **Module content.** Modern styles the frame around each module, not every screen inside it. Content already uses FreeITSM's shared tokens, so it follows your colour where it uses them.
+- **Module content.** Modern styles the frame around each module and the shared parts inside it, not every screen. Content already uses FreeITSM's shared tokens, so it follows your colour where it uses them.
 - **The sign-in designer.** Everything set in the designer below the Interface card still applies: a background you chose, the card style (solid, glass, flat), form and logo position, logo size, and the banner and footer strips. Only the designer's standard purple background is replaced by Modern's own; choose any other background to keep yours. The sign-in pages are always light, because nobody has signed in yet to have a preference.
 - **Portal settings.** Logo, logo position and background pattern still apply.
 - **Pop-out and print views** without the shared header stay as they are.
@@ -87,15 +89,15 @@ For anyone reading or changing the code.
 
   | Area | Hook | Stylesheets |
   |---|---|---|
-  | Every module | `renderWaffleMenuButton()` → `renderModernShellHead()` (`includes/waffle-menu.php`), which every module header already calls | `modern-base.css`, `shell.css` |
+  | Every module | `renderWaffleMenuButton()` → `renderModernShellHead()` (`includes/waffle-menu.php`), which every module header already calls | `modern-base.css`, `shell.css`, `content.css` |
   | Home page | `index.php` calls the same function | same |
   | Sign-in pages | `renderModernAuthHead()` after `<body>` | `modern-base.css`, `auth.css` |
   | Portal | `renderModernPortalHead()` in `self-service/includes/header.php` | `modern-base.css`, `portal.css` |
 
-  Each sets `<html data-ui="modern" data-ui-page="app|auth|portal">`, links the stylesheets and prints the brand colours. Every Modern rule hangs on `:root[data-ui="modern"]`, so the stylesheets change nothing on a Classic page.
-- **Stylesheets** in `assets/css/`: `modern-base.css` (fonts, tokens for light and dark, the brand accent, buttons, inputs), `shell.css` (analyst header, launcher, home), `auth.css` (sign-in pages), `portal.css` (portal header).
+  Each sets `<html data-ui="modern" data-ui-page="app|auth|portal">`, links the stylesheets (each with its file time as the cache-buster) and prints the brand colours. Every Modern rule hangs on `:root[data-ui="modern"]`, so the stylesheets change nothing on a Classic page.
+- **Stylesheets** in `assets/css/`: `modern-base.css` (fonts, tokens for light and dark, the brand accent, buttons, inputs), `shell.css` (analyst header, launcher, home), `content.css` (the shared parts inside modules: dialogs, tables, pills, toasts, menus, cards), `auth.css` (sign-in pages), `portal.css` (portal header).
 - **Built on FreeITSM's tokens.** Modern sets FreeITSM's own tokens in `theme.css` (`--surface`, `--text`, `--accent`, the type, spacing, radius and shadow tokens) to Modern values, and points every module's accent at the brand colour. No module page is edited.
-- **Checks.** `tests/branding-interface.php` covers validation, contrast on pale and very dark colours, junk in the settings rows, each hook's output (and that Classic prints nothing), the sign-in background rule and the dark logo swap. FreeITSM's `tests/css-colour-guard.php` keeps hard-coded colours out of the Modern stylesheets.
+- **Checks.** `tests/branding-interface.php` covers validation, contrast on pale and very dark colours, junk in the settings rows, each hook's output (and that Classic prints nothing), the sign-in background rule, the dark logo swap, and that every module accent in `MODULE_ACCENT_PREFIX` follows the brand. FreeITSM's `tests/css-colour-guard.php` keeps hard-coded colours out of the Modern stylesheets.
 
 ## Where to get it
 
