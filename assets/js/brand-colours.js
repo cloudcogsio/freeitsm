@@ -75,8 +75,9 @@
     function deriveFor(h, s, l, step, surfaces, softBase) {
         const shows = (c, min) => surfaces.every(bg => contrast(c, bg) >= min);
 
+        const fits = c => shows(c, 3) && contrast(c, softBase) >= 4.5;
         let al = l, accent = hslToHex(h, s, al), on = onColour(accent);
-        while ((!shows(accent, 3) || on === null) && al > 0 && al < 100) {
+        while ((!fits(accent) || on === null) && al > 0 && al < 100) {
             al += step;
             accent = hslToHex(h, s, al);
             on = onColour(accent);

@@ -748,7 +748,8 @@ function brandingOnColour(string $bg): ?string
  *
  * For each of light and dark, in 4-point steps of HSL lightness:
  *  - accent: the colour as given if it shows on the page (>= 3:1 against the
- *    surfaces) and white or near-black text reads on it (>= 4.5:1); otherwise
+ *    surfaces), reads as text on the main surface (>= 4.5:1 on white / the dark
+ *    surface) and white or near-black text reads on it (>= 4.5:1); otherwise
  *    darkened (light) or lifted (dark) until both hold, and marked `adjusted`
  *    so the Branding page can say so. A pale yellow brand gets a deeper yellow.
  *  - on: the text on the accent (white, else near-black).
@@ -787,11 +788,14 @@ function brandingDeriveFor(float $h, float $s, float $l, float $step, array $sur
         return true;
     };
 
-    // The accent itself.
+    // The accent itself. Upstream's stylesheets also use --accent as a text
+    // colour (links, the current tab), so like the module accents
+    // (includes/module_accent.php) it must reach 4.5:1 on the main surface.
+    $fits = fn(string $c): bool => $shows($c, 3.0) && brandingContrastRatio($c, $softBase) >= 4.5;
     $al = $l;
     $accent = brandingHslToHex($h, $s, $al);
     $on = brandingOnColour($accent);
-    while ((!$shows($accent, 3.0) || $on === null) && $al > 0 && $al < 100) {
+    while ((!$fits($accent) || $on === null) && $al > 0 && $al < 100) {
         $al += $step;
         $accent = brandingHslToHex($h, $s, $al);
         $on = brandingOnColour($accent);
