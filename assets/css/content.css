@@ -1,0 +1,145 @@
+/**
+ * The Modern interface: the shared pieces INSIDE the modules - System ->
+ * Branding -> Interface.
+ *
+ * Loaded after modern-base.css and shell.css by renderModernShellHead()
+ * (includes/waffle-menu.php) on the analyst pages only. With Classic it is
+ * never requested. Every rule hangs on :root[data-ui="modern"].
+ *
+ * shell.css dresses the chrome around a module; this file gives the parts
+ * every module shares the same shape: dialogs, tables, status pills, toasts,
+ * menus and pop-overs, cards, side panels and empty lists. Shape only -
+ * radius, shadow, border, spacing, type. Colours stay upstream's tokens, so a
+ * module's own colours (a red "Failed" pill, its accent) are left alone, and
+ * nothing here may name a colour (tests/css-colour-guard.php).
+ *
+ *   1. Dialogs        .modal / .modal-overlay and what sits in them
+ *   2. Tables         data-table.css (.dt-*)
+ *   3. Status pills   .status-badge
+ *   4. Toasts         .toast (defined per module)
+ *   5. Menus and pop-overs
+ *   6. Cards          System's area cards
+ *   7. Side panels    app-sidebar.css
+ *   8. Empty lists
+ *   9. Upstream gaps  controls a module never styled
+ */
+
+/* ------------------------------------------------------------ 1. Dialogs */
+:root[data-ui="modern"] :is(.modal, .modal-overlay) {
+    background: var(--ui-backdrop);
+    backdrop-filter: blur(2px);
+}
+:root[data-ui="modern"] :is(.modal, .modal-overlay) :is(.modal-content, .modal-box, .audit-modal, .attachment-list-modal) {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+}
+:root[data-ui="modern"] .modal .modal-header {
+    padding: var(--space-4) var(--space-6);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold, 600);
+    letter-spacing: -.01em;
+    border-bottom-color: var(--border);
+}
+:root[data-ui="modern"] .modal .modal-footer {
+    padding: var(--space-3) var(--space-6);
+    background: var(--surface-2);
+    border-top-color: var(--border);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+:root[data-ui="modern"] .modal-close-top { border-radius: var(--radius-sm); color: var(--text-dim); }
+:root[data-ui="modern"] .modal-close-top:hover { background: var(--surface-hover); color: var(--text); }
+
+/* ------------------------------------------------------------- 2. Tables */
+:root[data-ui="modern"] .dt-wrap {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-1);
+}
+:root[data-ui="modern"] .dt-table thead th {
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold, 600);
+    border-right-color: var(--border-soft);
+    border-bottom-color: var(--border);
+}
+:root[data-ui="modern"] .dt-table tbody td {
+    border-right-color: var(--border-soft);
+    border-bottom-color: var(--border-soft);
+}
+:root[data-ui="modern"] .dt-table tbody tr:hover { background: var(--surface-hover); }
+:root[data-ui="modern"] .dt-toolbar :is(.dt-search, .dt-btn) { border-radius: var(--radius-sm); }
+
+/* ------------------------------------------------------- 3. Status pills */
+:root[data-ui="modern"] .status-badge {
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold, 600);
+    letter-spacing: .01em;
+    line-height: 1.5;
+}
+
+/* ------------------------------------------------------------- 4. Toasts */
+/* An inverse surface (dark on a light page, light on a dark one) instead of
+   the fixed #333 with --on-accent text, which a light brand turns near-black. */
+:root[data-ui="modern"] .toast {
+    background: var(--text);
+    color: var(--surface);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-2);
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-medium, 500);
+}
+/* Coloured toasts keep their module's colour; the text is fixed white on it. */
+:root[data-ui="modern"] .toast:is(.success, .error, .info, .toast-error) { color: var(--ui-on-solid); }
+
+/* --------------------------------------------- 5. Menus and pop-overs */
+:root[data-ui="modern"] :is(.ticket-context-menu, .ticket-context-submenu, .share-dropdown-menu, .reply-tpl-menu, .pane-more-menu, .dt-pop, .hover-preview) {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-2);
+}
+
+/* ------------------------------------------------------------- 6. Cards */
+:root[data-ui="modern"] .system-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-1);
+}
+:root[data-ui="modern"] .system-card:hover {
+    box-shadow: var(--shadow-2);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+@media (prefers-reduced-motion: reduce) {
+    :root[data-ui="modern"] .system-card:hover { transform: none; }
+}
+
+/* ------------------------------------------------------- 7. Side panels */
+:root[data-ui="modern"] .app-sidebar { border-right-color: var(--border); }
+:root[data-ui="modern"] .app-sidebar-link { border-radius: var(--radius-sm); }
+
+/* ------------------------------------------------------ 8. Empty lists */
+:root[data-ui="modern"] :is(.empty-state, .dt-empty) { color: var(--text-dim); }
+:root[data-ui="modern"] .empty-state-text { color: var(--text-dim); font-size: var(--font-size-md); }
+
+/* ----------------------------------------------------- 9. Upstream gaps */
+/* Changes -> sidebar Search: upstream gives it only a width, so on desktop it
+   is a bare grey browser button. Modern draws it as a secondary button. */
+:root[data-ui="modern"] :is(.changes-sidebar, .pm-sidebar) .search-btn {
+    width: 100%;
+    min-height: var(--control-height);
+    background: var(--surface);
+    color: var(--text);
+    border: 0;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--control-border);
+    font-weight: var(--font-weight-medium, 500);
+    cursor: pointer;
+}
+:root[data-ui="modern"] :is(.changes-sidebar, .pm-sidebar) .search-btn:hover { background: var(--surface-hover); }
+
+/* Entrance motion for dialogs stays upstream's (inbox.css), which already
+   stands still under prefers-reduced-motion. */

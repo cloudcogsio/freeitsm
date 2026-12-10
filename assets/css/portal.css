@@ -16,10 +16,10 @@
 
 /* -------------------------------------------------------------------- Bar */
 :root[data-ui="modern"][data-ui-page="portal"] .portal-header {
-    background: var(--surface) !important;
+    background: var(--surface);
     color: var(--text);
     border-bottom: 1px solid var(--border);
-    box-shadow: inset 0 3px 0 var(--ss-header-bg, var(--accent)) !important;
+    box-shadow: inset 0 3px 0 var(--ss-header-bg, var(--accent));
 }
 :root[data-ui="modern"][data-ui-page="portal"] .portal-brand {
     color: var(--text);
@@ -30,6 +30,8 @@
 :root[data-ui="modern"][data-ui-page="portal"] .portal-brand img { filter: none; }
 
 /* ----------------------------------------------------------- Nav (desktop) */
+/* !important on the nav colours: self-service.css's phone drawer and
+   inbox.css's .nav-btn:link set them with !important / higher specificity. */
 :root[data-ui="modern"][data-ui-page="portal"] .portal-nav .nav-btn,
 :root[data-ui="modern"][data-ui-page="portal"] .portal-nav .nav-btn:link,
 :root[data-ui="modern"][data-ui-page="portal"] .portal-nav .nav-btn:visited {

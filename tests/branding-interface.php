@@ -63,8 +63,12 @@ foreach (['#0078d4', '#ffd400', '#f5f5f5', '#0a0a0a', '#2b5bd7', '#e11d48', '#10
        $d['light']['on'] . ' on ' . $d['light']['accent']);
     ok("$c: button text reads in dark (>= 4.5)", brandingContrastRatio($d['dark']['on'], $d['dark']['accent']) >= 4.5,
        $d['dark']['on'] . ' on ' . $d['dark']['accent']);
-    ok("$c: accent visible on the dark surface (>= 3)", brandingContrastRatio($d['dark']['accent'], '#161b22') >= 3.0,
-       $d['dark']['accent']);
+    // Upstream colours links and the current tab with var(--accent), so the
+    // accent itself must read as text in both modes, not only --accent-text.
+    ok("$c: accent shows on the dark surfaces (>= 3)", brandingContrastRatio($d['dark']['accent'], '#161b22') >= 3.0
+       && brandingContrastRatio($d['dark']['accent'], '#0f1318') >= 3.0, $d['dark']['accent']);
+    ok("$c: accent reads as text on white (>= 4.5)", brandingContrastRatio($d['light']['accent'], '#ffffff') >= 4.5, $d['light']['accent']);
+    ok("$c: accent reads as text on the dark surface (>= 4.5)", brandingContrastRatio($d['dark']['accent'], '#161b22') >= 4.5, $d['dark']['accent']);
 }
 $y = brandingDeriveAccent('#ffd400');
 ok('yellow is darkened enough to show on white, and marked adjusted', $y['light']['accent'] !== '#ffd400' && $y['light']['adjusted'] === true);
@@ -76,6 +80,20 @@ $g = brandingDeriveAccent('#7a7a7a');
 ok('a mid grey that fits neither text colour is darkened until white reads',
    $g['light']['accent'] !== '#7a7a7a' && $g['light']['on'] === '#ffffff' && $g['light']['adjusted'] === true);
 ok('control: an unchanged colour is not marked adjusted', $b['light']['adjusted'] === false);
+$t = brandingDeriveAccent('#0f766e');
+ok('a dark teal is lifted in dark mode so links in it read (was 3.2:1)', $t['dark']['accent'] !== '#0f766e'
+   && brandingContrastRatio($t['dark']['accent'], '#161b22') >= 4.5 && $t['light']['accent'] === '#0f766e', $t['dark']['accent']);
+
+echo "\nPART 1b - Modern stylesheets\n";
+// Every module with its own accent set must follow the brand in Modern. A
+// module upstream adds to MODULE_ACCENT_PREFIX needs a line in modern-base.css.
+require_once __DIR__ . '/../includes/module_accent.php';
+$base = (string)file_get_contents(__DIR__ . '/../assets/css/modern-base.css');
+foreach (array_unique(MODULE_ACCENT_PREFIX) as $prefix) {
+    ok("modern-base.css points --$prefix-accent at the brand", str_contains($base, "--$prefix-accent: var(--accent);"));
+}
+ok('each Modern stylesheet gets its own cache-buster', brandingModernCssVersion('shell.css') > 1
+   && brandingModernCssVersion('no-such-sheet.css') === 1);
 
 echo "\nPART 2 - settings, the save validator and the header\n";
 $db = getenv('FREEITSM_TEST_DATABASE');

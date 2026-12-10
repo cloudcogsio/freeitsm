@@ -732,7 +732,7 @@ function renderModernShellHead(array $ui): void
         }
     }
     // Every value above is a validated #rrggbb or a fixed key.
-    echo brandingModernHead($ui, 'app', ['shell.css'], $css);
+    echo brandingModernHead($ui, 'app', ['shell.css', 'content.css'], $css);
 }
 
 /**

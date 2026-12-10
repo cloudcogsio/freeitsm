@@ -14,6 +14,7 @@
  *   3. One accent - every module's accent (--kb-accent ...) and the portal's
  *      (--ss-accent) point at the brand colour printed by the hook.
  *   4. Page, shared buttons and inputs.
+ *   5. Built-in controls, scrollbars, keyboard focus and reduced motion.
  */
 
 /* ---------------------------------------------------------------- 1. Fonts */
@@ -47,6 +48,10 @@
     --control-bg:     #eef0f3;
     --control-border: rgba(22, 32, 44, .17);
     --control-focus:  var(--accent-soft);
+    /* New: overlays (dialog backdrop, scrollbar thumb) */
+    --ui-backdrop:    rgba(15, 19, 24, .42);
+    --ui-scrollbar:   rgba(22, 32, 44, .22);
+    --ui-on-solid:    #ffffff;   /* text on a fixed-colour fill (a red toast) */
 
     /* Upstream's tokens, Modern values */
     --app-bg:        #f6f7f9;
@@ -68,6 +73,8 @@
     --shadow-2:       0 0 0 1px rgba(231, 235, 240, .08), 0 12px 32px -8px rgba(0, 0, 0, .6);
     --control-bg:     #11151b;
     --control-border: rgba(231, 235, 240, .15);
+    --ui-backdrop:    rgba(0, 0, 0, .6);
+    --ui-scrollbar:   rgba(231, 235, 240, .2);
 
     --app-bg:        #0f1318;
     --surface:       #161b22;
@@ -157,3 +164,22 @@
     box-shadow: 0 0 0 3px var(--control-focus);
 }
 
+/* ------------------- 5. Built-in controls, scrollbars, focus, reduced motion */
+/* Checkboxes, radios, range sliders and progress bars in the brand colour
+   rather than the browser's blue. Built-in pickers and scrollbars follow the
+   mode (theme.css says so too; pages without theme.css get it here). */
+:root[data-ui="modern"] { accent-color: var(--accent); color-scheme: light; scrollbar-color: var(--ui-scrollbar) transparent; }
+:root[data-ui="modern"][data-theme-mode="dark"] { color-scheme: dark; }
+
+/* Keyboard focus: one brand ring on everything that can take focus. :where()
+   keeps it weaker than any module rule that draws its own ring. Mouse clicks
+   never show it (:focus-visible). */
+:where(:root[data-ui="modern"]) :where(a[href], button, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="menuitem"], [role="option"]):focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+}
+
+/* Reduced motion: Modern's own movement (the home tiles' lift, the dialog
+   entrance in content.css) is in shell.css / content.css behind
+   prefers-reduced-motion: no-preference, so nothing here. Upstream's spinners
+   keep turning: they say something is happening. */

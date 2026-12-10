@@ -692,7 +692,7 @@ return [
         'brand_colour_hint'        => 'Used by the Modern interface. Leave it blank for the standard blue.',
         'brand_suggestions'        => 'From your logo',
         'interface_no_suggestions' => 'No colours found in the logo. Enter one yourself.',
-        'brand_adjusted'           => 'Buttons use a darker shade so their text stays readable.',
+        'brand_adjusted'           => 'Buttons and links use a deeper shade so they stay readable.',
         'interface_preview_module' => 'Tickets',
         'interface_preview_link'   => 'A link',
         'interface_preview_selected' => 'Selected',

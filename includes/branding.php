@@ -542,8 +542,16 @@ function brandingDarkLogoUrl(?PDO $conn = null): ?string
     return brandingInterface($conn)['dark_logo'];
 }
 
-/** Cache-buster for the Modern stylesheets (modern-base, shell, portal, auth). */
-const BRANDING_MODERN_CSS_V = 13;
+/**
+ * Cache-buster for one Modern stylesheet: the file's modification time, so a
+ * changed sheet is fetched again without anyone remembering to bump a number.
+ *
+ * @param string $file  a name in assets/css, e.g. 'shell.css'
+ */
+function brandingModernCssVersion(string $file): int
+{
+    return (int)@filemtime(__DIR__ . '/../assets/css/' . basename($file)) ?: 1;
+}
 
 /**
  * The brand colours as CSS, light and dark, worked out from the one Branding
@@ -596,7 +604,7 @@ function brandingModernHead(array $ui, string $page, array $sheets, string $css 
     }
     $out = '<script>' . $js . "</script>\n";
     foreach (array_merge(['modern-base.css'], $sheets) as $f) {
-        $out .= '<link rel="stylesheet" href="' . $base . htmlspecialchars($f) . '?v=' . BRANDING_MODERN_CSS_V . '">' . "\n";
+        $out .= '<link rel="stylesheet" href="' . $base . htmlspecialchars($f) . '?v=' . brandingModernCssVersion($f) . '">' . "\n";
     }
     return $out . '<style id="ui-brand">' . brandingModernCss($ui) . $css . "</style>\n";
 }
@@ -748,7 +756,8 @@ function brandingOnColour(string $bg): ?string
  *
  * For each of light and dark, in 4-point steps of HSL lightness:
  *  - accent: the colour as given if it shows on the page (>= 3:1 against the
- *    surfaces) and white or near-black text reads on it (>= 4.5:1); otherwise
+ *    surfaces), reads as text on the main surface (>= 4.5:1 on white / the dark
+ *    surface) and white or near-black text reads on it (>= 4.5:1); otherwise
  *    darkened (light) or lifted (dark) until both hold, and marked `adjusted`
  *    so the Branding page can say so. A pale yellow brand gets a deeper yellow.
  *  - on: the text on the accent (white, else near-black).
@@ -787,11 +796,14 @@ function brandingDeriveFor(float $h, float $s, float $l, float $step, array $sur
         return true;
     };
 
-    // The accent itself.
+    // The accent itself. Upstream's stylesheets also use --accent as a text
+    // colour (links, the current tab), so like the module accents
+    // (includes/module_accent.php) it must reach 4.5:1 on the main surface.
+    $fits = fn(string $c): bool => $shows($c, 3.0) && brandingContrastRatio($c, $softBase) >= 4.5;
     $al = $l;
     $accent = brandingHslToHex($h, $s, $al);
     $on = brandingOnColour($accent);
-    while ((!$shows($accent, 3.0) || $on === null) && $al > 0 && $al < 100) {
+    while ((!$fits($accent) || $on === null) && $al > 0 && $al < 100) {
         $al += $step;
         $accent = brandingHslToHex($h, $s, $al);
         $on = brandingOnColour($accent);
