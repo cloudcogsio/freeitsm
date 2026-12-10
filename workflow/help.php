@@ -214,6 +214,7 @@ $helpMultiCompany = isMultiTenant(connectToDatabase());
                 <tr><td><code>assign_task</code></td><td><?php echo t('workflow.help.actions_row16_does'); ?></td><td><?php echo htmlspecialchars(t('workflow.help.actions_row16_args')); ?></td></tr>
                 <tr><td><code>add_task_comment</code></td><td><?php echo t('workflow.help.actions_row17_does'); ?></td><td><?php echo htmlspecialchars(t('workflow.help.actions_row17_args')); ?></td></tr>
             </table>
+            <div class="help-note"><?php echo t('workflow.help.actions_child_ticket'); /* discussion #304 */ ?></div>
             </div>
             <p><?php echo t('workflow.help.actions_note'); ?></p>
             <div class="help-note"><?php echo t('workflow.help.actions_webhook_callout'); ?></div>
@@ -258,6 +259,8 @@ $helpMultiCompany = isMultiTenant(connectToDatabase());
             </ul>
             <div class="help-note"><?php echo t('workflow.help.variables_reply'); /* discussion #451 */ ?></div>
             <div class="help-note"><?php echo t('workflow.help.variables_last_message'); /* GH #504 */ ?></div>
+            <div class="help-note"><?php echo t('workflow.help.variables_first_message'); /* discussion #539 */ ?></div>
+            <div class="help-note"><?php echo t('workflow.help.variables_functions'); /* discussion #305 */ ?></div>
             <div class="help-note"><?php echo t('workflow.help.variables_tip'); ?></div>
 
             <h4><?php echo htmlspecialchars(t('workflow.help.variables_chain_heading')); ?></h4>
