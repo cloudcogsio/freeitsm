@@ -35,7 +35,7 @@
 /* The waffle button */
 :root[data-ui="modern"] .header .waffle-btn { border-radius: var(--radius-sm); margin-right: 10px; }
 :root[data-ui="modern"] .header .waffle-btn:hover { background-color: var(--surface-hover); }
-:root[data-ui="modern"] .header .waffle-icon span { background-color: var(--text-dim); border-radius: 1px; }
+:root[data-ui="modern"] .header .waffle-icon span { background-color: var(--text-dim) !important; border-radius: 1px; }   /* !important: Checklists forces white */
 
 /* The organisation's logo, or its name */
 :root[data-ui="modern"] .ui-brand-logo {
@@ -75,7 +75,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    color: var(--text);
+    color: var(--text) !important;   /* Checklists' header.php forces white with !important */
     background: none;
     padding: var(--space-1) 0 var(--space-1) 14px;
     border-left: 1px solid var(--border);
