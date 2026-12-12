@@ -53,8 +53,9 @@ jobs:
       # written into a stylesheet ignores dark mode and System -> Module colours; the
       # way out is a token with the old value as its fallback. Baseline in
       # tests/baselines/css-colours.json - after a conversion lowers a count, run the
-      # test with --update. Same job: files only.
-      - name: no stylesheet gains hard-coded colours
+      # test with --update. #544: the CSS in <style> blocks of pages and scripts too
+      # (tests/baselines/style-block-colours.json). Same job: files only.
+      - name: no stylesheet or <style> block gains hard-coded colours
         run: php tests/css-colour-guard.php
 
       # Discussion #363: hard-coded font sizes may only go DOWN. Use the
