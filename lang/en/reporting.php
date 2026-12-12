@@ -529,6 +529,8 @@ return [
         'packs_area_problems'      => 'Problem Management',
         'packs_area_problems_body' => 'The monthly problem review: how many problems are open, opened and closed in the period, the open known errors and how old the open problems are; the open problems by status or priority; the known errors with their workarounds; the problems opened or closed in the period; the ones that collected the most tickets; and the open ones still without a root cause after a number of days you choose. Open, known error and root cause are as they are when the pack is run.',
         // GH #470
+        'packs_area_lms'            => 'LMS',
+        'packs_area_lms_body'       => 'Policies: for each, the version in force and how many people have accepted it, must accept it again, have not yet and are overdue - or everyone who has not accepted, with their deadline. Today, not the period; the same figures as the policy\'s own page.',
         'packs_area_knowledge'      => 'Knowledge',
         'packs_area_knowledge_body' => 'How the knowledge base is used and kept: a summary (published articles, reads in the period and how many by portal readers, articles written, overdue reviews, articles with no owner); the most read articles, analysts and portal readers counted apart; the articles nobody read in the period; overdue reviews and articles with no owner; what was written and changed, and by whom; and each article\'s use in tickets with its helpful votes and open outdated reports. A reader is counted once a day per article. Every block shows only articles the person reading the pack may open; each can be narrowed to one audience.',
         'packs_area_checks'        => 'Morning Checks',
@@ -536,6 +538,16 @@ return [
         'packs_area_changes_body'  => 'Changes by status, type, risk, priority or impact, and a list of the period\'s changes - raised in the period, or scheduled in it. A change records no completion date, so a status chart shows the period\'s changes as they stand now.',
         'packs_area_layout'        => 'Layout',
         'packs_area_layout_body'   => 'Headings (which can start a new page and appear in the contents), text boxes, lines, spaces and page breaks. A cover page and a contents page are switched on from the Insert tab.',
+        // Slide decks and PowerPoint (Report-Pack-Slides-Design, 11 December 2026)
+        'packs_slides_heading'      => 'Slide decks and PowerPoint',
+        'packs_slides_new'          => 'A slide deck',
+        'packs_slides_new_body'     => 'New → Make → A slide deck, and how many slides. Each slide is a 16:9 page: a title slide with your logo, the name of the deck and the period, then a titled slide for each of the rest, with your logo in the corner and the slide number at the foot. Drag blocks onto a slide as on any page; one that does not fit moves to the next slide. Layout → Size → Slide (16:9) turns any pack into slides, and back.',
+        'packs_slides_pptx'         => 'PowerPoint',
+        'packs_slides_pptx_body'    => 'PowerPoint, beside Export PDF, saves every page as a slide - the pages of a document too. The slides match what you see in the designer. The text is real PowerPoint text you can edit, tables and figures are shapes, and charts are pictures. Text in every language shows, Chinese, Japanese and Korean included.',
+        'packs_slides_schemes'      => 'Colour schemes',
+        'packs_slides_schemes_body' => 'Design → Schemes sets the heading, accent and table colours and the chart colours together: Navy, Ocean, Forest, Sunset, Graphite or Vivid. You can still change any colour on its own afterwards.',
+        'packs_slides_ai'           => 'Ask AI',
+        'packs_slides_ai_body'      => 'Home → Ask AI, when Reporting AI is set up on Reporting → Settings. Say what each slide should show and press Build. The AI picks blocks from the ones you have access to and writes a short commentary from their figures - it never makes up a number, and it is never shown what is inside a table (ticket subjects, names). What it puts on a slide replaces what was there; Undo takes it back. The commentary is written for the period at the time and does not change when you change the period.',
         'packs_keys_heading' => 'Shortcuts',
         'packs_key_save'      => 'Save',
         'packs_key_undo'      => 'Undo',
@@ -705,6 +717,11 @@ return [
             'name'           => 'Name',
             'name_ph'        => 'For example, Monthly service report',
             'description'    => 'Description (optional)',
+            'kind'           => 'Make',
+            'kind_document'  => 'A document (PDF)',
+            'kind_slides'    => 'A slide deck (PowerPoint)',
+            'slides'         => 'Slides',
+            'slides_hint'    => 'Including the title slide. You can add or remove slides later.',
             'create'         => 'Create',
             'cancel'         => 'Cancel',
             'save'           => 'Save',
@@ -747,6 +764,21 @@ return [
             'export'        => 'Export PDF',
             'exporting'     => 'Making the PDF…',
             'export_failed' => 'The PDF could not be made.',
+            'ask_ai'        => 'Ask AI',
+            'ask_title'     => 'Ask AI to fill slides',
+            'ask_intro'     => 'Say what each slide should show - for example "tickets by priority, and a sentence on what stands out". The AI picks blocks from the list on the left and writes a short commentary from their figures for {from} to {to}. What it puts on a slide replaces what is there now, and Undo takes it back. The commentary is written for this period and does not change when you change the period later.',
+            'ask_ph'        => 'What should this slide show?',
+            'ask_for'       => 'What should "{title}" show?',
+            'ask_none'      => 'This pack has no slides yet. Each heading at the top level starts a slide - add one from the Blocks list.',
+            'ask_build'     => 'Build',
+            'ask_close'     => 'Close',
+            'ask_working'   => 'Working…',
+            'ask_done'      => 'Done - {n} block(s) placed.',
+            'ask_finished'  => 'Ask AI filled {n} slide(s).',
+            'export_pptx'        => 'PowerPoint',
+            'export_pptx_title'  => 'Export PowerPoint - every page becomes a slide',
+            'exporting_pptx'     => 'Making the PowerPoint file…',
+            'export_pptx_failed' => 'The PowerPoint file could not be made.',
             'saved'         => 'All changes saved',
             'unsaved'       => 'Unsaved changes',
             'saving'        => 'Saving…',
@@ -803,6 +835,8 @@ return [
                 'data'          => 'Data',
                 'page_setup'    => 'Page setup',
                 'arrange'       => 'Arrange',
+                'schemes'       => 'Schemes',
+                'ai'            => 'AI',
                 'theme'         => 'Theme',
                 'colours'       => 'Colours',
                 'charts'        => 'Chart colours',
@@ -822,7 +856,16 @@ return [
                 'assets'   => 'Assets and Intune',
                 'projects' => 'Projects',
                 'starters' => 'Starters & leavers',
+                'lms'      => 'LMS',                  // Policies-Design stage 2
                 'checks'   => 'Morning Checks',
+            ],
+            'scheme' => [
+                'navy'     => 'Navy',
+                'ocean'    => 'Ocean',
+                'forest'   => 'Forest',
+                'sunset'   => 'Sunset',
+                'graphite' => 'Graphite',
+                'vivid'    => 'Vivid',
             ],
             'palette' => [
                 'default' => 'Colourful',
@@ -874,6 +917,7 @@ return [
             'find_block'   => 'Find a block',
 
             'size_page'    => 'Size',
+            'size_slide'   => 'Slide (16:9)',
             'margins'      => 'Margins',
             'm_normal'     => 'Normal',
             'm_narrow'     => 'Narrow',
@@ -960,6 +1004,17 @@ return [
             'contents'     => 'Contents',
             'summary'      => 'Summary',
             'summary_text' => 'Write a summary of the period here.',
+            'slide_n'      => 'Slide {n}',
+            'slide_text'   => 'Drag blocks onto this slide, or describe it to Ask AI.',
+        ],
+
+        // Ask AI on a slide (Report-Pack-Slides-Design) - includes/report_packs/ai.php
+        'ai' => [
+            'not_ready'  => 'Reporting AI is not set up - an administrator sets it up on Reporting -> Settings.',
+            'empty'      => 'Say what the slide should show.',
+            'no_blocks'  => 'You do not have access to any module with blocks to place.',
+            'no_answer'  => 'The AI did not say what to put on the slide. Try again, or say it another way.',
+            'failed'     => 'The AI could not be reached: {why}',
         ],
 
         'range' => [
@@ -1077,6 +1132,18 @@ return [
         ],
         // Morning Checks blocks (5.11.0) - includes/report_packs/blocks_checks.php.
         // Knowledge blocks (GH #470) - includes/report_packs/blocks_knowledge.php.
+        // LMS policy blocks (Policies-Design stage 2)
+        'lms' => [
+            'col_policy'    => 'Policy',
+            'col_version'   => 'Version',
+            'col_share'     => 'Accepted %',
+            'opt_show'      => 'Show',
+            'show_summary'  => 'One line per policy',
+            'show_people'   => 'Who has not accepted',
+            'empty'         => 'There are no policies yet.',
+            'empty_people'  => 'Everybody has accepted every policy.',
+        ],
+
         'kb' => [
             'published'         => 'Published',
             'reads'             => 'Reads',
@@ -1432,6 +1499,8 @@ return [
             'starters_list'       => ['title' => 'Starters & leavers list',    'desc' => 'The cases dated in the period - person, kind, date, progress of their steps, status and owner.'],
             // GH #470
             'knowledge_kpis'         => ['title' => 'Knowledge summary',        'desc' => 'Published articles, reads in the period (and how many by portal readers), articles written in the period, overdue reviews and articles with no owner. Only articles the reader of the pack may open count.'],
+            'lms_policies'           => ['title' => 'Policy acceptance',        'desc' => 'Each LMS policy: the version in force, and how many people have accepted it, must accept it again, have not yet, and are overdue. Today, not the period.'],
+            'lms_policies_people'    => ['title' => 'Who has not accepted',     'desc' => 'Everyone who has not accepted the version in force of each LMS policy, overdue first, with their deadline. Today, not the period.'],
             'knowledge_most_read'    => ['title' => 'Most read articles',       'desc' => 'The articles read most in the period, with analysts and portal readers counted apart. A reader counts once a day per article.'],
             'knowledge_unread'       => ['title' => 'Articles nobody read',     'desc' => 'Published articles not read in the period - candidates for archiving or merging - with when each was last read, changed, and who owns it.'],
             'knowledge_upkeep'       => ['title' => 'Overdue reviews and no owner', 'desc' => 'Articles whose review date has passed, or that have no owner - or both.'],
