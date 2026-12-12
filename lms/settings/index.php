@@ -69,6 +69,11 @@ $translationNamespaces = ['common', 'lms'];
         .rem-row small { display: block; margin-top: 6px; color: var(--text-muted, #666); line-height: 1.5; }
         .rem-check { display: flex; align-items: center; gap: 9px; cursor: pointer; margin-bottom: 0; }
         .rem-check input { width: 16px; height: 16px; }
+        /* The day fields are not in a .form-group, so they had the browser's bare box. */
+        .rem-row input[type="text"], .rem-row input[type="number"] {
+            padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--surface); color: var(--text); font: inherit; font-size: var(--font-size-lg);
+        }
 
         /* --warning-*, not --warning: theme.css has no bare --warning token. */
         .rem-warn {
@@ -153,6 +158,19 @@ $translationNamespaces = ['common', 'lms'];
                     <input type="number" id="remChaseEvery" min="1" max="365" style="max-width: 100px;">
                 </div>
                 <small><?php echo htmlspecialchars(t('lms.settings.reminders_chase_help')); ?></small>
+            </div>
+
+            <?php /* Policies-Design stage 2: a person's manager, once they are N days overdue. */ ?>
+            <div class="rem-row">
+                <label class="rem-check">
+                    <input type="checkbox" id="remManager">
+                    <span><strong><?php echo htmlspecialchars(t('lms.settings.reminders_manager')); ?></strong></span>
+                </label>
+                <div style="margin-top: 8px;">
+                    <label for="remManagerDays" style="font-weight: normal;"><?php echo htmlspecialchars(t('lms.settings.reminders_manager_days')); ?></label>
+                    <input type="number" id="remManagerDays" min="1" max="365" style="max-width: 100px;">
+                </div>
+                <small><?php echo htmlspecialchars(t('lms.settings.reminders_manager_help')); ?></small>
             </div>
 
             <div class="rem-row">
@@ -262,6 +280,8 @@ $translationNamespaces = ['common', 'lms'];
             remEl('remDaysBefore').value      = s.days_before;
             remEl('remChase').checked         = s.chase;
             remEl('remChaseEvery').value      = s.chase_every;
+            remEl('remManager').checked       = !!s.manager;
+            remEl('remManagerDays').value     = s.manager_days || 7;
             remEl('remOpportunistic').checked = s.opportunistic;
 
             remEl('remNoMailbox').style.display = d.can_send ? 'none' : '';
@@ -299,7 +319,9 @@ $translationNamespaces = ['common', 'lms'];
                     days_before:   remEl('remDaysBefore').value,
                     chase:         remEl('remChase').checked,
                     chase_every:   +remEl('remChaseEvery').value,
-                    opportunistic: remEl('remOpportunistic').checked
+                    opportunistic: remEl('remOpportunistic').checked,
+                    manager:       remEl('remManager').checked,
+                    manager_days:  +remEl('remManagerDays').value || 7
                 })
             });
             const d = await r.json();
