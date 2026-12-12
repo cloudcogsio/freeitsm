@@ -51,6 +51,7 @@ function getSystemAreas() {
         [
             'icon'     => 'backups',
             'url'      => 'backups/',
+            'group'    => 'health',
             'title'    => 'system.landing.backups_title',
             'desc'     => 'system.landing.backups_desc',
             'keywords' => 'system.landing.backups_keywords',
