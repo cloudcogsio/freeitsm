@@ -1227,8 +1227,8 @@ function catalogueSubmissionBodyHtml(PDO $conn, int $submissionId, string $formT
     foreach ($rows as $r) {
         $val = catalogueAnswerText($r['field_value'], $r['field_type'], $r);
         $html .= '<tr>'
-               . '<td style="padding:4px 14px 4px 0;vertical-align:top;color:#666;"><strong>' . $esc($r['label']) . '</strong></td>'
-               . '<td style="padding:4px 0;">' . nl2br($esc($val)) . '</td>'
+               . '<td style="padding:var(--space-1, 4px) 14px var(--space-1, 4px) 0;vertical-align:top;color:#666;"><strong>' . $esc($r['label']) . '</strong></td>'
+               . '<td style="padding:var(--space-1, 4px) 0;">' . nl2br($esc($val)) . '</td>'
                . '</tr>';
     }
     $html .= '</table>';
@@ -1236,7 +1236,7 @@ function catalogueSubmissionBodyHtml(PDO $conn, int $submissionId, string $formT
     // request is not exactly what was asked - who changed what, from what, and why.
     $changes = catalogueAnswerChanges($conn, $submissionId);
     if ($changes) {
-        $html .= '<p style="margin-top:12px;"><strong>' . $esc(t('forms.approval.changed_heading')) . '</strong></p><ul style="margin:4px 0 0 18px;padding:0;">';
+        $html .= '<p style="margin-top:var(--space-3, 12px);"><strong>' . $esc(t('forms.approval.changed_heading')) . '</strong></p><ul style="margin:var(--space-1, 4px) 0 0 18px;padding:0;">';
         foreach ($changes as $c) {
             $html .= '<li>' . $esc(t('forms.approval.changed_line', [
                 'field' => $c['label'], 'old' => $c['old'] !== '' ? $c['old'] : t('forms.approval.changed_blank'),
