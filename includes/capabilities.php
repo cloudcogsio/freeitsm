@@ -162,6 +162,8 @@ enum Cap: string
     // do - an interval, "not used here" - which can silence an alarm: sensitive.
     case REPORTING_JOB_HEALTH   = 'reporting.job_health';
     case REPORTING_JOB_SETTINGS = 'reporting.job_settings';
+    // MCP sign-in (MCP-OAuth-Design, decided 12 Dec 2026): connect an AI app by signing in.
+    case REPORTING_MCP_CONNECT  = 'reporting.mcp_connect';
 
     // ---- Knowledge ---------------------------------------------------------
     case KNOWLEDGE_MANAGE      = 'knowledge.manage';       // umbrella
@@ -236,7 +238,15 @@ enum Cap: string
     case FORMS_DESIGN      = 'forms.design';
     case FORMS_COLLECTIONS = 'forms.collections';   // create / close collections — closing can stop forms accepting submissions
     case FORMS_APPROVALS   = 'forms.approvals';     // GH #160: approval chains and the default fallback approver
-    case FORMS_ACCESS_SERVICES = 'forms.access_services';   // GH #505: access services - who gets which group
+
+    // ---- Access (Access-Module-Design) -------------------------------------
+    case ACCESS_MANAGE   = 'access.manage';     // umbrella
+    // Access services - who gets which group (GH #505). Until the Access module it was
+    // 'forms.access_services' on Forms -> Settings; Database Verification gives this one
+    // to every role that held that, or the Forms umbrella (accessModuleUpgrade()).
+    // TRAP: the old key is no longer a capability - capFromKey() drops it - so a role
+    // keeps the power only through that one-time copy.
+    case ACCESS_SERVICES = 'access.services';
 
     // ---- Process Mapper ----------------------------------------------------
     case PROCESS_MAPPER_MANAGE     = 'process_mapper.manage';    // umbrella
@@ -599,6 +609,10 @@ function capAliases(): array
 {
     return [
         // 'assets.vcentre' => capKey(Cap::ASSETS_VCENTER),   // a string: aliases are data
+        // Access services moved from Forms to the Access module (Access-Module-Design). The
+        // alias keeps a role's old grant working from the moment the code is updated - before
+        // Database Verification rewrites it (accessModuleUpgrade()).
+        'forms.access_services' => 'access.services',
     ];
 }
 

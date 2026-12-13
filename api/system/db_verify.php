@@ -1033,6 +1033,11 @@ try {
             if ($linked) $results[] = ['table' => 'domains', 'status' => 'updated', 'details' => ["Linked $linked subdomain(s) to their parent domain"]];
         }
     } catch (Throwable $e) { /* the domains table is not there yet - next run */ }
+    // Access services moved from Forms to the Access module (Access-Module-Design): once,
+    // the roles and module lists that reached them through Forms reach them through Access.
+    require_once dirname(__DIR__, 2) . '/includes/access_module.php';
+    $accessLines = accessModuleUpgrade($conn);
+    if ($accessLines) $results[] = ['table' => 'rbac_role_capabilities', 'status' => 'updated', 'details' => $accessLines];
     // The certificate types a recorded certificate can be - into an empty table only.
     if ($tableExists('domain_certificate_types')) {
         $cnt = (int) $conn->query("SELECT COUNT(*) FROM domain_certificate_types")->fetchColumn();
@@ -3984,6 +3989,31 @@ try {
                                      WHERE embedding IS NOT NULL AND LENGTH(embedding) > 0 AND embedding_model IS NULL");
             if ($stamped) {
                 $results[] = ['table' => 'knowledge_articles', 'status' => 'migrated', 'details' => ["Recorded the model of $stamped existing article embedding(s): OpenAI text-embedding-3-small"]];
+            }
+        } catch (Exception $e) {}
+    }
+
+    // Satisfaction survey links hashed once (includes/csat.php): the link in the email is the
+    // only copy from then on. token_is_hash marks the done rows, so this is safe to run again.
+    if ($tableExists('ticket_csat_responses')) {
+        try {
+            require_once __DIR__ . '/../../includes/csat.php';
+            $hashed = csatHashExistingTokens($conn);
+            if ($hashed) {
+                $results[] = ['table' => 'ticket_csat_responses', 'status' => 'migrated', 'details' => ["Stored $hashed satisfaction survey link(s) as a hash - links already sent keep working"]];
+            }
+        } catch (Exception $e) {}
+    }
+
+    // Inventory agent keys hashed once (includes/agent_keys.php): the SHA-256 into apikey_hash, and
+    // apikey cut to its first 8 characters. MariaDB's SHA2() gives the same lowercase hex as PHP's
+    // hash('sha256'). Only keys longer than 8 characters and not yet hashed - safe to run again.
+    if ($tableExists('apikeys')) {
+        try {
+            require_once __DIR__ . '/../../includes/agent_keys.php';
+            $hashed = agentKeysHashExisting($conn);
+            if ($hashed) {
+                $results[] = ['table' => 'apikeys', 'status' => 'migrated', 'details' => ["Stored $hashed inventory agent key(s) as a hash - they keep working; the full key can no longer be shown"]];
             }
         } catch (Exception $e) {}
     }

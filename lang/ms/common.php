@@ -304,6 +304,10 @@ return [
             'name' => 'Borang',
             'description' => 'Reka borang tersuai dan lihat penyerahan',
         ],
+        'access' => [
+            'name' => 'Akses',
+            'description' => 'Siapa yang mempunyai akses kepada apa - perkhidmatan akses, pemiliknya dan kumpulan direktori di sebaliknya',
+        ],
         'contracts' => [
             'name' => 'Kontrak',
             'description' => 'Urus pembekal, kenalan dan kontrak',
@@ -807,6 +811,9 @@ return [
         'new_password' => 'Kata Laluan Baharu',
         'confirm_password' => 'Sahkan Kata Laluan Baharu',
         'submit' => 'Tukar Kata Laluan',
+        'managed_sso' => 'Anda log masuk ke FreeITSM dengan log masuk tunggal, jadi kata laluan anda tidak diurus di sini. Untuk menukarnya, ikut proses kata laluan biasa organisasi anda.',
+        'managed_directory' => 'Anda log masuk ke FreeITSM dengan akaun direktori organisasi anda, jadi kata laluan anda tidak diurus di sini. Untuk menukarnya, ikut proses kata laluan biasa organisasi anda.',
+        'managed_badge' => 'Bukan di sini',
     ],
     'mfa_modal' => [
         'title' => 'Pengesahan Berbilang Faktor',

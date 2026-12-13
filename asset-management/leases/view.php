@@ -32,7 +32,7 @@ $translationNamespaces = ['common', 'asset-management'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('assets', t('asset-management.nav.leases'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../../assets/css/leases.css?v=5">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -42,11 +42,14 @@ $translationNamespaces = ['common', 'asset-management'];
     <?php echo Money::scriptTag(); ?>
     <script src="../../assets/js/money.js?v=1"></script>
     <link rel="stylesheet" href="../../assets/css/mobile.css?v=196">
+    <link rel="stylesheet" href="../../assets/css/page-shell.css?v=1">
 </head>
-<body>
+<body class="page-shell">
     <?php include '../includes/header.php'; ?>
 
-    <div class="ls-wrap">
+    <!-- The page shell (assets/css/page-shell.css): the header, then this box scrolls - #552,
+         a lease with many assets could not be read past the window on a desktop. -->
+    <div class="ls-wrap page-shell-main">
         <a class="ls-back" href="./">&larr; <?php echo htmlspecialchars(t('asset-management.leases.back')); ?></a>
         <?php if (!$exists): ?>
             <div class="ls-card"><div class="ls-empty"><h3><?php echo htmlspecialchars(t('asset-management.leases.not_found')); ?></h3></div></div>

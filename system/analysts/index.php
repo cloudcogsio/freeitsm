@@ -37,7 +37,7 @@ $translationNamespaces = ['common', 'tickets'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('tickets.settings.headings.analysts'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../../assets/css/grouped-list.css?v=1">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -1555,7 +1555,10 @@ $translationNamespaces = ['common', 'tickets'];
             // they load together before it.
             await Promise.all([loadTeams(), loadAnalystCompanies(), loadAnalystView()]);
             syncAnalystControls();
-            loadAnalysts();
+            await loadAnalysts();
+            // ?edit=<id> opens that analyst (System -> Security overview links here, by id).
+            const editId = parseInt(new URLSearchParams(location.search).get('edit') || '', 10);
+            if (editId > 0) editAnalyst(editId);
         });
     </script>
     <script src="../../assets/js/mobile.js?v=87"></script>

@@ -304,6 +304,10 @@ return [
             'name' => 'Formulaires',
             'description' => 'Concevez des formulaires personnalisés et consultez les soumissions',
         ],
+        'access' => [
+            'name' => 'Accès',
+            'description' => 'Qui a accès à quoi - services d\'accès, leurs propriétaires et les groupes de l\'annuaire qui les portent',
+        ],
         'contracts' => [
             'name' => 'Contrats',
             'description' => 'Gérez les fournisseurs, les contacts et les contrats',
@@ -825,6 +829,9 @@ return [
         'new_password' => 'Nouveau mot de passe',
         'confirm_password' => 'Confirmer le nouveau mot de passe',
         'submit' => 'Changer le mot de passe',
+        'managed_sso' => 'Vous vous connectez à FreeITSM via l\'authentification unique, votre mot de passe n\'est donc pas géré ici. Pour le changer, suivez la procédure habituelle de votre organisation en matière de mots de passe.',
+        'managed_directory' => 'Vous vous connectez à FreeITSM avec le compte d\'annuaire de votre organisation, votre mot de passe n\'est donc pas géré ici. Pour le changer, suivez la procédure habituelle de votre organisation en matière de mots de passe.',
+        'managed_badge' => 'Pas ici',
     ],
     'mfa_modal' => [
         'title' => 'Authentification multifacteur',

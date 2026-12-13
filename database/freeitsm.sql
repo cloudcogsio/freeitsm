@@ -3550,6 +3550,7 @@ CREATE TABLE IF NOT EXISTS `ticket_csat_responses` (
     -- GH #301: the optional one reminder, and the site address the link used (for a reminder sent by a background job)
     `reminder_sent_datetime` DATETIME NULL,
     `link_base`          VARCHAR(255) NULL,
+    `token_is_hash`      TINYINT(1) NOT NULL DEFAULT 0,   -- 1 = `token` is the link token's SHA-256 (includes/csat.php)
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_ticket_csat_token` (`token`),
     KEY `ix_ticket_csat_ticket_id` (`ticket_id`),
@@ -6309,7 +6310,11 @@ CREATE TABLE IF NOT EXISTS `apikeys` (
     -- used never opens the extension dashboard (it sits on every PC); see includes/extension_keys.php.
     `agent_used_datetime`     DATETIME NULL,
     `extension_used_datetime` DATETIME NULL,
+    -- The key's SHA-256; `apikey` then holds only its first 8 characters, to tell keys apart.
+    -- The full key is shown once, when it is made (includes/agent_keys.php).
+    `apikey_hash`             CHAR(64) NULL,
     PRIMARY KEY (`id`),
+    KEY `idx_apikeys_hash` (`apikey_hash`),
     CONSTRAINT `fk_apikeys_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -6332,6 +6337,70 @@ CREATE TABLE IF NOT EXISTS `api_rate_limits` (
 -- per-minute rate-limit override, and act as an analyst so audit rows, notes
 -- and workflow events keep a real author.
 -- ----------------------------------------------------------
+
+-- MCP sign-in with OAuth (MCP-OAuth-Design, 12 December 2026). FreeITSM is the authorization
+-- server: an AI app is sent to FreeITSM's own sign-in (password, SSO, MFA as always), the person
+-- allows it on a consent screen, and the app gets a short access token and a rotating refresh
+-- token. Every token is stored HASHED, like API keys; the raw value is shown to the app once.
+--
+-- oauth_clients: the apps. 'manual' = added by an administrator (client_id generated);
+-- 'cimd' = an app that identified itself with a Client ID Metadata Document (client_id is its
+-- HTTPS address; the document is cached here). is_approved: the "only apps I have approved" list.
+CREATE TABLE IF NOT EXISTS `oauth_clients` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `client_id`         VARCHAR(500) NOT NULL,
+    `client_id_hash`    CHAR(64) NOT NULL,                 -- sha256 of client_id (the unique key)
+    `name`              VARCHAR(200) NOT NULL,
+    `redirect_uris`     TEXT NOT NULL,                     -- JSON list, matched exactly
+    `source`            VARCHAR(10) NOT NULL DEFAULT 'manual',   -- manual | cimd
+    `is_approved`       TINYINT(1) NOT NULL DEFAULT 0,
+    `is_blocked`        TINYINT(1) NOT NULL DEFAULT 0,     -- refused under every policy, even after it identifies itself again
+    `fetched_datetime`  DATETIME NULL,                     -- cimd: when the document was last read
+    `created_by`        INT NULL,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_oauth_client_hash` (`client_id_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One-use sign-in codes: 60 seconds, PKCE S256, bound to the app, the return address and the resource.
+CREATE TABLE IF NOT EXISTS `oauth_codes` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `code_hash`         CHAR(64) NOT NULL,
+    `client_id_hash`    CHAR(64) NOT NULL,
+    `analyst_id`        INT NOT NULL,
+    `redirect_uri`      VARCHAR(1000) NOT NULL,
+    `code_challenge`    VARCHAR(128) NOT NULL,
+    `scopes`            VARCHAR(255) NOT NULL,
+    `resource`          VARCHAR(500) NOT NULL,
+    `expires_datetime`  DATETIME NOT NULL,
+    `used`              TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_oauth_code_hash` (`code_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A connection ("grant"): one row per access token, chained by grant_id - a refresh replaces the
+-- row's tokens (rotation). A refresh token used twice means it was copied: the whole grant is revoked.
+CREATE TABLE IF NOT EXISTS `oauth_tokens` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `grant_id`              CHAR(32) NOT NULL,              -- the connection (survives rotation)
+    `client_id_hash`        CHAR(64) NOT NULL,
+    `analyst_id`            INT NOT NULL,
+    `scopes`                VARCHAR(255) NOT NULL,
+    `resource`              VARCHAR(500) NOT NULL,
+    `access_hash`           CHAR(64) NOT NULL,
+    `access_expires`        DATETIME NOT NULL,
+    `refresh_hash`          CHAR(64) NULL,
+    `refresh_expires`       DATETIME NULL,
+    `replaced`              TINYINT(1) NOT NULL DEFAULT 0,  -- rotated out: its refresh token must never work again
+    `revoked`               TINYINT(1) NOT NULL DEFAULT 0,
+    `created_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `last_used_datetime`    DATETIME NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_oauth_access` (`access_hash`),
+    KEY `idx_oauth_refresh` (`refresh_hash`),
+    KEY `idx_oauth_grant` (`grant_id`),
+    KEY `idx_oauth_analyst` (`analyst_id`, `revoked`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `api_keys` (
     `id`                    INT NOT NULL AUTO_INCREMENT,
@@ -6961,6 +7030,12 @@ CREATE TABLE IF NOT EXISTS `access_services` (
     `created_by`        INT NULL,
     `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (Access-Module-Design)
+    `review_months`     INT NOT NULL DEFAULT 3,      -- access reviews: every N months; 0 = never (Access-Module-Design)
+    `sensitivity`       VARCHAR(10) NOT NULL DEFAULT 'medium',   -- low | medium | high (privileged access: stricter reviews, on Watchtower) - stage 3
+    `default_days`      INT NULL,                        -- stage 4: access lasts this many days unless the giver chooses an end date; NULL = until removed
+    `knowledge_article_id` INT NULL,                -- stage 4: a Knowledge article on how to use it, linked on My access (no FK: an article can be deleted)
+    `policy_course_id`  INT NULL,                        -- stage 4: an LMS policy (lms_courses, content_type 'policy') accepted before the access is given
     PRIMARY KEY (`id`),
     KEY `idx_access_services_tenant` (`tenant_id`, `is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -6976,13 +7051,15 @@ CREATE TABLE IF NOT EXISTS `access_service_groups` (
     `manual_team_id`     INT NULL,
     `sort_order`         INT NOT NULL DEFAULT 0,
     `created_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (Access-Module-Design)
     PRIMARY KEY (`id`),
     KEY `idx_asg_service` (`service_id`),
     KEY `idx_asg_group` (`directory_group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Who has what: one row per person per service per spell of access; removed rows kept.
--- state adding | active | removing | removed | failed; source request | analyst | owner | directory.
+-- state adding | active | removing | removed | failed | policy (stage 4: waiting for the person to accept the service's policy);
+-- source request | analyst | owner | directory.
 CREATE TABLE IF NOT EXISTS `access_grants` (
     `id`                    INT NOT NULL AUTO_INCREMENT,
     `service_id`            INT NOT NULL,
@@ -6998,9 +7075,11 @@ CREATE TABLE IF NOT EXISTS `access_grants` (
     `removed_by_user_id`    INT NULL,
     `removal_source`        VARCHAR(10) NULL,
     `removed_reason`        VARCHAR(500) NULL,
-    `expires_at`            DATETIME NULL,
+    `expires_at`            DATETIME NULL,                -- stage 4: the day the access ends (00:00 of that date); the daily job removes it
+    `expiry_reminded_datetime` DATETIME NULL,            -- stage 4: the "ends soon" reminder was sent (claimed before sending)
     `created_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime`      DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (Access-Module-Design)
     PRIMARY KEY (`id`),
     KEY `idx_access_grants_service` (`service_id`, `state`),
     KEY `idx_access_grants_user` (`user_id`, `state`)
@@ -7030,6 +7109,7 @@ CREATE TABLE IF NOT EXISTS `access_changes` (
     `submission_id`           INT NULL,
     `created_datetime`        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `completed_datetime`      DATETIME NULL,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (Access-Module-Design)
     PRIMARY KEY (`id`),
     KEY `idx_access_changes_grant` (`grant_id`),
     KEY `idx_access_changes_state` (`state`, `created_datetime`),
@@ -11865,10 +11945,93 @@ CREATE TABLE IF NOT EXISTS `access_requests` (
     `decided_datetime`     DATETIME NULL,
     `decision_note`        VARCHAR(500) NULL,
     `created_datetime`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (Access-Module-Design)
     PRIMARY KEY (`id`),
     KEY `idx_access_requests_service` (`service_id`, `state`),
     KEY `idx_access_requests_approver` (`approver_user_id`, `state`),
     KEY `idx_access_requests_grant` (`grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Access reviews (Access-Module-Design, stage 2): a round of review, one item per service in
+-- it, and one decision row per person who had the access when it started - written once
+-- (pending -> keep | remove) and never changed after: the auditors' record.
+CREATE TABLE IF NOT EXISTS `access_review_campaigns` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `name`                  VARCHAR(150) NOT NULL,
+    `due_date`              DATE NOT NULL,
+    `state`                 VARCHAR(10) NOT NULL DEFAULT 'open',   -- open | closed
+    `is_auto`               TINYINT(1) NOT NULL DEFAULT 0,          -- started by the schedule, not by hand
+    `started_by_analyst_id` INT NULL,
+    `started_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `closed_datetime`       DATETIME NULL,
+    `is_demo`               TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_arc_state` (`state`, `due_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `access_review_items` (
+    `id`                        INT NOT NULL AUTO_INCREMENT,
+    `campaign_id`               INT NOT NULL,
+    `service_id`                INT NOT NULL,
+    `reviewer_kind`             VARCHAR(10) NOT NULL,          -- user | group | managers
+    `reviewer_user_id`          INT NULL,
+    `reviewer_group_id`         INT NULL,
+    `reviewer_rule`             VARCHAR(20) NOT NULL,          -- which rule chose them: owner | deputy | owner_group | fallback | managers | reassigned
+    `trust`                     VARCHAR(10) NOT NULL,          -- directory (compared after each import) | record (FreeITSM's record only)
+    `state`                     VARCHAR(10) NOT NULL DEFAULT 'open',   -- open | done
+    `completed_datetime`        DATETIME NULL,
+    `notified_datetime`         DATETIME NULL,
+    `reminded_datetime`         DATETIME NULL,
+    `chased_datetime`           DATETIME NULL,
+    `manager_notified_datetime` DATETIME NULL,
+    `reassigned_by_analyst_id`  INT NULL,
+    `is_demo`                   TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_ari_campaign_service` (`campaign_id`, `service_id`),
+    KEY `idx_ari_service` (`service_id`),
+    KEY `idx_ari_reviewer` (`reviewer_user_id`, `state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `access_review_decisions` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `item_id`               INT NOT NULL,
+    `campaign_id`           INT NOT NULL,
+    `service_id`            INT NOT NULL,
+    `grant_id`              INT NOT NULL,
+    `user_id`               INT NOT NULL,
+    `person_name`           VARCHAR(255) NULL,             -- kept, so the record outlives the person
+    `flags`                 VARCHAR(100) NULL,             -- left,moved,never,directory,self - when the review started
+    `source_at_review`      VARCHAR(10) NULL,
+    `decision`              VARCHAR(10) NOT NULL DEFAULT 'pending',   -- pending | keep | remove (written once)
+    `reason`                VARCHAR(500) NULL,
+    `via_keep_all`          TINYINT(1) NOT NULL DEFAULT 0,
+    `decided_by_user_id`    INT NULL,
+    `decided_by_analyst_id` INT NULL,
+    `decided_datetime`      DATETIME NULL,
+    `removal_state`         VARCHAR(10) NULL,              -- pending | done | failed | request (waits for the owner)
+    `is_demo`               TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_ard_item_grant` (`item_id`, `grant_id`),
+    KEY `idx_ard_campaign` (`campaign_id`),
+    KEY `idx_ard_grant` (`grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The Access module's audit trail: one row per field changed on a service (field 'created' /
+-- 'deleted' for the whole service), and per Access -> Settings value (service_id NULL).
+-- No foreign key on purpose: the trail outlives a deleted service, so its name is kept too.
+CREATE TABLE IF NOT EXISTS `access_audit` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `service_id`       INT NULL,
+    `service_name`     VARCHAR(150) NULL,
+    `analyst_id`       INT NULL,                       -- NULL: not a person (the REST API without one, a script)
+    `field_name`       VARCHAR(60) NOT NULL,
+    `old_value`        VARCHAR(500) NULL,
+    `new_value`        VARCHAR(500) NULL,
+    `source`           VARCHAR(10) NOT NULL DEFAULT 'ui',   -- ui | api
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_aa_service` (`service_id`, `created_datetime`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- GH #329: translations uploaded under System -> Translations - the master copy. Pages

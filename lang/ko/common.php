@@ -303,6 +303,10 @@ return [
             'name' => '양식',
             'description' => '사용자 지정 양식 설계 및 제출 내용 확인',
         ],
+        'access' => [
+            'name' => '접근 권한',
+            'description' => '누가 무엇에 접근할 수 있는지 - 접근 서비스, 그 소유자, 그 뒤에 있는 디렉터리 그룹',
+        ],
         'contracts' => [
             'name' => '계약',
             'description' => '공급업체, 담당자, 계약 관리',
@@ -839,6 +843,9 @@ return [
         'new_password' => '새 비밀번호',
         'confirm_password' => '새 비밀번호 확인',
         'submit' => '변경',
+        'managed_sso' => 'FreeITSM에 SSO(통합 인증)로 로그인하므로 비밀번호는 여기에서 관리되지 않습니다. 비밀번호를 변경하려면 조직의 일반적인 비밀번호 절차를 따르십시오.',
+        'managed_directory' => 'FreeITSM에 조직의 디렉터리 계정으로 로그인하므로 비밀번호는 여기에서 관리되지 않습니다. 비밀번호를 변경하려면 조직의 일반적인 비밀번호 절차를 따르십시오.',
+        'managed_badge' => '여기 아님',
     ],
     'mfa_modal' => [
         'title' => '다단계 인증',

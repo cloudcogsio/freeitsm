@@ -134,6 +134,15 @@ return [
         'none'            => 'You have no access services at the moment.',
         'owned_none'      => 'You do not own any access services.',
         'since'           => 'Since {date}',
+        'how_to'          => 'How to use it',
+        'state_policy'    => 'Waiting for you to accept the policy',
+        'accept_policy'   => 'Read and accept the policy to get this access',
+        'ends_on'         => 'Ends on {date}',
+        'ends'            => 'Ends',
+        'ends_save'       => 'Save',
+        'ends_never'      => 'No end',
+        'ends_pick'       => 'Choose the date the access ends.',
+        'ends_saved'      => 'Saved - the access ends when you said.',
         'source_request'  => 'from your request',
         'source_analyst'  => 'given by the service desk',
         'source_owner'    => 'given by the service\'s owner',
@@ -799,6 +808,9 @@ return [
         'pw_fields_required'  => 'All fields are required',
         'pw_changed'          => 'Password changed successfully',
         'pw_change_failed'    => 'Failed to change password',
+        // An account that signs in through SSO or a directory (includes/password_managed_elsewhere.php).
+        'pw_managed_sso'       => 'You sign in with single sign-on, so your password is not managed here. To change it, follow your organisation\'s usual password process.',
+        'pw_managed_directory' => 'You sign in with your organisation\'s directory account, so your password is not managed here. To change it, follow your organisation\'s usual password process.',
     ],
 
     'mfa' => [
