@@ -27,16 +27,18 @@ $pageStyles = <<<'CSS'
 .ac-wrap { width: 100%; box-sizing: border-box; padding: 24px 28px 48px; }
 .ac-wrap h1 { font-size: var(--font-size-4xl, 24px); font-weight: 600; margin: 0 0 4px; color: var(--text, #333); }
 .ac-wrap h2 { font-size: var(--font-size-xl, 16px); font-weight: 600; margin: 28px 0 10px; color: var(--text, #333); }
-.ac-sub { color: var(--text-muted, #666); font-size: var(--font-size-lg, 14px); margin: 0 0 20px; max-width: 680px; line-height: 1.55; }
-.ac-list { display: flex; flex-direction: column; gap: 10px; max-width: 820px; }
+.ac-sub { color: var(--text-muted, #666); font-size: var(--font-size-lg, 14px); margin: 0 0 20px; line-height: 1.55; }
+.ac-list { display: flex; flex-direction: column; gap: 10px; }
 .ac-card { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; }
 .ac-card .ac-main { flex: 1; min-width: 0; }
 .ac-card h3 { margin: 0 0 2px; font-size: var(--font-size-lg, 14px); color: var(--text, #333); }
 .ac-dim { color: var(--text-muted, #666); font-size: var(--font-size-md, 13px); line-height: 1.5; }
+.ac-dim a { color: var(--accent, #155e75); text-decoration: none; }   /* How to use it, accept the policy (stage 4) */
+.ac-dim a:hover { text-decoration: underline; }
 .ac-pill { display: inline-block; font-size: var(--font-size-sm, 12px); padding: 1px 8px; border-radius: 10px; background: var(--surface-3, #f1f3f5); color: var(--text-muted, #666); margin-left: 6px; }
 .ac-pill.wait { background: var(--warning-bg, #fff7e6); color: var(--warning-text, #92400e); }
 .ac-actions { display: flex; gap: 6px; flex-shrink: 0; }
-.ac-empty { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 22px; color: var(--text-muted, #666); font-size: var(--font-size-lg, 14px); max-width: 820px; }
+.ac-empty { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 22px; color: var(--text-muted, #666); font-size: var(--font-size-lg, 14px); }
 CSS;
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -70,10 +72,17 @@ async function acLoad() {
         else if (a.state === 'adding') state = '<span class="ac-pill wait">' + acEsc(AT('state_adding')) + '</span>';
         else if (a.state === 'removing') state = '<span class="ac-pill wait">' + acEsc(AT('state_removing')) + '</span>';
         else if (a.state === 'failed') state = '<span class="ac-pill wait">' + acEsc(AT('state_failed')) + '</span>';
+        else if (a.state === 'policy') state = '<span class="ac-pill wait">' + acEsc(AT('state_policy')) + '</span>';
         const can = a.state === 'active' && !a.pending;
         return '<div class="ac-card"><div class="ac-main"><h3>' + acEsc(a.name) + state + '</h3>'
             + (a.description ? '<div class="ac-dim">' + acEsc(a.description) + '</div>' : '')
-            + '<div class="ac-dim">' + acEsc(AT('since', { date: acDate(a.since) })) + ' &middot; ' + acEsc(AT('source_' + (a.source || 'analyst'))) + '</div></div>'
+            + '<div class="ac-dim">' + acEsc(AT('since', { date: acDate(a.since) })) + ' &middot; ' + acEsc(AT('source_' + (a.source || 'analyst')))
+            + (a.ends ? ' &middot; ' + acEsc(AT('ends_on', { date: acDate(a.ends) })) : '') + '</div>'
+            // Stage 4: the service's how-to article, only when this person may read it (the server decides).
+            + (a.article_id ? '<div class="ac-dim"><a href="help-centre.php?article=' + Number(a.article_id) + '">' + acEsc(AT('how_to')) + '</a></div>' : '')
+            // Stage 4: the policy to accept before the access is given.
+            + (a.policy_course_id ? '<div class="ac-dim"><a href="course.php?id=' + Number(a.policy_course_id) + '">' + acEsc(AT('accept_policy')) + '</a></div>' : '')
+            + '</div>'
             + (can ? '<div class="ac-actions"><button class="btn btn-secondary" data-giveup="' + Number(a.grant_id) + '" data-name="' + acEsc(a.name) + '" data-mode="' + acEsc(a.removal) + '">' + acEsc(AT('remove')) + '</button></div>' : '')
             + '</div>';
     }).join('') + '</div>' : '<div class="ac-empty">' + acEsc(AT('none')) + '</div>';

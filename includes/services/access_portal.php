@@ -78,8 +78,11 @@ final class AccessPortal
     /** The person's own access, with what Ask to remove would do, and decisions waiting for them. */
     public static function myAccess(PDO $conn, int $userId): array
     {
-        $s = $conn->prepare("SELECT g.id, g.state, g.source, g.granted_datetime, g.created_datetime, s.id AS service_id, s.name, s.description,
-                                    s.removal_mode, s.removal_form_id,
+        $kb = AccessServicesService::kbColReady($conn) ? 's.knowledge_article_id' : 'NULL';
+        $ends = AccessServicesService::expiryReady($conn) ? 'g.expires_at' : 'NULL';
+        $pol = AccessServicesService::policyColReady($conn) ? 's.policy_course_id' : 'NULL';
+        $s = $conn->prepare("SELECT g.id, g.state, g.source, g.granted_datetime, g.created_datetime, $ends AS ends, $pol AS policy_course_id, s.id AS service_id, s.name, s.description,
+                                    s.removal_mode, s.removal_form_id, $kb AS knowledge_article_id,
                                     (SELECT r.id FROM access_requests r WHERE r.grant_id = g.id AND r.state = 'pending' LIMIT 1) AS pending_request
                                FROM access_grants g JOIN access_services s ON s.id = g.service_id
                               WHERE g.user_id = ? AND g.state <> 'removed'
@@ -90,6 +93,11 @@ final class AccessPortal
             'state' => $r['state'], 'source' => $r['source'], 'since' => $r['granted_datetime'] ?: $r['created_datetime'],
             'removal' => $r['removal_mode'], 'removal_form_id' => $r['removal_form_id'] !== null ? (int)$r['removal_form_id'] : null,
             'pending' => $r['pending_request'] !== null,
+            // Stage 4: the service's how-to article - only when THIS person may read it on the portal.
+            'article_id' => self::readableArticle($conn, $userId, $r['knowledge_article_id']),
+            'ends' => $r['ends'] ? substr((string)$r['ends'], 0, 10) : null,   // stage 4: access for a limited time
+            // Stage 4: waiting for a policy - the course to open on the portal to accept it.
+            'policy_course_id' => $r['state'] === 'policy' && $r['policy_course_id'] ? (int)$r['policy_course_id'] : null,
         ], $s->fetchAll(PDO::FETCH_ASSOC));
         return ['access' => $rows, 'approvals' => self::requestsFor($conn, $userId, 'manager')];
     }
@@ -118,8 +126,18 @@ final class AccessPortal
         return ['pending' => true];
     }
 
-    /** Would one more removal leave fewer than the service's Keep at least? */
-    private static function belowMinimum(PDO $conn, array $svc): bool
+    /** The article id when this portal user may read it, else null (Knowledge's own portal rule). */
+    private static function readableArticle(PDO $conn, int $userId, $articleId): ?int
+    {
+        if (!$articleId) return null;
+        try {
+            require_once __DIR__ . '/../knowledge/portal_reader.php';
+            return portalCanReadArticle($conn, $userId, (int)$articleId) ? (int)$articleId : null;
+        } catch (Throwable $e) { return null; }
+    }
+
+    /** Would one more removal leave fewer than the service's Keep at least? Access reviews ask too. */
+    public static function belowMinimum(PDO $conn, array $svc): bool
     {
         $min = (int)($svc['min_members'] ?? 0);
         if ($min <= 0) return false;
@@ -136,18 +154,21 @@ final class AccessPortal
         $out = [];
         foreach (self::ownedServiceIds($conn, $userId) as $id) {
             $svc = self::serviceRow($conn, $id);
-            $s = $conn->prepare("SELECT g.id, g.user_id, g.state, g.source, g.granted_datetime, g.created_datetime,
+            $ends = AccessServicesService::expiryReady($conn) ? 'g.expires_at' : 'NULL';
+            $s = $conn->prepare("SELECT g.id, g.user_id, g.state, g.source, g.granted_datetime, g.created_datetime, $ends AS ends,
                                         COALESCE(NULLIF(u.preferred_name, ''), NULLIF(u.display_name, ''), u.email) AS name, u.email,
                                         (SELECT 1 FROM access_requests r WHERE r.grant_id = g.id AND r.state = 'pending' LIMIT 1) AS pending
                                    FROM access_grants g JOIN users u ON u.id = g.user_id
                                   WHERE g.service_id = ? AND g.state <> 'removed' ORDER BY name");
             $s->execute([$id]);
             $members = array_map(fn($m) => ['grant_id' => (int)$m['id'], 'user_id' => (int)$m['user_id'], 'name' => $m['name'], 'email' => $m['email'],
-                'state' => $m['state'], 'source' => $m['source'], 'since' => $m['granted_datetime'] ?: $m['created_datetime'], 'pending' => (bool)$m['pending']],
+                'state' => $m['state'], 'source' => $m['source'], 'since' => $m['granted_datetime'] ?: $m['created_datetime'], 'pending' => (bool)$m['pending'],
+                'ends' => $m['ends'] ? substr((string)$m['ends'], 0, 10) : null],
                 $s->fetchAll(PDO::FETCH_ASSOC));
             $out[] = ['id' => $id, 'name' => $svc['name'], 'description' => $svc['description'], 'tenant_id' => (int)$svc['tenant_id'],
                       'min_members' => $svc['min_members'] !== null ? (int)$svc['min_members'] : null,
                       'second_approval' => $svc['owner_change_mode'] === 'manager',
+                      'can_set_end' => AccessServicesService::expiryReady($conn) && $svc['owner_change_mode'] !== 'manager',
                       'members' => $members, 'requests' => self::requestsFor($conn, $userId, 'owner', $id)];
         }
         usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
@@ -206,6 +227,20 @@ final class AccessPortal
         return ['done' => true];
     }
 
+    /**
+     * The owner changes when a member's access ends, or extends it (stage 4). Not on a service
+     * whose owner changes need the line manager's second approval: extending is giving access
+     * for longer, and that service says the owner does not give access alone.
+     */
+    public static function setEnd(PDO $conn, int $userId, int $grantId, string $until): void
+    {
+        $g = self::grantRow($conn, $grantId);
+        if (!$g || !self::owns($conn, $userId, (int)$g['service_id'])) throw new ServiceError('not_found', 'not_found', 'That member was not found.');
+        $svc = self::serviceRow($conn, (int)$g['service_id']);
+        if ($svc['owner_change_mode'] === 'manager') throw new ServiceError('forbidden', 'second_approval', 'This service needs a second approval for changes, so ask the service desk to change when the access ends.');
+        AccessServicesService::setEnd($conn, $grantId, $until, ['user' => $userId]);
+    }
+
     /** Decide a request waiting for this person (the owner's, or the line manager's second approval). */
     public static function decide(PDO $conn, int $userId, int $requestId, bool $approve, string $note): array
     {
@@ -245,6 +280,16 @@ final class AccessPortal
             $grantId = (int)$g->fetchColumn();
         }
         if ($grantId) AccessServicesService::remove($conn, $grantId, ['source' => $personId === $byUserId ? 'request' : 'owner', 'reason' => $reason, 'by_user_id' => $approverId ?? $byUserId]);
+    }
+
+    /**
+     * A removal decided in an access review, when Access -> Settings says it goes through the
+     * service's own approval and the reviewer is not its owner (Access-Module-Design answer 6):
+     * a request waiting for the owner, exactly as the portal's own giving-up makes one.
+     */
+    public static function requestFromReview(PDO $conn, array $svc, int $grantId, int $personId, int $byUserId, string $reason): void
+    {
+        self::newRequest($conn, $svc, $grantId, $personId, 'remove', $byUserId, mb_substr($reason, 0, 500), 'owner', (int)$svc['owner_user_id']);
     }
 
     private static function newRequest(PDO $conn, array $svc, ?int $grantId, int $personId, string $action, int $byUserId, string $reason, string $waitsFor, ?int $approverId): void

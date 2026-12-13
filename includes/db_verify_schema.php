@@ -2112,6 +2112,8 @@ return [
         // GH #301 - the optional one reminder; the site address the survey's link used.
         'reminder_sent_datetime' => 'DATETIME NULL',
         'link_base'          => 'VARCHAR(255) NULL',
+        // 1 = `token` holds the link token's SHA-256, not the token (includes/csat.php).
+        'token_is_hash'      => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
 
     // GH #301: surveys waiting out "Delay before sending" (unique per ticket - db_verify_indexes.php).
@@ -4823,6 +4825,8 @@ return [
         // has used never opens the extension dashboard. includes/extension_keys.php.
         'agent_used_datetime'     => 'DATETIME NULL',
         'extension_used_datetime' => 'DATETIME NULL',
+        // The key's SHA-256; `apikey` then holds only its first 8 characters (includes/agent_keys.php).
+        'apikey_hash'             => 'CHAR(64) NULL',
     ],
 
     // The browser extension's personal keys (includes/extension_keys.php) - only the hash kept.
@@ -4850,6 +4854,48 @@ return [
     // REST API v1 keys (System > API) — distinct from the legacy `apikeys`
     // table above (api/external ingest): stored hashed, granular permission
     // map (JSON), optional company scope, acts as an analyst.
+    // MCP sign-in with OAuth (MCP-OAuth-Design): apps, one-use codes, tokens (all hashed).
+    'oauth_clients' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'client_id'        => 'VARCHAR(500) NOT NULL',
+        'client_id_hash'   => 'CHAR(64) NOT NULL',
+        'name'             => 'VARCHAR(200) NOT NULL',
+        'redirect_uris'    => 'TEXT NOT NULL',
+        'source'           => "VARCHAR(10) NOT NULL DEFAULT 'manual'",
+        'is_approved'      => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_blocked'       => 'TINYINT(1) NOT NULL DEFAULT 0',   // System -> API: refused under every policy
+        'fetched_datetime' => 'DATETIME NULL',
+        'created_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'oauth_codes' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'code_hash'        => 'CHAR(64) NOT NULL',
+        'client_id_hash'   => 'CHAR(64) NOT NULL',
+        'analyst_id'       => 'INT NOT NULL',
+        'redirect_uri'     => 'VARCHAR(1000) NOT NULL',
+        'code_challenge'   => 'VARCHAR(128) NOT NULL',
+        'scopes'           => 'VARCHAR(255) NOT NULL',
+        'resource'         => 'VARCHAR(500) NOT NULL',
+        'expires_datetime' => 'DATETIME NOT NULL',
+        'used'             => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'oauth_tokens' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'grant_id'           => 'CHAR(32) NOT NULL',
+        'client_id_hash'     => 'CHAR(64) NOT NULL',
+        'analyst_id'         => 'INT NOT NULL',
+        'scopes'             => 'VARCHAR(255) NOT NULL',
+        'resource'           => 'VARCHAR(500) NOT NULL',
+        'access_hash'        => 'CHAR(64) NOT NULL',
+        'access_expires'     => 'DATETIME NOT NULL',
+        'refresh_hash'       => 'CHAR(64) NULL',
+        'refresh_expires'    => 'DATETIME NULL',
+        'replaced'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'revoked'            => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'created_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'last_used_datetime' => 'DATETIME NULL',
+    ],
     'api_keys' => [
         'id'                    => 'INT NOT NULL AUTO_INCREMENT',
         'name'                  => 'VARCHAR(100) NOT NULL',
@@ -5278,6 +5324,12 @@ return [
         'created_by'        => 'INT NULL',
         'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer (Access-Module-Design)
+        'review_months'     => 'INT NOT NULL DEFAULT 3',   // access reviews: every N months, 0 = never
+        'sensitivity'       => "VARCHAR(10) NOT NULL DEFAULT 'medium'",   // low | medium | high (privileged) - Access-Module-Design stage 3
+        'default_days'      => 'INT NULL',   // stage 4: access lasts this many days unless the giver chooses an end date; NULL = until removed
+        'knowledge_article_id' => 'INT NULL',   // stage 4: a Knowledge article on how to use it, linked on My access
+        'policy_course_id'  => 'INT NULL',   // stage 4: an LMS policy the person must accept before the access is given
     ],
     // The group(s) a service gives, each with HOW its membership is changed:
     // entra (Graph) | manual (a task for a team) - and, from stage 2, ldap | workflow.
@@ -5291,6 +5343,7 @@ return [
         'manual_team_id'     => 'INT NULL',
         'sort_order'         => 'INT NOT NULL DEFAULT 0',
         'created_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer (Access-Module-Design)
     ],
     // Who has what: one row per person per service per spell of access. A removed row is
     // kept - "who had the finance share in March?" - and a new grant is a new row.
@@ -5311,9 +5364,11 @@ return [
         'removed_by_user_id'    => 'INT NULL',
         'removal_source'        => 'VARCHAR(10) NULL',   // analyst | owner | request | directory
         'removed_reason'        => 'VARCHAR(500) NULL',
-        'expires_at'            => 'DATETIME NULL',      // unused until time-limited access
+        'expires_at'            => 'DATETIME NULL',      // stage 4: the day the access ends (00:00 of that date), removed by the daily job
+        'expiry_reminded_datetime' => 'DATETIME NULL',   // stage 4: the "your access ends soon" reminder was sent (claimed before sending)
         'created_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'      => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer (Access-Module-Design)
     ],
     // Every change FreeITSM made, or tried to make, to a group - the work queue and the
     // log in one (like email_send_log): who, which group, add or remove, why, the result
@@ -5340,6 +5395,7 @@ return [
         'submission_id'           => 'INT NULL',
         'created_datetime'        => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'completed_datetime'      => 'DATETIME NULL',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer (Access-Module-Design)
     ],
 
     // Named approval chains (GH #160 Part C): steps chosen on many forms.
@@ -7831,6 +7887,70 @@ return [
         'decided_datetime'     => 'DATETIME NULL',
         'decision_note'        => 'VARCHAR(500) NULL',
         'created_datetime'     => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer (Access-Module-Design)
+    ],
+    // Access reviews (Access-Module-Design, stage 2) - see includes/services/access_reviews.php.
+    'access_review_campaigns' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'name'                  => 'VARCHAR(150) NOT NULL',
+        'due_date'              => 'DATE NOT NULL',
+        'state'                 => "VARCHAR(10) NOT NULL DEFAULT 'open'",
+        'is_auto'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'started_by_analyst_id' => 'INT NULL',
+        'started_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'closed_datetime'       => 'DATETIME NULL',
+        'is_demo'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'access_review_items' => [
+        'id'                        => 'INT NOT NULL AUTO_INCREMENT',
+        'campaign_id'               => 'INT NOT NULL',
+        'service_id'                => 'INT NOT NULL',
+        'reviewer_kind'             => 'VARCHAR(10) NOT NULL',
+        'reviewer_user_id'          => 'INT NULL',
+        'reviewer_group_id'         => 'INT NULL',
+        'reviewer_rule'             => 'VARCHAR(20) NOT NULL',
+        'trust'                     => 'VARCHAR(10) NOT NULL',
+        'state'                     => "VARCHAR(10) NOT NULL DEFAULT 'open'",
+        'completed_datetime'        => 'DATETIME NULL',
+        'notified_datetime'         => 'DATETIME NULL',
+        'reminded_datetime'         => 'DATETIME NULL',
+        'chased_datetime'           => 'DATETIME NULL',
+        'manager_notified_datetime' => 'DATETIME NULL',
+        'reassigned_by_analyst_id'  => 'INT NULL',
+        'is_demo'                   => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'access_review_decisions' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'item_id'               => 'INT NOT NULL',
+        'campaign_id'           => 'INT NOT NULL',
+        'service_id'            => 'INT NOT NULL',
+        'grant_id'              => 'INT NOT NULL',
+        'user_id'               => 'INT NOT NULL',
+        'person_name'           => 'VARCHAR(255) NULL',
+        'flags'                 => 'VARCHAR(100) NULL',
+        'source_at_review'      => 'VARCHAR(10) NULL',
+        'decision'              => "VARCHAR(10) NOT NULL DEFAULT 'pending'",
+        'reason'                => 'VARCHAR(500) NULL',
+        'via_keep_all'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'decided_by_user_id'    => 'INT NULL',
+        'decided_by_analyst_id' => 'INT NULL',
+        'decided_datetime'      => 'DATETIME NULL',
+        'removal_state'         => 'VARCHAR(10) NULL',
+        'is_demo'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // The Access module's audit trail: every change to a service's own settings, and to
+    // Access -> Settings (service_id NULL). No foreign key - it outlives a deleted service.
+    'access_audit' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'service_id'       => 'INT NULL',
+        'service_name'     => 'VARCHAR(150) NULL',
+        'analyst_id'       => 'INT NULL',
+        'field_name'       => 'VARCHAR(60) NOT NULL',
+        'old_value'        => 'VARCHAR(500) NULL',
+        'new_value'        => 'VARCHAR(500) NULL',
+        'source'           => "VARCHAR(10) NOT NULL DEFAULT 'ui'",
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     // GH #329: translations uploaded under System -> Translations (the master copy; pages
     // read a JSON cache file, never this table). includes/lang_overrides.php.

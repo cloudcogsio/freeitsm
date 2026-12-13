@@ -28,7 +28,7 @@ $translationNamespaces = ['common', 'reporting'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('reporting', t('reporting.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=30">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -155,7 +155,7 @@ $translationNamespaces = ['common', 'reporting'];
 
                     <h4><?php echo htmlspecialchars(t('reporting.help.packs_blocks_heading')); ?></h4>
                     <div class="help-defs">
-                        <?php foreach (['tickets', 'status', 'software', 'assets', 'projects', 'changes', 'problems', 'knowledge', 'lms', 'starters', 'checks', 'layout'] as $k): ?>
+                        <?php foreach (['tickets', 'status', 'software', 'assets', 'projects', 'changes', 'problems', 'knowledge', 'lms', 'access', 'starters', 'checks', 'layout'] as $k): ?>
                         <div class="help-def">
                             <span class="help-def-term"><?php echo htmlspecialchars(t('reporting.help.packs_area_' . $k)); ?></span>
                             <div class="help-def-desc"><?php echo htmlspecialchars(t('reporting.help.packs_area_' . $k . '_body')); ?></div>

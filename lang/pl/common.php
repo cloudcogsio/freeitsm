@@ -304,6 +304,10 @@ return [
             'name' => 'Formularze',
             'description' => 'Projektuj niestandardowe formularze i przeglądaj zgłoszenia',
         ],
+        'access' => [
+            'name' => 'Dostęp',
+            'description' => 'Kto ma dostęp do czego - usługi dostępu, ich właściciele i grupy katalogowe za nimi',
+        ],
         'contracts' => [
             'name' => 'Kontrakty',
             'description' => 'Zarządzaj dostawcami, kontaktami i kontraktami',
@@ -825,6 +829,9 @@ return [
         'new_password' => 'Nowe hasło',
         'confirm_password' => 'Potwierdź nowe hasło',
         'submit' => 'Zmień hasło',
+        'managed_sso' => 'Logujesz się do FreeITSM za pomocą logowania jednokrotnego (SSO), więc Twoje hasło nie jest tutaj zarządzane. Aby je zmienić, postępuj zgodnie ze zwykłą procedurą zmiany haseł w Twojej organizacji.',
+        'managed_directory' => 'Logujesz się do FreeITSM za pomocą konta katalogowego Twojej organizacji, więc Twoje hasło nie jest tutaj zarządzane. Aby je zmienić, postępuj zgodnie ze zwykłą procedurą zmiany haseł w Twojej organizacji.',
+        'managed_badge' => 'Nie tutaj',
     ],
     'mfa_modal' => [
         'title' => 'Uwierzytelnianie wieloskładnikowe',

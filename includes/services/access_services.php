@@ -97,6 +97,276 @@ class AccessServicesService
     }
 
     /** access_services.grant_without_approval - read and written only once Verification added it. */
+    /** Does access_services have review_months yet (access reviews, Access-Module-Design stage 2)? */
+    public static function reviewColReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT review_months FROM access_services LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /** Has Database Verification added access_services.sensitivity (stage 3)? */
+    public static function sensColReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT sensitivity FROM access_services LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /** Has Database Verification added the time-limited access columns (stage 4)? */
+    public static function expiryReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT default_days FROM access_services LIMIT 0'); $conn->query('SELECT expiry_reminded_datetime FROM access_grants LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /** The choices for "Access lasts", in days; null (until removed) is the default. */
+    public const DEFAULT_DAYS = [30, 90, 180, 365];
+
+    /**
+     * A date a person typed or picked, as 'Y-m-d', or null for "until removed". Refused when it
+     * is not a real date or is already past: access that ends in the past is no access at all.
+     */
+    public static function cleanEndDate($v): ?string
+    {
+        $v = trim((string)$v);
+        if ($v === '') return null;
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v, new DateTimeZone('UTC'));
+        if (!$d || $d->format('Y-m-d') !== $v) throw new ServiceError('validation', 'invalid_field', 'Choose a real date for when the access ends.');
+        if ($v <= gmdate('Y-m-d')) throw new ServiceError('validation', 'invalid_field', 'The access must end after today.');
+        return $v;
+    }
+
+    /**
+     * Change when one person's access ends (null = until removed). Recorded in the service's
+     * audit trail as "Name: date". $by: ['analyst' => id] or ['user' => id] (the owner, on the portal).
+     */
+    public static function setEnd(PDO $conn, int $grantId, ?string $until, array $by): void
+    {
+        if (!self::expiryReady($conn)) throw new ServiceError('conflict', 'not_ready', 'Run Database Verification first.');
+        $until = self::cleanEndDate($until);
+        $s = $conn->prepare("SELECT g.*, s.name AS service_name, COALESCE(NULLIF(u.display_name, ''), u.email) AS person
+                               FROM access_grants g JOIN access_services s ON s.id = g.service_id JOIN users u ON u.id = g.user_id WHERE g.id = ?");
+        $s->execute([$grantId]);
+        $g = $s->fetch(PDO::FETCH_ASSOC);
+        if (!$g || !in_array($g['state'], ['active', 'adding'], true)) throw new ServiceError('not_found', 'not_found', 'That access was not found.');
+        $old = $g['expires_at'] ? substr((string)$g['expires_at'], 0, 10) : null;
+        if ($old === $until) return;
+        $conn->prepare('UPDATE access_grants SET expires_at = ?, expiry_reminded_datetime = NULL WHERE id = ?')->execute([$until ? "$until 00:00:00" : null, $grantId]);
+        self::audit($conn, (int)$g['service_id'], $g['service_name'], $by['analyst'] ?? null, 'ui',
+            [['access_ends', $g['person'] . ': ' . ($old ?? '-'), $g['person'] . ': ' . ($until ?? '-')]]);
+    }
+
+    /** Has Database Verification added access_services.policy_course_id (stage 4)? */
+    public static function policyColReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT policy_course_id FROM access_services LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /** An active LMS policy course's title, or null. */
+    private static function policyTitle(PDO $conn, ?int $courseId): ?string
+    {
+        if (!$courseId) return null;
+        try {
+            $s = $conn->prepare("SELECT title FROM lms_courses WHERE id = ? AND content_type = 'policy' AND is_active = 1");
+            $s->execute([$courseId]);
+            $t = $s->fetchColumn();
+            return $t === false ? null : (string)$t;
+        } catch (Throwable $e) { return null; }
+    }
+
+    /** The active LMS policies a service can require: [[id, title]]. Empty without the LMS. */
+    public static function policyChoices(PDO $conn): array
+    {
+        try {
+            return array_map(fn($r) => ['id' => (int)$r['id'], 'title' => $r['title']],
+                $conn->query("SELECT id, title FROM lms_courses WHERE content_type = 'policy' AND is_active = 1 ORDER BY title")->fetchAll(PDO::FETCH_ASSOC));
+        } catch (Throwable $e) { return []; }
+    }
+
+    /**
+     * Has this portal user accepted the service's policy (a version that still counts)? True
+     * when the service needs none, or its policy is no longer an active policy - a retired
+     * policy must not hold access up for ever.
+     */
+    public static function policyAccepted(PDO $conn, array $svc, int $userId): bool
+    {
+        if (!self::policyColReady($conn) || empty($svc['policy_course_id'])) return true;
+        try {
+            require_once __DIR__ . '/../lms/policies.php';
+            require_once __DIR__ . '/../lms_access.php';
+            $course = lmsPolicyCourse($conn, (int)$svc['policy_course_id']);
+            if (!$course) return true;
+            $learner = LmsLearner::user($userId);
+            if (!$learner) return false;
+            $a = lmsPolicyLatestAcceptance($conn, $course, $learner);
+            return $a !== null && !empty($a['counts']);
+        } catch (Throwable $e) {
+            error_log('access policy check: ' . $e->getMessage());
+            return true;   // never hold access up because the LMS is broken - the error is logged
+        }
+    }
+
+    /**
+     * The person has accepted a policy (called by lmsPolicyAccept()): every access that was
+     * waiting for it is now given, the normal way.
+     */
+    public static function afterPolicyAccepted(PDO $conn, int $userId, int $courseId): int
+    {
+        if (!self::policyColReady($conn)) return 0;
+        $s = $conn->prepare("SELECT g.id, g.service_id, g.granted_by_analyst_id, g.granted_by_user_id, g.submission_id
+                               FROM access_grants g JOIN access_services s ON s.id = g.service_id
+                              WHERE g.user_id = ? AND g.state = 'policy' AND s.policy_course_id = ?");
+        $s->execute([$userId, $courseId]);
+        $n = 0;
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            $svc = self::loadRow($conn, (int)$g['service_id']);
+            $groups = self::groupsFor($conn, [(int)$g['service_id']])[(int)$g['service_id']] ?? [];
+            $u = $conn->prepare('SELECT id, display_name, email FROM users WHERE id = ?');
+            $u->execute([$userId]);
+            $person = $u->fetch(PDO::FETCH_ASSOC);
+            if (!$svc || !$groups || !$person) continue;
+            $why = ['by_analyst_id' => $g['granted_by_analyst_id'], 'by_user_id' => $g['granted_by_user_id'], 'submission_id' => $g['submission_id']];
+            $conn->beginTransaction();
+            try {
+                $conn->prepare("UPDATE access_grants SET state = 'adding' WHERE id = ? AND state = 'policy'")->execute([(int)$g['id']]);
+                $changeIds = self::queueChanges($conn, (int)$g['id'], $svc, $groups, $person, 'add', $why);
+                $conn->commit();
+            } catch (Throwable $e) {
+                if ($conn->inTransaction()) $conn->rollBack();
+                error_log('access after policy: ' . $e->getMessage());
+                continue;
+            }
+            foreach ($changeIds as $cid) self::runChange($conn, $cid);
+            self::settleGrant($conn, (int)$g['id']);
+            $n++;
+        }
+        return $n;
+    }
+
+    /** Has Database Verification added access_services.knowledge_article_id (stage 4)? */
+    public static function kbColReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT knowledge_article_id FROM access_services LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /** A Knowledge article's title, or null when there is none (or it has been deleted). */
+    private static function articleTitle(PDO $conn, ?int $id): ?string
+    {
+        if (!$id) return null;
+        try {
+            $s = $conn->prepare('SELECT title FROM knowledge_articles WHERE id = ?');
+            $s->execute([$id]);
+            $t = $s->fetchColumn();
+            return $t === false ? null : (string)$t;
+        } catch (Throwable $e) { return null; }
+    }
+
+    /** Is the audit table there (Database Verification run since it was added)? */
+    public static function auditReady(PDO $conn): bool
+    {
+        static $ok = [];
+        $k = spl_object_id($conn);
+        if (!isset($ok[$k])) {
+            try { $conn->query('SELECT 1 FROM access_audit LIMIT 0'); $ok[$k] = true; }
+            catch (Throwable $e) { $ok[$k] = false; }
+        }
+        return $ok[$k];
+    }
+
+    /**
+     * A service's own settings as a person reads them - names, not ids - so the audit trail
+     * still says "Claire Davies" after Claire's account is gone. Enum fields keep their code;
+     * the History tab shows the editor's own label for it.
+     */
+    private static function auditSnapshot(PDO $conn, int $id): array
+    {
+        $r = self::loadRow($conn, $id);
+        if (!$r) return [];
+        $form = null;
+        if (!empty($r['removal_form_id'])) {
+            $f = $conn->prepare('SELECT title FROM forms WHERE id = ?');
+            $f->execute([(int)$r['removal_form_id']]);
+            $form = $f->fetchColumn() ?: ('#' . (int)$r['removal_form_id']);
+        }
+        $groups = [];
+        foreach (self::groupsFor($conn, [$id])[$id] ?? [] as $g) {
+            $groups[] = ($g['group_name'] ?? $g['label'] ?? '?') . ' (' . $g['method'] . ')';
+        }
+        $person = fn($name, $email) => $name ?: ($email ?: null);
+        return [
+            'name'                   => $r['name'],
+            'description'            => $r['description'],
+            'owner'                  => $person($r['owner_name'], $r['owner_email']) ?? $r['owner_group_name'],
+            'deputy'                 => $person($r['deputy_name'], $r['deputy_email']),
+            'groups'                 => $groups ? implode(', ', $groups) : null,
+            'removal_mode'           => $r['removal_mode'],
+            'removal_form'           => $form,
+            'min_members'            => $r['min_members'] !== null ? (string)(int)$r['min_members'] : null,
+            'owner_change_mode'      => $r['owner_change_mode'],
+            'is_active'              => (string)(int)$r['is_active'],
+            'grant_without_approval' => array_key_exists('grant_without_approval', $r) ? (string)(int)$r['grant_without_approval'] : null,
+            'review_months'          => array_key_exists('review_months', $r) ? (string)(int)$r['review_months'] : null,
+            'sensitivity'            => $r['sensitivity'] ?? null,
+            'knowledge_article'      => isset($r['knowledge_article_id']) ? self::articleTitle($conn, (int)$r['knowledge_article_id']) : null,
+            'default_days'           => isset($r['default_days']) ? (string)(int)$r['default_days'] : null,
+            'policy'                 => isset($r['policy_course_id']) ? self::policyTitle($conn, (int)$r['policy_course_id']) : null,
+        ];
+    }
+
+    /**
+     * Write audit rows. $rows: [field, old, new]. service_id NULL = Access -> Settings.
+     * TRAP: never inside a caller's rolled-back transaction - save() writes after commit, so
+     * a save that failed leaves no "changed" row behind.
+     */
+    public static function audit(PDO $conn, ?int $serviceId, ?string $serviceName, ?int $analystId, string $source, array $rows): void
+    {
+        if (!$rows || !self::auditReady($conn)) return;
+        $st = $conn->prepare('INSERT INTO access_audit (service_id, service_name, analyst_id, field_name, old_value, new_value, source) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $cut = fn($v) => $v === null ? null : mb_substr((string)$v, 0, 500);
+        foreach ($rows as [$field, $old, $new]) {
+            $st->execute([$serviceId, $serviceName !== null ? mb_substr($serviceName, 0, 150) : null, $analystId ?: null, $field, $cut($old), $cut($new), $source === 'api' ? 'api' : 'ui']);
+        }
+    }
+
+    /** The audit rows for one service (newest first), or for Access -> Settings when $serviceId is null. */
+    public static function auditTrail(PDO $conn, ?int $serviceId, int $limit = 500): array
+    {
+        if (!self::auditReady($conn)) return [];
+        $st = $conn->prepare('SELECT a.id, a.field_name, a.old_value, a.new_value, a.source, a.created_datetime, an.full_name AS analyst
+                                FROM access_audit a LEFT JOIN analysts an ON an.id = a.analyst_id
+                               WHERE ' . ($serviceId === null ? 'a.service_id IS NULL' : 'a.service_id = ?') . '
+                            ORDER BY a.created_datetime DESC, a.id DESC LIMIT ' . max(1, min(2000, $limit)));
+        $st->execute($serviceId === null ? [] : [$serviceId]);
+        return array_map(fn($r) => ['field' => $r['field_name'], 'old' => $r['old_value'], 'new' => $r['new_value'],
+            'by' => $r['analyst'], 'source' => $r['source'], 'when' => $r['created_datetime']], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     public static function grantColReady(PDO $conn): bool
     {
         static $ok = [];
@@ -351,6 +621,14 @@ class AccessServicesService
             'min_members'       => $r['min_members'] !== null ? (int)$r['min_members'] : null,
             'owner_change_mode' => $r['owner_change_mode'],
             'grant_without_approval' => (bool)(int)($r['grant_without_approval'] ?? 0),
+            'review_months'     => isset($r['review_months']) ? (int)$r['review_months'] : null,
+            'sensitivity'       => $r['sensitivity'] ?? null,   // low | medium | high (privileged) - null before Database Verification
+            'default_days'      => array_key_exists('default_days', $r) ? ($r['default_days'] !== null ? (int)$r['default_days'] : 0) : null,   // stage 4; null = not verified yet
+            'policy_course_id'  => array_key_exists('policy_course_id', $r) ? (int)($r['policy_course_id'] ?? 0) : null,     // stage 4; null = not verified yet
+            // Stage 4: the Knowledge article on how to use it (My access links to it). Absent before Database Verification.
+            'knowledge_article' => array_key_exists('knowledge_article_id', $r)
+                ? ($r['knowledge_article_id'] ? ['id' => (int)$r['knowledge_article_id'], 'title' => self::articleTitle($conn, (int)$r['knowledge_article_id'])] : null)
+                : false,
             'is_active'         => (bool)(int)$r['is_active'],
             'groups'            => $groups,
             'forms'             => $forms,
@@ -480,6 +758,7 @@ class AccessServicesService
 
         $groups = array_key_exists('groups', $in) ? self::cleanGroups($conn, $tenantId, $in['groups']) : null;
         if ($groups !== null && !$groups) throw new ServiceError('validation', 'missing_field', 'Add the group that gives this access.');
+        $before = $current ? self::auditSnapshot($conn, $id) : [];
 
         $conn->beginTransaction();
         try {
@@ -496,14 +775,62 @@ class AccessServicesService
                 $id = (int)$conn->lastInsertId();
             }
             if ($groups !== null) self::storeGroups($conn, $id, $groups);
+            // How often it is reviewed: 0 (never), 1, 3, 6 or 12 months; a new service starts at 3.
+            if (self::reviewColReady($conn) && (array_key_exists('review_months', $in) || !$current)) {
+                $rm = (int)($in['review_months'] ?? 3);
+                if (!in_array($rm, [0, 1, 3, 6, 12], true)) throw new ServiceError('validation', 'invalid_field', 'Choose how often it is reviewed.');
+                $conn->prepare('UPDATE access_services SET review_months = ? WHERE id = ?')->execute([$rm, $id]);
+            }
             if (self::grantColReady($conn)) {
                 $conn->prepare('UPDATE access_services SET grant_without_approval = ? WHERE id = ?')->execute([$noApproval, $id]);
+            }
+            // How long access lasts unless the giver picks an end date (stage 4). 0 / '' = until removed.
+            if (self::expiryReady($conn) && array_key_exists('default_days', $in)) {
+                $dd = (int)$in['default_days'] ?: null;
+                if ($dd !== null && !in_array($dd, self::DEFAULT_DAYS, true)) throw new ServiceError('validation', 'invalid_field', 'Choose how long the access lasts.');
+                $conn->prepare('UPDATE access_services SET default_days = ? WHERE id = ?')->execute([$dd, $id]);
+            }
+            // A policy to accept before the access is given (stage 4): an active LMS policy, or none.
+            if (self::policyColReady($conn) && array_key_exists('policy_course_id', $in)) {
+                $pid = (int)$in['policy_course_id'] ?: null;
+                if ($pid !== null && self::policyTitle($conn, $pid) === null) throw new ServiceError('validation', 'invalid_field', 'That policy was not found, or is no longer active.');
+                $conn->prepare('UPDATE access_services SET policy_course_id = ? WHERE id = ?')->execute([$pid, $id]);
+            }
+            // A Knowledge article on how to use it (stage 4). Any article that exists; who may
+            // READ it is decided where it is shown (My access asks portalCanReadArticle()).
+            if (self::kbColReady($conn) && array_key_exists('knowledge_article_id', $in)) {
+                $aid = (int)$in['knowledge_article_id'] ?: null;
+                if ($aid !== null && self::articleTitle($conn, $aid) === null) throw new ServiceError('validation', 'invalid_field', 'That Knowledge article was not found.');
+                $conn->prepare('UPDATE access_services SET knowledge_article_id = ? WHERE id = ?')->execute([$aid, $id]);
+            }
+            // Sensitivity (Access-Module-Design stage 3): high = privileged access. A new service
+            // starts at Access -> Settings' "Starting sensitivity" (default medium).
+            if (self::sensColReady($conn) && (array_key_exists('sensitivity', $in) || !$current)) {
+                $sens = (string)($in['sensitivity'] ?? '');
+                if ($sens === '' && !$current) {
+                    $d = $conn->query("SELECT setting_value FROM system_settings WHERE setting_key = 'access_new_sensitivity'")->fetchColumn();
+                    $sens = in_array($d, ['low', 'medium', 'high'], true) ? $d : 'medium';
+                }
+                if (!in_array($sens, ['low', 'medium', 'high'], true)) throw new ServiceError('validation', 'invalid_field', 'Choose how sensitive the access is.');
+                $conn->prepare('UPDATE access_services SET sensitivity = ? WHERE id = ?')->execute([$sens, $id]);
             }
             $conn->commit();
         } catch (Throwable $e) {
             if ($conn->inTransaction()) $conn->rollBack();
             throw $e;
         }
+        // The audit trail (after the commit): a new service is one 'created' row; an edit, a row
+        // per field that changed.
+        $after = self::auditSnapshot($conn, $id);
+        $rows = [];
+        if (!$current) {
+            $rows[] = ['created', null, $after['name'] ?? $name];
+        } else {
+            foreach ($after as $f => $v) {
+                if (array_key_exists($f, $before) && (string)$before[$f] !== (string)$v) $rows[] = [$f, $before[$f], $v];
+            }
+        }
+        self::audit($conn, $id, $after['name'] ?? $name, $actor->actorId ?: null, $actor->source, $rows);
         return $id;
     }
 
@@ -628,6 +955,7 @@ class AccessServicesService
         if ($s['forms']) throw new ServiceError('conflict', 'in_use', 'A catalogue item gives this service. Choose another on that item first.');
         $conn->prepare('DELETE FROM access_service_groups WHERE service_id = ?')->execute([$id]);
         $conn->prepare('DELETE FROM access_services WHERE id = ?')->execute([$id]);
+        self::audit($conn, $id, $s['name'] ?? null, $actor->actorId ?: null, $actor->source, [['deleted', $s['name'] ?? null, null]]);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -679,6 +1007,7 @@ class AccessServicesService
                 'removal_source' => $g['removal_source'],
                 'removed_reason' => $g['removed_reason'],
                 'created'       => $g['created_datetime'],
+                'ends'          => !empty($g['expires_at']) ? substr((string)$g['expires_at'], 0, 10) : null,   // stage 4
             ];
         }
         $st = $conn->prepare(
@@ -744,12 +1073,19 @@ class AccessServicesService
         $groups = self::groupsFor($conn, [$serviceId])[$serviceId] ?? [];
         if (!$groups) throw new ServiceError('validation', 'invalid_field', 'This access service has no group to add people to.');
 
-        // Already has it (or it is on its way): nothing new, and no second row.
+        // Already has it (or it is on its way, or waiting for its policy): nothing new, and no second row.
         $cur = self::liveGrant($conn, $serviceId, $userId);
-        if ($cur && in_array($cur['state'], ['active', 'adding'], true)) {
+        if ($cur && in_array($cur['state'], ['active', 'adding', 'policy'], true)) {
             return ['grant_id' => (int)$cur['id'], 'ok' => true, 'already' => true];
         }
         $source = in_array($why['source'] ?? '', ['request', 'analyst', 'owner'], true) ? $why['source'] : 'analyst';
+        // Stage 4: when it ends - the giver's date, else the service's "Access lasts", else never.
+        $ends = null;
+        if (self::expiryReady($conn)) {
+            $ends = self::cleanEndDate($why['until'] ?? '');
+            if ($ends === null && !empty($svc['default_days'])) $ends = gmdate('Y-m-d', strtotime('+' . (int)$svc['default_days'] . ' days'));
+        }
+        $waitPolicy = !self::policyAccepted($conn, $svc, $userId);
         $conn->beginTransaction();
         try {
             if ($cur) {
@@ -766,6 +1102,20 @@ class AccessServicesService
                                 VALUES (?, ?, 'adding', ?, ?, ?, ?)")
                      ->execute([$serviceId, $userId, $source, $why['submission_id'] ?? null, $why['by_analyst_id'] ?? null, $why['by_user_id'] ?? null]);
                 $grantId = (int)$conn->lastInsertId();
+            }
+            if (self::expiryReady($conn)) {
+                $conn->prepare('UPDATE access_grants SET expires_at = ?, expiry_reminded_datetime = NULL WHERE id = ?')->execute([$ends ? "$ends 00:00:00" : null, $grantId]);
+            }
+            // Stage 4: a policy to accept first. The access waits (state 'policy', no change to
+            // any group), the policy is assigned to the person in the LMS - so it reaches them
+            // with its reminders - and afterPolicyAccepted() gives the access once they accept.
+            if ($waitPolicy) {
+                $conn->prepare("UPDATE access_grants SET state = 'policy' WHERE id = ?")->execute([$grantId]);
+                $conn->prepare("INSERT IGNORE INTO lms_course_assignments (course_id, target_type, group_id, deadline, assigned_by_id)
+                                VALUES (?, 'user', ?, ?, ?)")
+                     ->execute([(int)$svc['policy_course_id'], $userId, gmdate('Y-m-d 23:59:59', strtotime('+14 days')), $why['by_analyst_id'] ?? null]);
+                $conn->commit();
+                return ['grant_id' => $grantId, 'ok' => true, 'state' => 'policy'];
             }
             $changeIds = self::queueChanges($conn, $grantId, $svc, $groups, $person, 'add', $why);
             $conn->commit();
@@ -791,6 +1141,14 @@ class AccessServicesService
         $grant = $st->fetch(PDO::FETCH_ASSOC);
         if (!$grant) throw new ServiceError('not_found', 'not_found', 'That access was not found.');
         if ($grant['state'] === 'removed') return ['grant_id' => $grantId, 'ok' => true, 'already' => true];
+        // Still waiting for its policy: never added to any group, so there is nothing to undo.
+        if ($grant['state'] === 'policy') {
+            $conn->prepare("UPDATE access_grants SET state = 'removed', removed_datetime = UTC_TIMESTAMP(), removal_source = ?, removed_reason = ?,
+                                   removed_by_analyst_id = ?, removed_by_user_id = ? WHERE id = ?")
+                 ->execute([in_array($why['source'] ?? '', ['analyst', 'owner', 'request', 'review', 'expired'], true) ? $why['source'] : 'analyst',
+                            mb_substr(trim((string)($why['reason'] ?? '')), 0, 500) ?: null, $why['by_analyst_id'] ?? null, $why['by_user_id'] ?? null, $grantId]);
+            return ['grant_id' => $grantId, 'ok' => true, 'state' => 'removed'];
+        }
         $reason = mb_substr(trim((string)($why['reason'] ?? '')), 0, 500);
         if ($reason === '') throw new ServiceError('validation', 'missing_field', 'Say why the access is being removed.');
         $svc = self::loadRow($conn, (int)$grant['service_id']);
@@ -798,7 +1156,9 @@ class AccessServicesService
         $u = $conn->prepare('SELECT id, display_name, email FROM users WHERE id = ?');
         $u->execute([(int)$grant['user_id']]);
         $person = $u->fetch(PDO::FETCH_ASSOC) ?: ['id' => (int)$grant['user_id'], 'display_name' => '#' . (int)$grant['user_id'], 'email' => ''];
-        $source = in_array($why['source'] ?? '', ['analyst', 'owner', 'request'], true) ? $why['source'] : 'analyst';
+        // 'review': an access review decided it (includes/services/access_reviews.php, Access-Module-Design).
+        // 'expired': access for a limited time reached its end date (stage 4, AccessReviewsService::runExpiry()).
+        $source = in_array($why['source'] ?? '', ['analyst', 'owner', 'request', 'review', 'expired'], true) ? $why['source'] : 'analyst';
 
         $conn->beginTransaction();
         try {
@@ -817,6 +1177,90 @@ class AccessServicesService
         foreach ($changeIds as $cid) self::runChange($conn, $cid);
         $state = self::settleGrant($conn, $grantId);
         return ['grant_id' => $grantId, 'ok' => $state !== 'failed', 'state' => $state];
+    }
+
+    /**
+     * One person's access, now and before - the Access section on their People page (stage 4).
+     * $scope: the reader's companies (readerCompanyScope), null = every company. Current first.
+     */
+    public static function forPerson(PDO $conn, int $userId, ?array $scope): array
+    {
+        if (!self::ready($conn)) return [];
+        $sens = self::sensColReady($conn) ? 's.sensitivity' : "'medium'";
+        $s = $conn->prepare("SELECT g.id, g.state, g.source, g.granted_datetime, g.created_datetime, g.removed_datetime, g.removed_reason,
+                                    s.id AS service_id, s.name, s.tenant_id, $sens AS sensitivity
+                               FROM access_grants g JOIN access_services s ON s.id = g.service_id
+                              WHERE g.user_id = ?
+                           ORDER BY (g.state = 'removed'), s.name, g.id DESC");
+        $s->execute([$userId]);
+        $out = [];
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($scope !== null && !in_array((int)$r['tenant_id'], array_map('intval', $scope), true)) continue;
+            $out[] = ['service_id' => (int)$r['service_id'], 'name' => $r['name'], 'sensitivity' => $r['sensitivity'], 'state' => $r['state'],
+                      'source' => $r['source'], 'since' => $r['granted_datetime'] ?: $r['created_datetime'],
+                      'removed' => $r['removed_datetime'], 'reason' => $r['removed_reason']];
+        }
+        return $out;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  Leavers still holding access (Access-Module-Design stage 3)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * People whose account is no longer active but who still have access - the finding
+     * auditors raise most. One entry per person, with each service they still hold, in the
+     * companies the caller can reach.
+     */
+    public static function leaversHolding(PDO $conn, ActorContext $actor): array
+    {
+        if (!self::ready($conn)) return [];
+        $sens = self::sensColReady($conn) ? 's.sensitivity' : "'medium'";
+        $rows = $conn->query(
+            "SELECT g.id AS grant_id, g.user_id, g.granted_datetime, g.source, s.id AS service_id, s.name AS service_name, s.tenant_id, $sens AS sensitivity,
+                    COALESCE(NULLIF(u.display_name, ''), u.email) AS person, u.email
+               FROM access_grants g
+               JOIN users u ON u.id = g.user_id AND u.is_active = 0
+               JOIN access_services s ON s.id = g.service_id
+              WHERE g.state = 'active'
+           ORDER BY person, s.name"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $out = [];
+        foreach ($rows as $r) {
+            if (!self::canReach($actor, (int)$r['tenant_id'])) continue;
+            $uid = (int)$r['user_id'];
+            $out[$uid] ??= ['user_id' => $uid, 'name' => $r['person'], 'email' => $r['email'], 'services' => []];
+            $out[$uid]['services'][] = ['grant_id' => (int)$r['grant_id'], 'service_id' => (int)$r['service_id'], 'name' => $r['service_name'],
+                                        'sensitivity' => $r['sensitivity'], 'since' => $r['granted_datetime'], 'source' => $r['source']];
+        }
+        return array_values($out);
+    }
+
+    /**
+     * Take everything a leaver still has away, each through the service's normal removal
+     * (directory, workflow or a task). Only for someone whose account is no longer active,
+     * and only in services the caller can reach. Returns how many removals were started.
+     * TRAP: Keep at least is not applied - it protects a shared folder from being emptied by
+     * people giving it up, and a leaver keeping access to "keep the folder company" is the
+     * finding itself. The service's Changes tab shows each removal like any other.
+     */
+    public static function removeAllFor(PDO $conn, ActorContext $actor, int $userId, string $reason): array
+    {
+        $u = $conn->prepare('SELECT is_active FROM users WHERE id = ?');
+        $u->execute([$userId]);
+        $active = $u->fetchColumn();
+        if ($active === false) throw new ServiceError('not_found', 'not_found', 'That person was not found.');
+        if ((int)$active === 1) throw new ServiceError('conflict', 'still_active', 'This person\'s account is still active - remove their access service by service.');
+        $reason = trim($reason) !== '' ? $reason : 'Has left';
+        $out = ['started' => 0, 'failed' => 0];
+        foreach (self::leaversHolding($conn, $actor) as $p) {
+            if ($p['user_id'] !== $userId) continue;
+            foreach ($p['services'] as $g) {
+                $r = self::remove($conn, $g['grant_id'], ['source' => 'analyst', 'reason' => $reason, 'by_analyst_id' => $actor->actorId ?: null]);
+                $r['ok'] ? $out['started']++ : $out['failed']++;
+            }
+        }
+        return $out;
     }
 
     /** The person's current (not removed) grant of a service, if any. */
@@ -1063,6 +1507,8 @@ class AccessServicesService
         $st->execute([$grantId]);
         $g = $st->fetch(PDO::FETCH_ASSOC);
         if (!$g) return '';
+        // TRAP: waiting for its policy has no changes yet - without this it would read as 'adding'.
+        if ($g['state'] === 'policy') return 'policy';
         // The changes of the latest action: everything after the last cancel point.
         $st = $conn->prepare("SELECT action, state FROM access_changes WHERE grant_id = ? AND state <> 'cancelled' ORDER BY id DESC");
         $st->execute([$grantId]);
@@ -1365,7 +1811,7 @@ class AccessServicesService
             if ($name === '') $name = (string)$conn->query('SELECT name FROM access_services WHERE id = ' . $serviceId)->fetchColumn();
             $who = [];
             foreach ($conn->query('SELECT id FROM analysts WHERE COALESCE(is_active, 1) = 1')->fetchAll(PDO::FETCH_COLUMN) as $aid) {
-                if (analystHasCapability($conn, (int)$aid, Cap::FORMS_ACCESS_SERVICES)) $who[] = (int)$aid;
+                if (analystHasCapability($conn, (int)$aid, Cap::ACCESS_SERVICES)) $who[] = (int)$aid;
             }
             if (!empty($c['triggered_by_analyst_id'])) $who[] = (int)$c['triggered_by_analyst_id'];
             $what = ($c['action'] ?? 'add') === 'remove' ? 'remove' : 'add';
@@ -1386,6 +1832,43 @@ class AccessServicesService
         } catch (Throwable $e) {
             error_log('[access] tell failure: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * The Access card on Watchtower (Access-Module-Design stage 3): what needs someone to act.
+     * $scopeSql / $scopeArgs: the company filter on alias s (activeTenantReadFilter), '' for none.
+     *   red:   reviews overdue, removals a review decided that have not happened, changes that
+     *          failed and are still failed, leavers still holding access
+     *   amber: services with nobody to own them, privileged access given in the last 7 days
+     * Each figure is its own try: a table Database Verification has not added yet gives 0.
+     */
+    public static function watchtower(PDO $conn, string $scopeSql = '', array $scopeArgs = []): array
+    {
+        $out = ['services' => 0, 'reviews_overdue' => 0, 'removals_open' => 0, 'changes_failed' => 0, 'leavers' => 0,
+                'no_owner' => 0, 'privileged_new' => 0, 'privileged_holders' => 0, 'show' => false];
+        if (!self::ready($conn)) return $out;
+        $n = function (string $sql) use ($conn, $scopeArgs): int {
+            try { $q = $conn->prepare($sql); $q->execute($scopeArgs); return (int)$q->fetchColumn(); } catch (Throwable $e) { return 0; }
+        };
+        $out['services'] = $n("SELECT COUNT(*) FROM access_services s WHERE s.is_active = 1$scopeSql");
+        $out['show'] = $out['services'] > 0;
+        $out['reviews_overdue'] = $n("SELECT COUNT(*) FROM access_review_items i JOIN access_review_campaigns c ON c.id = i.campaign_id JOIN access_services s ON s.id = i.service_id
+                                      WHERE i.state = 'open' AND c.due_date < UTC_DATE()$scopeSql");
+        $out['removals_open'] = $n("SELECT COUNT(*) FROM access_review_decisions d JOIN access_services s ON s.id = d.service_id
+                                     WHERE d.decision = 'remove' AND COALESCE(d.removal_state, 'pending') <> 'done'$scopeSql");
+        $out['changes_failed'] = $n("SELECT COUNT(*) FROM access_changes c JOIN access_services s ON s.id = c.service_id WHERE c.state = 'failed'$scopeSql");
+        $out['leavers'] = $n("SELECT COUNT(DISTINCT g.user_id) FROM access_grants g JOIN users u ON u.id = g.user_id AND u.is_active = 0
+                               JOIN access_services s ON s.id = g.service_id WHERE g.state = 'active'$scopeSql");
+        $out['no_owner'] = $n("SELECT COUNT(*) FROM access_services s
+                           LEFT JOIN users ou ON ou.id = s.owner_user_id LEFT JOIN knowledge_user_groups og ON og.id = s.owner_group_id
+                               WHERE s.is_active = 1 AND COALESCE(ou.is_active, 0) = 0 AND COALESCE(og.is_active, 0) = 0$scopeSql");
+        if (self::sensColReady($conn)) {
+            $out['privileged_new'] = $n("SELECT COUNT(DISTINCT g.user_id) FROM access_grants g JOIN access_services s ON s.id = g.service_id
+                                          WHERE s.sensitivity = 'high' AND g.state IN ('active', 'adding') AND g.granted_datetime >= UTC_TIMESTAMP() - INTERVAL 7 DAY$scopeSql");
+            $out['privileged_holders'] = $n("SELECT COUNT(DISTINCT g.user_id) FROM access_grants g JOIN access_services s ON s.id = g.service_id
+                                              WHERE s.sensitivity = 'high' AND g.state = 'active'$scopeSql");
+        }
+        return $out;
     }
 
     /** Failed changes in the last 24 hours, for Watchtower: [count, last service name, last message]. */

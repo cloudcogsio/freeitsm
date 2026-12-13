@@ -7,6 +7,10 @@
  * GET  ?action=list[&company_id=]      -> { success, ready, services, companies, groups, teams, people_groups, forms, writes }
  * GET  ?action=people&company_id=&q=   -> { success, people: [{id, name, email}] } - the owner / deputy / Add pickers
  * GET  ?action=members&id=             -> { success, service, grants, changes }
+ * GET  ?action=history&id=             -> { success, ready, history: [{field, old, new, by, source, when}] } - the audit trail
+ * GET  ?action=leavers                 -> { success, leavers: [{user_id, name, email, services: [...]}] } - left, still holding access
+ * POST { action: 'remove_all', user_id, reason }        -> { success, started, failed } - everything a leaver still has
+ * POST { action: 'set_end', grant_id, until }           -> { success } - when one person's access ends ('' = until removed)
  * POST { action: 'save', id?, name, description, tenant_id, owner_user_id, owner_group_id, deputy_user_id,
  *        is_active, groups: [{id?, method, directory_group_id, label, manual_team_id}] } -> { success, id }
  * POST { action: 'delete', id }
@@ -15,7 +19,7 @@
  * POST { action: 'retry' | 'done' | 'cancel', change_id, note? }
  *
  * Everything but `options` needs Forms -> Settings -> Access services
- * (Cap::FORMS_ACCESS_SERVICES): it shows who has what, and it changes directory groups.
+ * (Cap::ACCESS_SERVICES): it shows who has what, and it changes directory groups.
  * An analyst's Add / Remove is the reason on record (rule 2 of the design).
  */
 session_start(['read_and_close' => true]);
@@ -26,7 +30,9 @@ require_once '../../includes/services/access_services.php';
 
 header('Content-Type: application/json');
 if (!isset($_SESSION['analyst_id'])) { echo json_encode(['success' => false, 'error' => 'Not authenticated']); exit; }
-requireModuleAccessJson('forms');
+// The form designer's "Give access to" list (action=options) is read from Forms; managing
+// services is the Access module's (Access-Module-Design) - gated again below.
+requireAnyModuleAccessJson(['access', 'forms']);
 
 try {
     $conn = connectToDatabase();
@@ -44,7 +50,8 @@ try {
         exit;
     }
 
-    requireCapabilityJson(Cap::FORMS_ACCESS_SERVICES);
+    requireModuleAccessJson('access');
+    requireCapabilityJson(Cap::ACCESS_SERVICES);
     if (!$ready) {
         echo json_encode(['success' => true, 'ready' => false, 'services' => []]);
         exit;
@@ -65,7 +72,13 @@ try {
             'groups'        => AccessServicesService::groupChoices($conn),
             'teams'         => array_map(fn($t) => ['id' => (int)$t['id'], 'name' => $t['name']], $teams),
             'people_groups' => array_map(fn($g) => ['id' => (int)$g['id'], 'name' => $g['name']], $peopleGroups),
+            'policies'      => AccessServicesService::policyChoices($conn),   // stage 4: a policy to accept first
             'forms'         => array_map(fn($f) => ['id' => (int)$f['id'], 'title' => $f['title']], $forms),
+            // A new service's sensitivity until someone picks another (Access -> Settings).
+            'new_sensitivity' => (function () use ($conn) {
+                $v = $conn->query("SELECT setting_value FROM system_settings WHERE setting_key = 'access_new_sensitivity'")->fetchColumn();
+                return in_array($v, ['low', 'medium', 'high'], true) ? $v : 'medium';
+            })(),
         ]);
         exit;
     }
@@ -97,6 +110,20 @@ try {
         exit;
     }
 
+    // Leavers still holding access (stage 3) - the Leavers page and the Watchtower card's link.
+    if ($method === 'GET' && $action === 'leavers') {
+        echo json_encode(['success' => true, 'leavers' => AccessServicesService::leaversHolding($conn, $actor)]);
+        exit;
+    }
+
+    // The service's audit trail (History tab). load() first: the company check.
+    if ($method === 'GET' && $action === 'history') {
+        $sid = (int)($_GET['id'] ?? 0);
+        AccessServicesService::load($conn, $actor, $sid);
+        echo json_encode(['success' => true, 'ready' => AccessServicesService::auditReady($conn), 'history' => AccessServicesService::auditTrail($conn, $sid)]);
+        exit;
+    }
+
     if ($method !== 'POST') throw new ServiceError('validation', 'bad_request', 'Unknown action');
     csrfRequireWriteMethod();
     $by = ['by_analyst_id' => (int)$_SESSION['analyst_id']];
@@ -105,13 +132,25 @@ try {
         case 'save':
             echo json_encode(['success' => true, 'id' => AccessServicesService::save($conn, $actor, $in)]);
             break;
+        case 'set_end':
+            // When one person's access ends (stage 4); until '' = until removed. load(): the company check.
+            $g = $conn->prepare('SELECT service_id FROM access_grants WHERE id = ?');
+            $g->execute([(int)($in['grant_id'] ?? 0)]);
+            AccessServicesService::load($conn, $actor, (int)$g->fetchColumn());
+            AccessServicesService::setEnd($conn, (int)$in['grant_id'], (string)($in['until'] ?? ''), ['analyst' => $actor->actorId ?: null]);
+            echo json_encode(['success' => true]);
+            break;
+        case 'remove_all':
+            echo json_encode(['success' => true] + AccessServicesService::removeAllFor($conn, $actor, (int)($in['user_id'] ?? 0), (string)($in['reason'] ?? '')));
+            break;
         case 'delete':
             AccessServicesService::delete($conn, $actor, (int)($in['id'] ?? 0));
             echo json_encode(['success' => true]);
             break;
         case 'grant':
             AccessServicesService::load($conn, $actor, (int)($in['service_id'] ?? 0));   // the company check
-            $r = AccessServicesService::grant($conn, (int)$in['service_id'], (int)($in['user_id'] ?? 0), ['source' => 'analyst'] + $by);
+            // 'until': an end date (stage 4); empty = the service's "Access lasts", else until removed.
+            $r = AccessServicesService::grant($conn, (int)$in['service_id'], (int)($in['user_id'] ?? 0), ['source' => 'analyst', 'until' => (string)($in['until'] ?? '')] + $by);
             echo json_encode(['success' => true] + $r);
             break;
         case 'remove':

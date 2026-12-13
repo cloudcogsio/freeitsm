@@ -304,6 +304,10 @@ return [
             'name' => 'Formulários',
             'description' => 'Crie formulários personalizados e veja envios',
         ],
+        'access' => [
+            'name' => 'Acesso',
+            'description' => 'Quem tem acesso a quê - serviços de acesso, seus responsáveis e os grupos do diretório por trás deles',
+        ],
         'contracts' => [
             'name' => 'Contratos',
             'description' => 'Gerencie fornecedores, contatos e contratos',
@@ -807,6 +811,9 @@ return [
         'new_password' => 'Nova senha',
         'confirm_password' => 'Confirmar nova senha',
         'submit' => 'Alterar senha',
+        'managed_sso' => 'Você entra no FreeITSM com single sign-on, por isso sua senha não é gerenciada aqui. Para alterá-la, siga o processo habitual de senhas da sua organização.',
+        'managed_directory' => 'Você entra no FreeITSM com a conta de diretório da sua organização, por isso sua senha não é gerenciada aqui. Para alterá-la, siga o processo habitual de senhas da sua organização.',
+        'managed_badge' => 'Não aqui',
     ],
     'mfa_modal' => [
         'title' => 'Autenticação multifator',

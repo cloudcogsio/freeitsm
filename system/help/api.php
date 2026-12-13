@@ -122,6 +122,25 @@ require __DIR__ . '/_top.php';
     <div class="help-note"><strong>People's details are their own tick.</strong> <em>"Who is Jane Smith?"</em> (person_summary) answers with a person's job, department, manager, email and phone, and what they have - tickets, assets, licences, courses, projects. That is personal data leaving FreeITSM for the AI app's provider, so it needs <strong>people_details</strong>, which is off on every key until you tick it and is not ticked by Select all. Tick it only for an app your organisation allows to hold personal data. Without it the tool is simply not offered. The same tick covers starters, movers and leavers (<em>"who starts on Monday?"</em>, <em>"what is left for the leaver on Friday?"</em>) - joining and leaving are personal too. Tasks and software licences need no extra tick.</div>
 </div>
 
+<!-- MCP sign-in (6.6.0, MCP-OAuth-Design stages 1+2) -->
+<div class="help-section" id="mcp-signin">
+    <div class="help-section-header"><?php echo helpSectionNum('mcp-signin'); ?>
+        <div>
+            <h3>MCP sign-in - connecting an AI app without a key</h3>
+            <p>Instead of copying a key into an AI app, a person can connect the app by <strong>signing in to FreeITSM</strong>. The app opens a FreeITSM page that says which app is asking and what it will be able to read; the person clicks <strong>Allow</strong> and the app is connected - as them, with their modules and companies, read-only like every MCP key.</p>
+        </div>
+    </div>
+    <div class="help-steps">
+        <div class="help-step"><span class="help-step-num">1</span><div><strong>Switch it on.</strong> System &gt; API &gt; <strong>MCP sign-in</strong>, tick <em>Let people sign in to FreeITSM from AI apps</em>, Save. It is off until you do, and needs FreeITSM to be reached over HTTPS (a test install on localhost is allowed). Keys keep working either way.</div></div>
+        <div class="help-step"><span class="help-step-num">2</span><div><strong>Give people the permission.</strong> Only someone with <em>Connect AI apps to FreeITSM</em> (System &gt; Roles, under Reporting) can connect an app. Nobody has it until you give it.</div></div>
+        <div class="help-step"><span class="help-step-num">3</span><div><strong>Choose what an app may be offered.</strong> The same choices as a key's ticks. The read-only tools are always included; ticket text, ticket messages and people's details are offered on the consent page only if you tick them here - the risks in the notes above apply just the same.</div></div>
+        <div class="help-step"><span class="help-step-num">4</span><div><strong>Give people the address.</strong> The tab shows the address to give an AI app (it ends <code>/api/mcp/</code>). The app finds the sign-in page by itself.</div></div>
+    </div>
+    <p><strong>Which apps may connect.</strong> By default any app that identifies itself (it publishes a small document about itself at an HTTPS address, which FreeITSM reads); the person sees exactly which app on the consent page. Choose <em>Only apps I have approved</em> to allow only the apps in the list, and approve them there. An app whose instructions ask for a <em>client ID</em> is added by hand under <strong>Apps</strong>, with its return addresses. <strong>Block</strong> stops one app under either choice: everyone's connection to it ends, and it cannot connect again until you press <strong>Unblock</strong> - <strong>Delete</strong> only removes it from the list, and an app that identifies itself comes straight back the next time someone connects it.</p>
+    <p><strong>How long a connection lasts.</strong> An app's access lasts 15 minutes (you can change it) and the app renews it by itself, so a stolen access token is soon useless; a connection that is not used for 30 days ends. It stops working at once if the person loses the permission or is made inactive, changes or resets their password, or an administrator resets it - or when they or an administrator press <strong>End</strong>. Everyone sees and ends their own connections in <strong>Preferences &gt; Connected apps</strong>; you see everyone's under <strong>Connections</strong>.</p>
+    <div class="help-note"><strong>People are told.</strong> Out of the box, FreeITSM emails a person when an app is connected to their account, with a link to Connected apps - so a connection they did not make does not go unnoticed. Every connection and every ending is recorded in the system log, and so is a renewal token used twice (FreeITSM then ends that connection, in case the token was stolen). Every failed attempt is logged with its address, and guesses - an unknown code, token or app, a wrong PKCE verifier - count towards the same address ban as bad API keys (<a href="#threats">Threat protection</a>): too many and the address is refused by the API, MCP and sign-in alike, and you are told. An app sending an expired token in normal use does not count.</div>
+</div>
+
 <!-- 8. Safety -->
 <!-- Where and when (5.1.0, GH #287) -->
 <div class="help-section" id="restrict">
@@ -151,7 +170,7 @@ require __DIR__ . '/_top.php';
         <tbody>
             <tr><td>Many document downloads</td><td>Alert, then refuse downloads until the hour has passed - or switch the key off</td><td>Alert at 50 files or 500 MB an hour; stop at 200 files or 2 GB</td></tr>
             <tr><td>Probing - a key refused again and again (403 or 404)</td><td>Alert, then switch the key off</td><td>Alert at 20, off at 100, in 10 minutes</td></tr>
-            <tr><td>Key guessing - an address sending missing or wrong keys</td><td>Block that address from the API for a while, and alert</td><td>50 bad keys in 15 minutes blocks it for 15 minutes</td></tr>
+            <tr><td>Key guessing - an address sending missing or wrong keys, or guessing at MCP sign-in (unknown codes, tokens or apps, wrong PKCE verifiers)</td><td>Block that address from the API, MCP and MCP sign-in for a while, and alert</td><td>50 bad keys in 15 minutes blocks it for 15 minutes</td></tr>
             <tr><td>A key used from an address it has not used in 30 days</td><td>Alert - never a block</td><td>Bell and email</td></tr>
             <tr><td>A key used from an address or at a time it may not</td><td>Refuse (or alert only, for hours), and alert</td><td>Set per key</td></tr>
             <tr><td>A key that acts as an administrator</td><td>Allowed with a warning, allowed only with allowed addresses, or not allowed - checked on every request, so an analyst made an administrator later is caught too</td><td>Allowed (with a warning)</td></tr>
