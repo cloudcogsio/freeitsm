@@ -71,6 +71,10 @@ enum Cap: string
     // Competency tests hold candidates' names, emails and scores - people who
     // are not staff - so they are their own, sensitive grant, not part of LMS_MANAGE.
     case LMS_TESTS  = 'lms.competency_tests';
+    // A SCORM package's code runs as FreeITSM for everyone who opens the course
+    // (includes/lms_content.php), so uploading one is its own grant, administrators
+    // only unless a role is given it - and NOT part of LMS_MANAGE ('outside_umbrella').
+    case LMS_SCORM_UPLOAD = 'lms.scorm_upload';
 
     // ---- Asset Management --------------------------------------------------
     // One per settings tab. The point of the split is visible here: VCENTER and
@@ -589,7 +593,9 @@ function capRegistry(): array
                 'sensitive' => !empty($action['sensitive']),
                 'label'     => $action['grant'] ?? $cap,
                 'restrict'  => $action['restrict'] ?? null,   // ['setting' => key, 'value' => v]; null = always restricted
-                // Granted only on its own: the module's "manage everything" does not include it.
+                // TRAP: a power the module's umbrella must NOT carry (uploading code that
+                // runs as FreeITSM). capExpandUmbrellas() skips it, so "Manage the LMS"
+                // does not quietly include it.
                 'outside_umbrella' => !empty($action['outside_umbrella']),
             ];
         }
@@ -738,9 +744,10 @@ function capExpandUmbrellas(array $held): array
     foreach ($held as $key) {
         $meta = capRegistry()[$key] ?? null;
         if ($meta && !empty($meta['umbrella'])) {
-            // Not what the module marks 'outside_umbrella': that is granted only on its own.
-            $expanded = array_merge($expanded, array_filter(capsForModule($meta['module']),
-                fn($k) => empty(capRegistry()[$k]['outside_umbrella'])));
+            $expanded = array_merge($expanded, array_filter(
+                capsForModule($meta['module']),
+                fn($k) => empty(capRegistry()[$k]['outside_umbrella'])   // granted on its own only
+            ));
         }
     }
     return array_values(array_unique($expanded));
