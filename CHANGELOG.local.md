@@ -14,7 +14,6 @@ When publishing to the website, move entries from **Unpublished** to the **Publi
 
 | ID   | Module            | Type        | Description |
 |------|-------------------|-------------|-------------|
-| 3530 | System            | Fix         | **System -> Modules showed module names as keys** ("War-room", "Lms", "Cmdb", "Morning-checks") in Availability and the access table: `api/system/get_module_access.php` never loaded translations, so `getModuleRegistry()` fell back to `ucfirst(<key>)`. It now loads them (`I18n::initFromSession()`), with a TRAP comment. Found while taking screenshots for the only-what-you-use deep dive. |
 
 
 
@@ -1167,6 +1166,24 @@ When publishing to the website, move entries from **Unpublished** to the **Publi
 | 317 | Tasks             | Fix         | **Drag-reorder drop indicator invisible in scrolling board columns.** The purple line that shows where a dragged card will land vanished whenever its column had enough cards to scroll. Cause: `.board-cards` is a `flex-direction:column` container and the `.drop-indicator` is an empty `<div>` &mdash; so its min-content height is 0, and when the column overflowed, flexbox's `flex-shrink` compressed the indicator to 0px (the cards resist because their text gives them a min-content height; the empty indicator does not). Fixed by adding `flex-shrink:0` to `.drop-indicator` (and to `.task-card` for good measure, so cards can never be squished either). `tasks.css` bumped to `?v=6`. |
 
 ## Published
+
+### 6.7.0 - 14 December 2026
+
+| ID   | Module            | Type        | Description |
+|------|-------------------|-------------|-------------|
+| 3537 | System | Fix | Analysts leaving: the lifecycle map knows the 6.6.0 columns (MCP OAuth codes, tokens and clients; Access review and audit trail), so tests/analyst-lifecycle.php passes again and those rows are handled when an analyst is anonymised or deleted.
+| 3536 | Tickets | Feature | Reply and forward drafts: what an analyst writes is kept while they type and when they close the window, and Reply or Forward on the same ticket brings it back with Discard; one per analyst, ticket and mode, only the author sees it, sending deletes it; Tickets -> Settings -> General -> Drafts (on by default) (GH #563).
+| 3535 | Forms | Feature | Who can request this form: a catalogue form can be limited to groups imported from Microsoft Entra ID or Active Directory as well as to people groups, with a filter for long lists; somebody in any chosen group of either kind may request it, and a group that leaves the import matches nobody (GH #547).
+| 3534 | System | Fix | Cost centres and Accounts import what they previewed: Preview keeps a copy of the file and Import sends that copy, and a file saved again after it was chosen now says "choose it again" by name instead of a bare "The import failed" (GH #557).
+
+### 6.6.2 - 14 December 2026
+
+| ID   | Module            | Type        | Description |
+|------|-------------------|-------------|-------------|
+| 3533 | System            | Improvement | **A recovery switch for when single sign-on locks everyone out** (GH #561): `FREEITSM_FORCE_LOCAL_LOGIN` in `db_config.php`, or `FREEITSM_FORCE_LOCAL_LOGIN=1` in the Docker environment (`docker/config.php`), opens the login page on the password form and lets any ACTIVE ADMINISTRATOR sign in with their FreeITSM password, even one moved onto single sign-on. Lockout and IP ban still apply; nobody else gains anything. System -> Security overview warns while it is on. New `includes/local_login_recovery.php`; listed in `includes/config_requirements.php`, `db_config.sample.php` and `docker-compose.yml`. |
+| 3532 | System            | Improvement | **Switching off Allow local login says how to get back in** (GH #561): System -> Single Sign-On shows the `login?local=1` address and how many active administrators can still use a FreeITSM password while the switch is off, asks before saving it off, and turns red when none can. System -> Security overview warns when local login is off and no administrator has a password to use. 7 strings in 22 locales. |
+| 3531 | System            | Fix         | **An Analyst group could lock every analyst out** (GH #561): saving an Analyst group on an OpenID Connect provider that has never sent a single group is now refused, with the fix (Entra: Token configuration -> Add groups claim). With no groups arriving, nobody matched and every analyst was refused. Only a new or changed value is checked, so a working provider is never blocked on re-save. Test `tests/sso-lockout-recovery.php` (19 checks, scratch database). |
+| 3530 | System            | Fix         | **System -> Modules showed module names as keys** ("War-room", "Lms", "Cmdb", "Morning-checks") in Availability and the access table: `api/system/get_module_access.php` never loaded translations, so `getModuleRegistry()` fell back to `ucfirst(<key>)`. It now loads them (`I18n::initFromSession()`), with a TRAP comment. Found while taking screenshots for the only-what-you-use deep dive. |
 
 ### 6.6.1 - 14 December 2026
 
