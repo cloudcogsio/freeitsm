@@ -2243,9 +2243,9 @@ function renderEmailList() {
         const countBadge = emailCount > 1 ? `<span class="email-count-badge">${emailCount}</span>` : '';
         const ticketId = email.ticket_id || email.id;
         const trashActions = inTrash ? `
-                <div style="display:flex;gap:8px;margin-top:7px;">
-                    <button onclick="event.stopPropagation(); restoreTicketFromTrash(${ticketId})" style="font-size:var(--font-size-xs, 11px);padding:3px 9px;border:1px solid #c8d6cf;background:#eefaf2;color:#1b7a43;border-radius:4px;cursor:pointer;">↩ Restore</button>
-                    <button onclick="event.stopPropagation(); permanentlyDeleteFromTrash(${ticketId}, ${jsArg(email.ticket_number || '')})" style="font-size:var(--font-size-xs, 11px);padding:3px 9px;border:1px solid #e6c4c4;background:#fdeceb;color:#b71c1c;border-radius:4px;cursor:pointer;">✕ Delete forever</button>
+                <div style="display:flex;gap:var(--space-2, 8px);margin-top:7px;">
+                    <button onclick="event.stopPropagation(); restoreTicketFromTrash(${ticketId})" style="font-size:var(--font-size-xs, 11px);padding:3px 9px;border:1px solid #c8d6cf;background:#eefaf2;color:#1b7a43;border-radius:var(--radius-sm, 4px);cursor:pointer;">↩ Restore</button>
+                    <button onclick="event.stopPropagation(); permanentlyDeleteFromTrash(${ticketId}, ${jsArg(email.ticket_number || '')})" style="font-size:var(--font-size-xs, 11px);padding:3px 9px;border:1px solid #e6c4c4;background:#fdeceb;color:#b71c1c;border-radius:var(--radius-sm, 4px);cursor:pointer;">✕ Delete forever</button>
                 </div>` : '';
         // Reserve a slot for the SLA dot; populated asynchronously by loadInboxSlaIndicators()
         // once the batch endpoint responds. Stays empty (and invisible) for tickets without SLA.
@@ -3519,7 +3519,7 @@ function displayEmail(email, recordings) {
     // Delete forever instead of the usual workflow actions.
     const isTrashed = !!email.deleted_datetime;
     const trashBanner = isTrashed ? `
-        <div style="background:#fdeceb;border:1px solid #e6c4c4;border-radius:8px;padding:12px 16px;margin:0 0 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="background:#fdeceb;border:1px solid #e6c4c4;border-radius:var(--radius-lg, 8px);padding:var(--space-3, 12px) var(--space-4, 16px);margin:0 0 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
             <span style="font-size:var(--font-size-2xl, 18px);">🗑️</span>
             <span style="color:#b71c1c;font-weight:600;flex:1;min-width:180px;">This ticket is in the trash — its actions are disabled until you restore it.</span>
             <button onclick="restoreTicketFromTrash(${email.ticket_id})" style="font-size:var(--font-size-md, 13px);padding:6px 14px;border:1px solid #c8d6cf;background:#eefaf2;color:#1b7a43;border-radius:5px;cursor:pointer;font-weight:600;">↩ Restore</button>
@@ -4789,7 +4789,7 @@ function renderEscalateAttachments(files) {
 
     const sending = files.filter(f => !f.skip_reason).length;
     box.innerHTML =
-        '<div style="font-size:var(--font-size-sm, 12px);font-weight:600;color:var(--text);margin-bottom:4px;">'
+        '<div style="font-size:var(--font-size-sm, 12px);font-weight:600;color:var(--text);margin-bottom:var(--space-1, 4px);">'
         + escapeHtml(t('tickets.tracker.attach_heading').replace('{count}', sending)) + '</div>'
         + '<ul style="margin:0;padding-left:18px;font-size:var(--font-size-sm, 12px);color:var(--text-muted);">' + rows + '</ul>';
     box.style.display = '';
@@ -4810,11 +4810,11 @@ function renderEscalateConfidential(isConfidential) {
     }
     if (!box) return;
     if (!isConfidential) { box.style.display = 'none'; box.innerHTML = ''; return; }
-    box.style.cssText = 'margin:10px 0;padding:10px 12px;border-radius:6px;font-size:var(--font-size-md, 13px);line-height:1.45;'
+    box.style.cssText = 'margin:10px 0;padding:10px var(--space-3, 12px);border-radius:var(--radius-md, 6px);font-size:var(--font-size-md, 13px);line-height:1.45;'
         + 'background:var(--warning-bg,#fff4ce);border:1px solid var(--warning-border,#f0d78c);color:var(--warning-text,#6b5900);';
     box.innerHTML = '<strong>' + escapeHtml(t('tickets.tracker.confidential_title')) + '</strong><br>'
         + escapeHtml(t('tickets.tracker.confidential_body'))
-        + '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600;">'
+        + '<label style="display:flex;gap:var(--space-2, 8px);align-items:center;margin-top:var(--space-2, 8px);font-weight:600;">'
         + '<input type="checkbox" id="escConfidentialOk"> ' + escapeHtml(t('tickets.tracker.confidential_confirm')) + '</label>';
 }
 
@@ -5157,6 +5157,9 @@ function renderChannelComposer(ticketId) {
                 <button class="action-btn" onclick="aiSummariseChannel(${ticketId})" title="${escapeHtml(Tc('summarise_title'))}">
                     <span class="action-btn-icon">📝</span><span>${escapeHtml(Tc('summarise'))}</span>
                 </button>
+                ${window.SEND_AND_WAIT ? `<button class="action-btn" id="channelSendWaitBtn" onclick="sendChannelMessage(${ticketId}, true)">
+                    <span class="action-btn-icon">⏳</span><span>${escapeHtml(t('tickets.reply_modal.send_and_set', { status: window.SEND_AND_WAIT.name }))}</span>
+                </button>` : ''}
                 <button class="action-btn action-btn-primary" id="channelSendBtn" onclick="sendChannelMessage(${ticketId})">
                     <span class="action-btn-icon">📤</span><span>${escapeHtml(Tc('send'))}</span>
                 </button>
@@ -5285,14 +5288,14 @@ async function sendChannelTemplate(ticketId) {
 }
 
 // Send the analyst's reply out over the ticket's channel.
-async function sendChannelMessage(ticketId) {
-    return trackTicketWrite(() => sendChannelMessageNow(ticketId));
+async function sendChannelMessage(ticketId, andWait = false) {
+    return trackTicketWrite(() => sendChannelMessageNow(ticketId, andWait === true));
 }
 
 /** Send the analyst's reply out over the ticket's channel. The body of sendChannelMessage(), counted as one write by trackTicketWrite(). */
-async function sendChannelMessageNow(ticketId) {
+async function sendChannelMessageNow(ticketId, andWait = false) {
     const ta = document.getElementById('channelComposerText');
-    const btn = document.getElementById('channelSendBtn');
+    const btn = document.getElementById(andWait ? 'channelSendWaitBtn' : 'channelSendBtn');
     if (!ta) return;
     const body = ta.value.trim();
     if (!body) { showToast(Tc('type_message_first'), 'error'); return; }
@@ -5304,13 +5307,17 @@ async function sendChannelMessageNow(ticketId) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
-            body: JSON.stringify({ ticket_id: ticketId, body })
+            body: JSON.stringify({ ticket_id: ticketId, body, send_and_wait: andWait ? 1 : 0 })   // GH #560
         });
         const data = await res.json();
         if (data.success) {
             ta.value = '';
             showToast(Tc('message_sent'), 'success');
             loadCorrespondenceThread(ticketId);
+            // GH #560: the status (or owner) may have changed - refresh the ticket.
+            if (data.after && (data.after.status_set || data.after.owner_set) && typeof selectEmail === 'function' && selectedEmailId) {
+                selectEmail(selectedEmailId, {refresh: true});
+            }
         } else {
             showToast(Tc('could_not_send', { error: data.error || Tc('unknown_error') }), 'error');
         }
@@ -6448,7 +6455,7 @@ function refreshCurrentView() {
  */
 function requesterDialHtml(email) {
     return (email.requester_dial || []).map(d =>
-        ` · ${escapeHtml(d.number)} <a class="phone-dial" style="margin-left:4px;font-size:var(--font-size-sm, 12px);font-weight:600;white-space:nowrap" href="${escapeHtml(d.href)}"`
+        ` · ${escapeHtml(d.number)} <a class="phone-dial" style="margin-left:var(--space-1, 4px);font-size:var(--font-size-sm, 12px);font-weight:600;white-space:nowrap" href="${escapeHtml(d.href)}"`
         + (/^https:/i.test(d.href) ? ' target="_blank" rel="noopener"' : '')
         + ` title="${escapeHtml(t('common.phone_dial.call_title', { number: d.number }))}">${escapeHtml(t('common.phone_dial.call'))}</a>`
     ).join('');
@@ -8481,6 +8488,7 @@ function openReplyModal(fromEmail) {
     applyDefaultSignature();
     setReplyCleanupVisibility('reply');
     syncReplyFromFiles();   // GH #397
+    syncSendAndWaitButton();   // GH #560
     document.getElementById('emailModal').classList.add('active');
     // Tell colleagues we're writing, and show their warning if they already are.
     setPresenceComposing(true);
@@ -8546,6 +8554,7 @@ function openForwardModal(fromEmail) {
     applyDefaultSignature();
     setReplyCleanupVisibility('forward');
     syncReplyFromFiles();   // GH #397
+    syncSendAndWaitButton();   // GH #560
     document.getElementById('emailModal').classList.add('active');
     setPresenceComposing(true);
     renderComposerCollisionWarning();
@@ -9420,6 +9429,12 @@ function selectEmailByTicketId(ticketId) {
 
 let replyTemplateCache = null;
 let saveReplyTemplateMode = { mode: 'new', id: null };
+// GH #565 / #564: what came with the list - the departments, the open ticket's own
+// department, and whether suggestions are switched on (Database Verification done).
+let replyTemplateMeta = { departments: [], ticket_department_id: null, suggestions_ready: false };
+// The folded "Other departments" group - stays as the analyst left it while the page is open.
+let replyTplOthersOpen = false;
+let suggestReplyTemplateId = null;
 
 /**
  * Returns the analyst's reply templates (shared and personal) from get_reply_templates.php, cached unless `force` is true.
@@ -9430,9 +9445,16 @@ let saveReplyTemplateMode = { mode: 'new', id: null };
 async function loadReplyTemplatesForPicker(force = false) {
     if (replyTemplateCache && !force) return replyTemplateCache;
     try {
-        const res = await fetch(API_BASE + 'get_reply_templates.php');
+        // GH #565: the open ticket, so the server can say which department it is in.
+        const tid = currentEmail && currentEmail.ticket_id ? '?ticket_id=' + encodeURIComponent(currentEmail.ticket_id) : '';
+        const res = await fetch(API_BASE + 'get_reply_templates.php' + tid);
         const data = await res.json();
         replyTemplateCache = data.success ? data.templates : [];
+        replyTemplateMeta = {
+            departments: (data.success && data.departments) || [],
+            ticket_department_id: data.success ? (data.ticket_department_id ?? null) : null,
+            suggestions_ready: !!(data.success && data.suggestions_ready),
+        };
     } catch (e) {
         replyTemplateCache = [];
     }
@@ -9486,8 +9508,27 @@ function renderReplyTemplateMenu() {
     const shared = (replyTemplateCache || []).filter(t => t.scope === 'shared');
     const mine   = (replyTemplateCache || []).filter(t => t.scope === 'mine');
 
+    // GH #565: a shared template for every ticket, or for this ticket's department,
+    // comes first; the rest are folded under "Other departments" - never hidden
+    // (decided with @bigtrodat: still reachable when a ticket is in the wrong place).
+    const ticketDept = replyTemplateMeta.ticket_department_id;
+    const forHere = tpl => !(tpl.department_ids || []).length || (ticketDept !== null && tpl.department_ids.includes(Number(ticketDept)));
+    const sharedHere  = shared.filter(forHere);
+    const sharedOther = shared.filter(tpl => !forHere(tpl));
+    const deptName = id => { const d = (replyTemplateMeta.departments || []).find(x => Number(x.id) === Number(id)); return d ? d.name : ''; };
+    const sharedRow = tpl => `
+            <div class="reply-tpl-menu-row">
+                <button type="button" class="reply-tpl-insert" onclick="insertReplyTemplate(${tpl.id})" title="${escapeHtml(tpl.name)}">${escapeHtml(tpl.name)}</button>
+            </div>`;
+    const otherRow = tpl => `
+            <div class="reply-tpl-menu-row">
+                <button type="button" class="reply-tpl-insert" onclick="insertReplyTemplate(${tpl.id})" title="${escapeHtml(tpl.name)}">${escapeHtml(tpl.name)}<span class="reply-tpl-dept">${escapeHtml((tpl.department_ids || []).map(deptName).filter(Boolean).join(', '))}</span></button>
+            </div>`;
+
     const editIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
     const binIcon  = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+    // GH #564: "share with everyone" - people arrow, for Suggest.
+    const shareIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>';
 
     let html = '';
 
@@ -9495,10 +9536,13 @@ function renderReplyTemplateMenu() {
     if (shared.length === 0) {
         html += '<div class="reply-tpl-menu-empty">' + escapeHtml(t('tickets.reply_modal.templates_none_team')) + '</div>';
     } else {
-        html += shared.map(tpl => `
-            <div class="reply-tpl-menu-row">
-                <button type="button" class="reply-tpl-insert" onclick="insertReplyTemplate(${tpl.id})" title="${escapeHtml(tpl.name)}">${escapeHtml(tpl.name)}</button>
-            </div>`).join('');
+        html += sharedHere.map(sharedRow).join('');
+        if (sharedOther.length) {
+            html += `<button type="button" class="reply-tpl-others-toggle" aria-expanded="${replyTplOthersOpen ? 'true' : 'false'}" onclick="event.stopPropagation(); toggleReplyTplOthers()">
+                        <span class="reply-tpl-chevron">${replyTplOthersOpen ? '&#9662;' : '&#9656;'}</span> ${escapeHtml(t('tickets.reply_modal.templates_other_departments').replace('%d', sharedOther.length))}
+                     </button>`;
+            if (replyTplOthersOpen) html += '<div class="reply-tpl-others">' + sharedOther.map(otherRow).join('') + '</div>';
+        }
     }
 
     html += '<div class="reply-tpl-menu-sep"></div>';
@@ -9509,6 +9553,9 @@ function renderReplyTemplateMenu() {
         html += mine.map(tpl => `
             <div class="reply-tpl-menu-row">
                 <button type="button" class="reply-tpl-insert" onclick="insertReplyTemplate(${tpl.id})" title="${escapeHtml(tpl.name)}">${escapeHtml(tpl.name)}</button>
+                ${!replyTemplateMeta.suggestions_ready ? '' : (tpl.suggested
+                    ? `<span class="reply-tpl-suggested" title="${escapeHtml(t('tickets.reply_modal.template_suggested_title'))}">${escapeHtml(t('tickets.reply_modal.template_suggested'))}</span>`
+                    : `<button type="button" class="reply-tpl-mini" onclick="event.stopPropagation(); openSuggestReplyTemplateModal(${tpl.id})" title="${escapeHtml(t('tickets.reply_modal.template_suggest'))}">${shareIcon}</button>`)}
                 <button type="button" class="reply-tpl-mini" onclick="event.stopPropagation(); openSaveReplyTemplateModal('update', ${tpl.id})" title="${escapeHtml(t('tickets.reply_modal.template_update'))}">${editIcon}</button>
                 <button type="button" class="reply-tpl-mini danger" onclick="event.stopPropagation(); deleteMyReplyTemplate(${tpl.id})" title="${escapeHtml(t('common.delete'))}">${binIcon}</button>
             </div>`).join('');
@@ -9520,6 +9567,69 @@ function renderReplyTemplateMenu() {
              </button>`;
 
     menu.innerHTML = html;
+}
+
+/** GH #565: opens or folds the "Other departments" group in the Templates menu. */
+function toggleReplyTplOthers() {
+    replyTplOthersOpen = !replyTplOthersOpen;
+    renderReplyTemplateMenu();
+}
+
+/**
+ * GH #564: opens the Suggest for everyone window for one of the analyst's own templates.
+ *
+ * @param number id  the private template
+ */
+function openSuggestReplyTemplateModal(id) {
+    closeReplyTemplateMenu();
+    suggestReplyTemplateId = id;
+    const tpl = (replyTemplateCache || []).find(x => Number(x.id) === Number(id));
+    document.getElementById('suggestReplyTemplateName').textContent = tpl ? tpl.name : '';
+    document.getElementById('suggestReplyTemplateNote').value = '';
+    document.getElementById('suggestShownEvery').checked = true;
+    const list = document.getElementById('suggestReplyTemplateDepts');
+    list.innerHTML = (replyTemplateMeta.departments || []).filter(d => Number(d.is_active) === 1).map(d => `
+        <label class="reply-tpl-dept-choice"><input type="checkbox" value="${Number(d.id)}" onchange="document.getElementById('suggestShownDepts').checked = true"> ${escapeHtml(d.name)}</label>`).join('');
+    document.getElementById('suggestReplyTemplateModal').classList.add('active');
+}
+
+/** Closes the Suggest for everyone window. */
+function closeSuggestReplyTemplateModal() {
+    document.getElementById('suggestReplyTemplateModal').classList.remove('active');
+    suggestReplyTemplateId = null;
+}
+
+/** Sends the suggestion (reply_template_suggestions.php, action suggest). */
+async function submitSuggestReplyTemplate() {
+    const depts = document.getElementById('suggestShownDepts').checked
+        ? [...document.querySelectorAll('#suggestReplyTemplateDepts input:checked')].map(i => Number(i.value))
+        : [];
+    if (document.getElementById('suggestShownDepts').checked && depts.length === 0) {
+        showToast(t('tickets.reply_modal.suggest_departments_required'), 'error');
+        return;
+    }
+    try {
+        const res = await fetch(API_BASE + 'reply_template_suggestions.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'suggest',
+                template_id: suggestReplyTemplateId,
+                department_ids: depts,
+                note: document.getElementById('suggestReplyTemplateNote').value,
+            }),
+        });
+        const data = await res.json();
+        if (data.success) {
+            closeSuggestReplyTemplateModal();
+            showToast(t('tickets.reply_modal.suggest_sent'), 'success');
+            await loadReplyTemplatesForPicker(true);
+        } else {
+            showToast(data.error || 'Error', 'error');
+        }
+    } catch (e) {
+        showToast('Error', 'error');
+    }
 }
 
 /**
@@ -9786,7 +9896,7 @@ async function cleanupReplyDraft() {
     cleanupBtn.disabled = false;
     sendBtn.disabled = false;
     cleanupBtn.classList.remove('is-loading');
-    cleanupBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;"><path d="M12 3l1.9 5.8L20 10l-5 4.5L16.5 21 12 17.8 7.5 21 9 14.5 4 10l6.1-1.2z"/></svg> Cleanup';
+    cleanupBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: var(--space-1, 4px);"><path d="M12 3l1.9 5.8L20 10l-5 4.5L16.5 21 12 17.8 7.5 21 9 14.5 4 10l6.1-1.2z"/></svg> Cleanup';
 
     if (streamFailed) {
         // Restore the user's original draft so they don't lose their typing
@@ -9852,13 +9962,28 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+/**
+ * GH #560: show "Send and set to <status>" beside Send for a reply or forward on a ticket,
+ * when Tickets -> Settings names a status for it (window.SEND_AND_WAIT).
+ */
+function syncSendAndWaitButton() {
+    const btn = document.getElementById('replySendWaitBtn');
+    if (!btn) return;
+    const on = !!(window.SEND_AND_WAIT && currentEmail && currentEmail.ticket_id && (composeMode === 'reply' || composeMode === 'forward'));
+    btn.style.display = on ? '' : 'none';
+    if (on) btn.textContent = t('tickets.reply_modal.send_and_set', { status: window.SEND_AND_WAIT.name });
+}
+
 // Send email via Microsoft Graph API
-async function sendEmail() {
-    return trackTicketWrite(() => sendEmailNow());
+/**
+ * @param boolean andWait  true for "Send and set to <status>" (GH #560)
+ */
+async function sendEmail(andWait = false) {
+    return trackTicketWrite(() => sendEmailNow(andWait === true));
 }
 
 /** Send the reply / forward in the email modal. The body of sendEmail(), counted as one write by trackTicketWrite(). */
-async function sendEmailNow() {
+async function sendEmailNow(andWait = false) {
     // Get values from form
     const to = document.getElementById('emailTo').value.trim();
     const cc = document.getElementById('emailCc').value.trim();
@@ -9880,7 +10005,8 @@ async function sendEmailNow() {
     clearTimeout(replyDraft.timer);
 
     // Get send button and show loading state
-    const sendBtn = document.querySelector('#emailModal .btn-primary');
+    // GH #560: the button that was pressed - Send, or Send and set to <status>.
+    const sendBtn = document.getElementById(andWait ? 'replySendWaitBtn' : 'replySendBtn') || document.querySelector('#emailModal .btn-primary');
     const originalText = sendBtn.textContent;
     sendBtn.disabled = true;
     sendBtn.textContent = 'Sending...';
@@ -9900,7 +10026,8 @@ async function sendEmailNow() {
                 body: body,
                 ticket_id: currentEmail ? currentEmail.ticket_id : null,
                 type: composeMode,
-                attachments: attachmentData
+                attachments: attachmentData,
+                send_and_wait: andWait ? 1 : 0   // GH #560: the server takes the status from Tickets -> Settings
             })
         });
 
@@ -13789,7 +13916,7 @@ async function populateContextChecklistSubmenu() {
         sub.innerHTML = '<div class="ticket-context-submenu-item" style="color:#999; font-style: italic; cursor: default;">' + escapeHtml(t('tickets.context.no_checklists')) + '</div>';
         return;
     }
-    const lock = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:4px;flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    const lock = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left:var(--space-1, 4px);flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
     const rows = list.slice(0, CTX_CHECKLIST_SHOWN).map(tpl => {
         const crit = tpl.effective_closure_mode === 'block' ? lock : '';
         if (tpl.attached_all) {
@@ -14071,7 +14198,7 @@ function openWriteUpModal() {
                     <button class="modal-close" onclick="closeWriteUpModal()">&times;</button>
                 </div>
                 <div class="modal-body" id="wuBody" style="max-height:60vh;overflow-y:auto;">
-                    <div id="wuStatus" style="font-size:var(--font-size-md, 13px);color:var(--text-muted);margin-bottom:12px;">Reading the ticket…</div>
+                    <div id="wuStatus" style="font-size:var(--font-size-md, 13px);color:var(--text-muted);margin-bottom:var(--space-3, 12px);">Reading the ticket…</div>
                     <div id="wuContent"></div>
                 </div>
                 <div class="modal-footer" id="wuFoot"></div>
@@ -14145,8 +14272,8 @@ async function wuStream(payload) {
             verdict = data.verdict;
             statusEl().textContent = verdict === 'article' ? 'Writing it up…' : 'There is not enough in this ticket yet.';
             contentEl().innerHTML = verdict === 'article'
-                ? '<div id="wuPreview" style="border:1px solid var(--border);border-radius:8px;padding:16px 18px;line-height:1.6;"></div>'
-                : '<div id="wuRefusal" style="border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin-bottom:16px;line-height:1.55;"></div>';
+                ? '<div id="wuPreview" style="border:1px solid var(--border);border-radius:var(--radius-lg, 8px);padding:var(--space-4, 16px) 18px;line-height:1.6;"></div>'
+                : '<div id="wuRefusal" style="border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin-bottom:var(--space-4, 16px);line-height:1.55;"></div>';
             return;
         }
         if (event === 'text') {
@@ -14198,7 +14325,7 @@ function wuFinish(data) {
     if (data.verdict === 'article') {
         statusEl.textContent = 'Draft ready — read it before publishing.';
         contentEl.insertAdjacentHTML('beforeend',
-            '<div style="font-size:var(--font-size-sm, 12px);color:var(--text-muted);margin-top:12px;">' +
+            '<div style="font-size:var(--font-size-sm, 12px);color:var(--text-muted);margin-top:var(--space-3, 12px);">' +
             'Saving puts this in the knowledge base as an unpublished draft. Nobody can read it until you publish it.</div>');
         footEl.innerHTML =
             '<button class="btn btn-secondary" onclick="closeWriteUpModal()">Cancel</button>' +
@@ -14857,7 +14984,7 @@ async function openChangeRequester() {
         <div class="modal-header">${escapeHtml(T('title'))}</div>
         <div class="modal-body">
             <input type="search" class="form-input" id="crqSearch" placeholder="${escapeHtml(T('search'))}" autocomplete="off">
-            <div id="crqList" style="max-height:220px;overflow:auto;margin-top:8px"></div>
+            <div id="crqList" style="max-height:220px;overflow:auto;margin-top:var(--space-2, 8px)"></div>
             <div id="crqPicked" style="margin-top:10px" hidden></div>
         </div>
         <div class="modal-footer">
@@ -14877,7 +15004,7 @@ async function openChangeRequester() {
             if (q.length < 2) { list.innerHTML = ''; return; }
             const res = await fetch(API_BASE + 'get_users.php?limit=8&search=' + encodeURIComponent(q)).then(r => r.json()).catch(() => null);
             const users = (res && (res.users || res.data)) || [];
-            list.innerHTML = users.length ? users.map(u => `<div class="crq-row" data-id="${u.id}" style="padding:6px 8px;cursor:pointer;border-bottom:1px solid var(--border-soft)">
+            list.innerHTML = users.length ? users.map(u => `<div class="crq-row" data-id="${u.id}" style="padding:6px var(--space-2, 8px);cursor:pointer;border-bottom:1px solid var(--border-soft)">
                 <strong>${escapeHtml(u.display_name || u.email || '')}</strong> <span style="color:var(--text-muted)">${escapeHtml(u.email || '')}</span></div>`).join('')
                 : `<div style="color:var(--text-muted);padding:6px">${escapeHtml(T('none'))}</div>`;
         }, 200);
@@ -14892,7 +15019,7 @@ async function openChangeRequester() {
         picked.hidden = false;
         if (m && m.can) {
             const others = Math.max(0, (m.tickets || 0) - 1);
-            picked.innerHTML = `<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="crqMerge" checked>
+            picked.innerHTML = `<label style="display:flex;gap:var(--space-2, 8px);align-items:flex-start"><input type="checkbox" id="crqMerge" checked>
                 <span>${escapeHtml(T(others ? 'merge' : 'merge_only', { name: m.from.name, email: m.from.email || '', into: m.to.name, n: others }))}
                 <br><span style="color:var(--text-muted);font-size:var(--font-size-sm, 12px)">${escapeHtml(m.delete ? T('merge_delete') : T('merge_keep'))}</span></span></label>`;
         } else if (m && m.reason && m.reason !== 'same') {

@@ -64,7 +64,7 @@ $translationNamespaces = ['common', 'tickets'];
     <title><?php echo htmlspecialchars(pageTitle('tickets', t('tickets.nav.inbox'))); ?></title>
     <link rel="stylesheet" href="../assets/css/theme.css?v=31">
     <link rel="stylesheet" href="../checklists/ticket_checklist.css?v=4">
-    <link rel="stylesheet" href="../assets/css/inbox.css?v=108">
+    <link rel="stylesheet" href="../assets/css/inbox.css?v=110">
     <link rel="stylesheet" href="../assets/css/address-suggest.css?v=1">   <!-- GH #307 -->
     <link rel="stylesheet" href="../assets/css/save-to-files.css?v=1">
     <link rel="stylesheet" href="../assets/css/files-picker.css?v=1">
@@ -380,7 +380,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                     <div class="attachment-list" id="attachmentList"></div>
                 </div>
             </div>
-            <div id="replyCleanupUndoBar" style="display:none; padding: 8px 0; color: #555; font-size: var(--font-size-md, 13px);">
+            <div id="replyCleanupUndoBar" style="display:none; padding: var(--space-2, 8px) 0; color: #555; font-size: var(--font-size-md, 13px);">
                 ✨ <?php echo htmlspecialchars(t('tickets.reply_modal.cleaned_up')); ?> — <a href="#" id="replyCleanupUndoLink" style="color: #0078d4;"><?php echo htmlspecialchars(t('tickets.reply_modal.undo')); ?></a> <span id="replyCleanupUndoTimer" style="color: #999;"></span>
             </div>
             <div class="modal-footer">
@@ -408,9 +408,12 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                 </div>
                 <button class="btn btn-secondary" onclick="closeEmailModal()"><?php echo htmlspecialchars(t('common.cancel')); ?></button>
                 <button class="btn btn-cleanup" id="replyCleanupBtn" onclick="cleanupReplyDraft()" style="display:none;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;"><path d="M12 3l1.9 5.8L20 10l-5 4.5L16.5 21 12 17.8 7.5 21 9 14.5 4 10l6.1-1.2z"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: var(--space-1, 4px);"><path d="M12 3l1.9 5.8L20 10l-5 4.5L16.5 21 12 17.8 7.5 21 9 14.5 4 10l6.1-1.2z"/></svg>
                     <?php echo htmlspecialchars(t('tickets.reply_modal.cleanup')); ?>
                 </button>
+                <?php /* GH #560: "Send and set to <status>" - only when Tickets -> Settings names a status;
+                         shown for a reply or forward on a ticket by syncSendAndWaitButton() in inbox.js. */ ?>
+                <button class="btn btn-secondary" onclick="sendEmail(true)" id="replySendWaitBtn" style="display:none;"></button>
                 <button class="btn btn-primary" onclick="sendEmail()" id="replySendBtn"><?php echo htmlspecialchars(t('tickets.reply_modal.send')); ?></button>
             </div>
         </div>
@@ -461,7 +464,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                     <small style="color:var(--text-muted,#666);"><?php echo htmlspecialchars(t('tickets.split.subject_help')); ?></small>
                 </div>
 
-                <div class="info-box" id="splitWarning" style="display:none;margin-top:6px;padding:10px 13px;border-radius:6px;background:var(--warning-bg,#fff4e5);border-left:4px solid var(--warning-border,#ffd9a8);color:var(--warning-text,#8a5300);font-size:var(--font-size-md, 13px);"></div>
+                <div class="info-box" id="splitWarning" style="display:none;margin-top:6px;padding:10px 13px;border-radius:var(--radius-md, 6px);background:var(--warning-bg,#fff4e5);border-left:4px solid var(--warning-border,#ffd9a8);color:var(--warning-text,#8a5300);font-size:var(--font-size-md, 13px);"></div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeSplitModal()"><?php echo htmlspecialchars(t('common.cancel')); ?></button>
@@ -486,11 +489,11 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                         <label class="form-label" id="mergePickLabel"><?php echo htmlspecialchars(t('tickets.merge.pick_survivor')); ?></label>
                         <div id="mergeCandidates" class="merge-candidates"></div>
                     </div>
-                    <div class="info-box" id="mergeEffect" style="margin-top:14px;padding:11px 13px;border-radius:6px;background:var(--accent-soft,#eff6ff);border-left:4px solid var(--accent,#0078d4);font-size:var(--font-size-md, 13px);"></div>
+                    <div class="info-box" id="mergeEffect" style="margin-top:14px;padding:11px 13px;border-radius:var(--radius-md, 6px);background:var(--accent-soft,#eff6ff);border-left:4px solid var(--accent,#0078d4);font-size:var(--font-size-md, 13px);"></div>
                 </div>
 
                 <div id="mergeStageSummary" style="display:none;">
-                    <div id="mergeResultLine" style="font-size:var(--font-size-md, 13px);margin-bottom:12px;"></div>
+                    <div id="mergeResultLine" style="font-size:var(--font-size-md, 13px);margin-bottom:var(--space-3, 12px);"></div>
                     <div class="form-group">
                         <label class="form-label">
                             <?php echo htmlspecialchars(t('tickets.merge.ai_heading')); ?>
@@ -539,6 +542,32 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
         </div>
     </div>
 
+    <!-- GH #564: suggest one of your own reply templates for everyone -->
+    <div class="modal" id="suggestReplyTemplateModal">
+        <div class="modal-content" style="max-width: 520px;">
+            <div class="modal-header"><?php echo htmlspecialchars(t('tickets.reply_modal.suggest_title')); ?>: <span id="suggestReplyTemplateName"></span></div>
+            <div class="modal-body">
+                <p class="form-hint" style="font-size:var(--font-size-sm, 12px);color:var(--text-muted,#666);margin:0 0 var(--space-3, 12px);">
+                    <?php echo htmlspecialchars(t('tickets.reply_modal.suggest_hint')); ?>
+                </p>
+                <div class="form-group">
+                    <label class="form-label"><?php echo htmlspecialchars(t('tickets.reply_modal.suggest_shown_on')); ?></label>
+                    <label class="reply-tpl-radio"><input type="radio" name="suggestShownOn" id="suggestShownEvery" checked> <?php echo htmlspecialchars(t('tickets.reply_modal.shown_every_ticket')); ?></label>
+                    <label class="reply-tpl-radio"><input type="radio" name="suggestShownOn" id="suggestShownDepts"> <?php echo htmlspecialchars(t('tickets.reply_modal.shown_departments')); ?></label>
+                    <div class="reply-tpl-dept-list" id="suggestReplyTemplateDepts"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="suggestReplyTemplateNote"><?php echo htmlspecialchars(t('tickets.reply_modal.suggest_note')); ?></label>
+                    <textarea class="form-input" id="suggestReplyTemplateNote" rows="3" maxlength="500" placeholder="<?php echo htmlspecialchars(t('tickets.reply_modal.suggest_note_placeholder')); ?>"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeSuggestReplyTemplateModal()"><?php echo htmlspecialchars(t('common.cancel')); ?></button>
+                <button class="btn btn-primary" onclick="submitSuggestReplyTemplate()"><?php echo htmlspecialchars(t('tickets.reply_modal.suggest_button')); ?></button>
+            </div>
+        </div>
+    </div>
+
     <!-- New Ticket Modal -->
     <div class="modal" id="newTicketModal">
         <div class="modal-content" style="max-width: 700px;">
@@ -581,7 +610,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                          the list, never shown speculatively. -->
                     <div class="req-new" id="reqNew" hidden>
                         <div class="req-new-head"><?php echo htmlspecialchars(t('tickets.new_ticket_modal.requester_new_head')); ?></div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3, 12px);">
                             <div>
                                 <label class="form-label" for="newTicketFromName"><?php echo htmlspecialchars(t('tickets.new_ticket_modal.requester_name')); ?> *</label>
                                 <input type="text" class="form-input" id="newTicketFromName" placeholder="<?php echo htmlspecialchars(t('tickets.new_ticket_modal.name_placeholder')); ?>">
@@ -600,7 +629,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                         <span id="newTicketCompanyLabel" style="color:#888;font-weight:normal;"></span>
                     </label>
                     <select class="form-select" id="newTicketMailbox"></select>
-                    <div id="newTicketMailboxHint" style="font-size:var(--font-size-sm, 12px);color:#999;margin-top:4px;"></div>
+                    <div id="newTicketMailboxHint" style="font-size:var(--font-size-sm, 12px);color:#999;margin-top:var(--space-1, 4px);"></div>
                 </div>
                 <div class="form-group">
                     <label class="form-label"><?php echo htmlspecialchars(t('tickets.new_ticket_modal.subject')); ?> *</label>
@@ -996,7 +1025,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                 <!-- Populated by openTicketContextMenu(). -->
             </div>
         </div>
-        <div style="height:1px;background:#eee;margin:4px 0;"></div>
+        <div style="height:1px;background:#eee;margin:var(--space-1, 4px) 0;"></div>
         <button class="ticket-context-menu-item" type="button" onclick="contextMoveToTrash()">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
             <span><?php echo htmlspecialchars(t('tickets.context.move_trash')); ?></span>
@@ -1021,7 +1050,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                     <input type="text" class="form-input" id="ctxCmdbSearchInput" placeholder="Type to search any CMDB object…" autocomplete="off">
                 </div>
                 <div class="ctx-cmdb-results" id="ctxCmdbResults"></div>
-                <div class="form-group" style="margin-top: 12px;">
+                <div class="form-group" style="margin-top: var(--space-3, 12px);">
                     <label class="form-label" style="font-size: var(--font-size-sm, 12px); color: #666;">Recently linked (this session)</label>
                     <div id="ctxCmdbSessionLog" style="font-size: var(--font-size-sm, 12px); color: #555;">None yet — pick from the search results above.</div>
                 </div>
@@ -1118,7 +1147,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                 <span id="escTicketRef"></span>
             </div>
             <div class="modal-body">
-                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                <div style="display:flex;gap:var(--space-3, 12px);flex-wrap:wrap;">
                     <div class="form-group" style="flex:1 1 220px;">
                         <label class="form-label" for="escConnection"><?php echo htmlspecialchars(t('tickets.tracker.tracker_label')); ?></label>
                         <select class="form-input" id="escConnection"></select>
@@ -1139,8 +1168,8 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
                 <div class="form-group">
                     <label class="form-label"><?php echo htmlspecialchars(t('tickets.tracker.preview_label')); ?></label>
                     <pre id="escPreview" style="max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;
-                        background:var(--surface-2);border:1px solid var(--border);border-radius:6px;
-                        padding:12px;font-size:var(--font-size-md, 13px);line-height:1.55;color:var(--text);margin:0;"></pre>
+                        background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md, 6px);
+                        padding:var(--space-3, 12px);font-size:var(--font-size-md, 13px);line-height:1.55;color:var(--text);margin:0;"></pre>
                     <div style="font-size:var(--font-size-sm, 12px);color:var(--text-muted);margin-top:6px;">
                         <?php echo htmlspecialchars(t('tickets.tracker.preview_hint')); ?>
                     </div>
@@ -1225,6 +1254,9 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
         // GH #309: the toolbar's Ask AI uses Knowledge's AI - shown only when that is set up.
         window.TICKET_ASK_AI = <?php require_once '../includes/ai_settings.php'; echo json_encode(aiFeatureReady(connectToDatabase(), 'knowledge_ai')); ?>;
         // GH #303: Save to Files on email attachments - only for someone who can open Files.
+        // GH #560: the status "Send and set to..." moves a ticket to, or null when it is off.
+        <?php require_once __DIR__ . '/../includes/ticket_after_reply.php'; $sendWait = ticketReplySettings(connectToDatabase()); ?>
+        window.SEND_AND_WAIT = <?php echo json_encode($sendWait['send_and_wait_status_id'] ? ['id' => $sendWait['send_and_wait_status_id'], 'name' => $sendWait['send_and_wait_status_name']] : null); ?>;
         window.TICKET_SAVE_TO_FILES = <?php echo json_encode(analystCanAccessModule(connectToDatabase(), (int)($_SESSION['analyst_id'] ?? 0), 'files')); ?>;
         // GH #303: what From Files offers - link | copy | both (Files -> Settings -> Sharing)
         window.TICKET_FILES_ATTACH_MODE = <?php require_once '../includes/services/files_attach.php'; echo json_encode(FilesAttach::mode(connectToDatabase())); ?>;
@@ -1264,7 +1296,7 @@ if (($ticketsModuleOn['knowledge'] ?? false) !== false) {
     } ?>
     <script>window.TICKET_LINK_STATUS = <?php echo json_encode($__linkStatus, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
     <script src="../assets/js/history-timeline.js?v=1"></script>   <!-- GH #430 -->
-    <script src="../assets/js/inbox.js?v=236"></script>
+    <script src="../assets/js/inbox.js?v=238"></script>
     <script src="../assets/js/ticket-folders-pane.js?v=2"></script>   <!-- discussion #292 -->
     <script src="../assets/js/ticket-watchers.js?v=2"></script>
     <script src="../assets/js/ticket-participants.js?v=5"></script>

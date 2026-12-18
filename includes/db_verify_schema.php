@@ -293,6 +293,8 @@ return [
         // 'confidential' = every ticket in, or moved into, this department becomes
         // confidential (discussion #62). Only ever raises; see ticket_sensitivity.php.
         'default_sensitivity' => "VARCHAR(20) NOT NULL DEFAULT 'normal'",
+        // GH #560: the department's default team, for the workflow action of that name.
+        'default_team_id'   => 'INT NULL',
         'created_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
@@ -850,6 +852,10 @@ return [
         'display_order'     => 'INT NOT NULL DEFAULT 0',
         'is_active'         => 'TINYINT(1) NOT NULL DEFAULT 1',
         'pauses_sla'        => 'TINYINT(1) NOT NULL DEFAULT 0',
+        // GH #562: snooze tickets in this status (includes/ticket_status_snooze.php).
+        'snooze_mode'       => "VARCHAR(20) NOT NULL DEFAULT 'none'",
+        'snooze_max_days'   => 'INT NULL',
+        'wake_status_id'    => 'INT NULL',
         'created_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
@@ -943,6 +949,37 @@ return [
         'counts_json'       => 'TEXT NULL',
         'summary'           => 'VARCHAR(500) NULL',
         'analyst_id'        => 'INT NULL',
+    ],
+    // GH #557: verbose import logs (Reporting -> Logs -> Imports) - includes/import_log.php
+    'import_logs' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'kind'              => 'VARCHAR(30) NOT NULL',
+        'mode'              => 'VARCHAR(10) NOT NULL',
+        'outcome'           => 'VARCHAR(10) NOT NULL',
+        'tenant_id'         => 'INT NULL',
+        'analyst_id'        => 'INT NULL',
+        'started_datetime'  => 'DATETIME NOT NULL',
+        'finished_datetime' => 'DATETIME NULL',
+        'duration_ms'       => 'INT NULL',
+        'file_name'         => 'VARCHAR(255) NULL',
+        'file_type'         => 'VARCHAR(100) NULL',
+        'file_size'         => 'BIGINT NULL',
+        'file_modified'     => 'DATETIME NULL',
+        'file_sha256'       => 'CHAR(64) NULL',
+        'row_count'         => 'INT NULL',
+        'counts_json'       => 'TEXT NULL',
+        'summary'           => 'VARCHAR(500) NULL',
+    ],
+    'import_log_lines' => [
+        'id'          => 'INT NOT NULL AUTO_INCREMENT',
+        'log_id'      => 'INT NOT NULL',
+        'seq'         => 'INT NOT NULL',
+        'step'        => 'VARCHAR(12) NOT NULL',
+        'outcome'     => 'VARCHAR(12) NOT NULL',
+        'line_no'     => 'INT NULL',
+        'message'     => 'VARCHAR(1000) NOT NULL',
+        'detail_json' => 'TEXT NULL',
+        'at_ms'       => 'INT NULL',
     ],
     'job_run_sources' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
@@ -2094,6 +2131,30 @@ return [
         'display_order'     => 'INT NOT NULL DEFAULT 0',
         'created_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+
+    // GH #565: the departments a shared reply template is shown on (none = every ticket).
+    'ticket_reply_template_departments' => [
+        'template_id'       => 'INT NOT NULL',
+        'department_id'     => 'INT NOT NULL',
+    ],
+
+    // GH #564: a private reply template suggested for everyone, waiting for (or past) a
+    // decision by somebody with Manage the shared reply templates. name/body are a copy.
+    'ticket_reply_template_suggestions' => [
+        'id'                  => 'INT NOT NULL AUTO_INCREMENT',
+        'template_id'         => 'INT NULL',
+        'analyst_id'          => 'INT NULL',
+        'name'                => 'VARCHAR(100) NOT NULL',
+        'body'                => 'LONGTEXT NOT NULL',
+        'department_ids'      => 'TEXT NULL',
+        'note'                => 'VARCHAR(500) NULL',
+        'status'              => "VARCHAR(20) NOT NULL DEFAULT 'pending'",
+        'decided_by'          => 'INT NULL',
+        'decided_datetime'    => 'DATETIME NULL',
+        'decline_reason'      => 'VARCHAR(500) NULL',
+        'shared_template_id'  => 'INT NULL',
+        'created_datetime'    => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
     // GH #563: a reply or forward started and not yet sent. One per analyst + ticket + mode;
@@ -4800,6 +4861,7 @@ return [
         'created_at'        => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_at'        => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
+        'contract_id'       => 'INT NULL',   // GH #577: the contract it is bought under; cleared by ContractsService::deleteContract()
     ],
 
     // Licence seats (GH #437) - a person or an asset using a seat of a licence. Kept when
@@ -6969,6 +7031,7 @@ return [
         'name'             => 'VARCHAR(100) NOT NULL',
         'colour'           => 'VARCHAR(7) NULL',
         'alerts_enabled'   => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'security_checks'  => 'TINYINT(1) NOT NULL DEFAULT 1',   // GH #551: 0 pauses the scheduled checks + watches
         'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
         'display_order'    => 'INT NOT NULL DEFAULT 0',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',

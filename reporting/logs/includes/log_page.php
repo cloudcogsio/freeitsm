@@ -2,8 +2,8 @@
 /**
  * Reporting -> Logs: ONE log, full screen - the shared view.
  *
- * Included by reporting/logs/logins/, email/ and jobs/, each of which sets $logView
- * ('login', 'email_import' or 'jobs') first. The landing page with a card per log is
+ * Included by reporting/logs/logins/, email/, jobs/ and imports/, each of which sets $logView
+ * ('login', 'email_import', 'jobs' or 'imports') first. The landing page with a card per log is
  * reporting/logs/index.php. Until 6.3.0 the logs were tabs on one page (?tab=jobs);
  * old links redirect from the landing.
  *
@@ -12,7 +12,7 @@
  * line) is on Reporting -> Settings; Health keeps one line saying whether it runs,
  * because a stopped scheduler is why every job turns overdue.
  */
-if (!isset($logView) || !in_array($logView, ['login', 'email_import', 'jobs'], true)) { http_response_code(404); exit; }
+if (!isset($logView) || !in_array($logView, ['login', 'email_import', 'jobs', 'imports'], true)) { http_response_code(404); exit; }
 session_start();
 require_once __DIR__ . '/../../../config.php';
 require_once __DIR__ . '/../../../includes/functions.php';
@@ -31,8 +31,14 @@ if ($logView === 'jobs' && !$jobsVisible) {
     header('Location: ' . BASE_URL . 'reporting/logs/');
     exit;
 }
+// Imports (GH #557): administrators only, like the imports themselves.
+require_once __DIR__ . '/../../../includes/import_log.php';
+if ($logView === 'imports' && !importLogMayView(connectToDatabase(), (int)$_SESSION['analyst_id'])) {
+    header('Location: ' . BASE_URL . 'reporting/logs/');
+    exit;
+}
 $jobsTab = ($logView === 'jobs' && ($_GET['tab'] ?? '') === 'history') ? 'history' : 'health';
-$logTitle = t(['login' => 'reporting.logs.tab_login', 'email_import' => 'reporting.logs.tab_email_import', 'jobs' => 'reporting.jobs.tab'][$logView]);
+$logTitle = t(['login' => 'reporting.logs.tab_login', 'email_import' => 'reporting.logs.tab_email_import', 'jobs' => 'reporting.jobs.tab', 'imports' => 'reporting.logs.tab_imports'][$logView]);
 
 $current_page = 'logs';
 $path_prefix = '../../../';   // the pages that include this are one folder below reporting/logs/
@@ -82,7 +88,7 @@ $translationNamespaces = ['common', 'reporting'];
             min-width: 0;
             max-width: none;
             margin: 0;
-            padding: 16px 30px 0;   /* bottom padding moves into the pagination row */
+            padding: var(--space-4, 16px) 30px 0;   /* bottom padding moves into the pagination row */
             display: flex;
             flex-direction: column;
             min-height: 0;
@@ -92,7 +98,7 @@ $translationNamespaces = ['common', 'reporting'];
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
+            margin-bottom: var(--space-5, 20px);
             flex-shrink: 0;
         }
 
@@ -113,13 +119,13 @@ $translationNamespaces = ['common', 'reporting'];
         .log-tabs {
             display: flex;
             gap: 10px;
-            margin-bottom: 20px;
+            margin-bottom: var(--space-5, 20px);
             border-bottom: 2px solid var(--border, #ddd);
             flex-shrink: 0;
         }
 
         .log-tab {
-            padding: 12px 24px;
+            padding: var(--space-3, 12px) var(--space-6, 24px);
             background: var(--surface, white);
             border: none;
             cursor: pointer;
@@ -141,7 +147,7 @@ $translationNamespaces = ['common', 'reporting'];
 
         .logs-content {
             background: var(--surface, white);
-            border-radius: 8px;
+            border-radius: var(--radius-lg, 8px);
             box-shadow: 0 2px 8px var(--shadow, rgba(0,0,0,0.1));
             overflow-y: auto;
             flex: 1;
@@ -155,7 +161,7 @@ $translationNamespaces = ['common', 'reporting'];
 
         .logs-table th {
             background: var(--surface-2, #f8f9fa);
-            padding: 12px 15px;
+            padding: var(--space-3, 12px) 15px;
             text-align: left;
             font-weight: 600;
             color: var(--text, #333);
@@ -164,7 +170,7 @@ $translationNamespaces = ['common', 'reporting'];
         }
 
         .logs-table td {
-            padding: 12px 15px;
+            padding: var(--space-3, 12px) 15px;
             border-bottom: 1px solid var(--border-soft, #eee);
             color: var(--text, #444);
             vertical-align: top;
@@ -185,7 +191,7 @@ $translationNamespaces = ['common', 'reporting'];
                       background: var(--info-bg, #e8f0fe); color: var(--info-text, #1e3a8a); }
 
         .log-status {
-            padding: 3px 8px;
+            padding: 3px var(--space-2, 8px);
             border-radius: 3px;
             font-size: var(--font-size-sm, 12px);
             font-weight: 500;
@@ -229,7 +235,7 @@ $translationNamespaces = ['common', 'reporting'];
 
         .attachment-list {
             margin: 5px 0 0 0;
-            padding-left: 20px;
+            padding-left: var(--space-5, 20px);
             font-size: var(--font-size-sm, 12px);
         }
 
@@ -238,13 +244,13 @@ $translationNamespaces = ['common', 'reporting'];
         }
 
         .empty-state {
-            padding: 60px 20px;
+            padding: 60px var(--space-5, 20px);
             text-align: center;
             color: var(--text-dim, #888);
         }
 
         .loading {
-            padding: 60px 20px;
+            padding: 60px var(--space-5, 20px);
             text-align: center;
         }
 
@@ -282,10 +288,10 @@ $translationNamespaces = ['common', 'reporting'];
 
         .pagination button {
             min-width: 100px;      /* match Previous + Next widths */
-            padding: 8px 16px;
+            padding: var(--space-2, 8px) var(--space-4, 16px);
             border: 1px solid var(--border, #ddd);
             background: var(--surface, white);
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             cursor: pointer;
             font-size: var(--font-size-lg, 14px);
             text-align: center;
@@ -310,8 +316,8 @@ $translationNamespaces = ['common', 'reporting'];
             background: var(--rep-accent, #ca5010);
             color: white;
             border: none;
-            padding: 8px 16px;
-            border-radius: 4px;
+            padding: var(--space-2, 8px) var(--space-4, 16px);
+            border-radius: var(--radius-sm, 4px);
             cursor: pointer;
             font-size: var(--font-size-lg, 14px);
         }
@@ -344,7 +350,7 @@ $translationNamespaces = ['common', 'reporting'];
 
         .modal-content {
             background: var(--surface, white);
-            border-radius: 8px;
+            border-radius: var(--radius-lg, 8px);
             max-width: 700px;
             width: 90%;
             max-height: 80vh;
@@ -362,7 +368,7 @@ $translationNamespaces = ['common', 'reporting'];
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 15px 20px;
+            padding: 15px var(--space-5, 20px);
             border-bottom: 1px solid var(--border, #ddd);
             background: var(--surface-2, #f8f9fa);
         }
@@ -387,7 +393,7 @@ $translationNamespaces = ['common', 'reporting'];
         }
 
         .modal-body {
-            padding: 20px;
+            padding: var(--space-5, 20px);
             overflow-y: auto;
             max-height: calc(80vh - 60px);
         }
@@ -396,7 +402,7 @@ $translationNamespaces = ['common', 'reporting'];
             background: #1e1e1e;
             color: #d4d4d4;
             padding: 15px;
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             font-family: 'Consolas', 'Monaco', monospace;
             font-size: var(--font-size-md, 13px);
             white-space: pre-wrap;
@@ -420,48 +426,68 @@ $translationNamespaces = ['common', 'reporting'];
         }
 
         /* ---- Background jobs (#182) ------------------------------------- */
-        .jobs-meta { font-size: var(--font-size-md, 13px); color: var(--text-muted, #666); padding: 12px 15px 0; }
-        .jobs-scheduler { margin: 12px 15px 0; padding: 10px 12px; border-radius: 4px; font-size: var(--font-size-md, 13px); background: var(--surface-2, #f0f0f0); color: var(--text, #333); }
+        .jobs-meta { font-size: var(--font-size-md, 13px); color: var(--text-muted, #666); padding: var(--space-3, 12px) 15px 0; }
+        .jobs-scheduler { margin: var(--space-3, 12px) 15px 0; padding: 10px var(--space-3, 12px); border-radius: var(--radius-sm, 4px); font-size: var(--font-size-md, 13px); background: var(--surface-2, #f0f0f0); color: var(--text, #333); }
         .jobs-scheduler a { color: inherit; font-weight: 600; }
         .jobs-scheduler.ok { background: var(--success-bg, #d4edda); color: var(--success-text, #155724); }
         .jobs-scheduler.warn { background: var(--warning-bg, #fff3cd); color: var(--warning-text, #856404); }
-        .jobs-scheduler code { display: block; margin-top: 6px; font-size: var(--font-size-sm, 12px); background: var(--surface, #fff); color: var(--text, #333); padding: 4px 8px; border-radius: 3px; overflow-x: auto; white-space: nowrap; user-select: all; }
-        .jobs-section-title { font-size: var(--font-size-xl, 16px); font-weight: 600; color: var(--text, #333); padding: 16px 15px 8px; margin: 0; }
+        .jobs-scheduler code { display: block; margin-top: 6px; font-size: var(--font-size-sm, 12px); background: var(--surface, #fff); color: var(--text, #333); padding: var(--space-1, 4px) var(--space-2, 8px); border-radius: 3px; overflow-x: auto; white-space: nowrap; user-select: all; }
+        .jobs-section-title { font-size: var(--font-size-xl, 16px); font-weight: 600; color: var(--text, #333); padding: var(--space-4, 16px) 15px var(--space-2, 8px); margin: 0; }
         .jobs-table td { vertical-align: top; }
         .jobs-table tbody tr { cursor: default; }
         .jobs-table tbody tr.job-row-clickable { cursor: pointer; }
         .job-name { font-weight: 600; }
         .job-affects { font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); margin-top: 2px; }
-        .job-pill { padding: 3px 8px; border-radius: 3px; font-size: var(--font-size-sm, 12px); font-weight: 500; white-space: nowrap; display: inline-block; }
+        .job-pill { padding: 3px var(--space-2, 8px); border-radius: 3px; font-size: var(--font-size-sm, 12px); font-weight: 500; white-space: nowrap; display: inline-block; }
         .job-pill.healthy, .job-pill.ok { background: var(--success-bg, #d4edda); color: var(--success-text, #155724); }
         .job-pill.failing, .job-pill.stuck, .job-pill.failed, .job-pill.unknown { background: var(--danger-bg, #f8d7da); color: var(--danger-text, #721c24); }
         .job-pill.overdue, .job-pill.never_seen, .job-pill.partial { background: var(--warning-bg, #fff3cd); color: var(--warning-text, #856404); }
         .job-pill.not_needed, .job-pill.not_used, .job-pill.skipped, .job-pill.running { background: var(--surface-2, #f0f0f0); color: var(--text-muted, #666); }
-        .job-problem { font-size: var(--font-size-sm, 12px); margin-top: 4px; color: var(--text, #444); }
+        .job-problem { font-size: var(--font-size-sm, 12px); margin-top: var(--space-1, 4px); color: var(--text, #444); }
         .job-problem code { font-size: var(--font-size-xs, 11px); background: var(--surface-2, #f0f0f0); padding: 1px 5px; border-radius: 3px; }
         .job-item { white-space: nowrap; }
-        .job-details-title { margin: 16px 0 6px; font-size: var(--font-size-md, 14px); }
-        .job-sources { margin: 4px 0 0; padding-left: 18px; font-size: var(--font-size-sm, 12px); }
+        .job-details-title { margin: var(--space-4, 16px) 0 6px; font-size: var(--font-size-md, 14px); }
+        .job-sources { margin: var(--space-1, 4px) 0 0; padding-left: 18px; font-size: var(--font-size-sm, 12px); }
         .job-sub { font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); }
-        .jobs-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 15px 10px; }
-        .jobs-filters select { padding: 6px 8px; border: 1px solid var(--border, #ddd); border-radius: 4px; background: var(--surface, #fff); color: var(--text, #333); font-size: var(--font-size-md, 13px); }
+        .jobs-filters { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); padding: 0 15px 10px; }
+        .jobs-filters select { padding: 6px var(--space-2, 8px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-sm, 4px); background: var(--surface, #fff); color: var(--text, #333); font-size: var(--font-size-md, 13px); }
         /* Row actions: the shared .table-action-btn icons (inbox.css), side by side - the UI style guide's rule for actions in a table row. */
         .job-actions { white-space: nowrap; }
-        .job-log-fieldset{border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:8px 12px 10px;margin-top:14px}
-        .job-log-fieldset legend{font-weight:600;padding:0 4px}
-        .job-log-ticks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 0 24px}
+        .job-log-fieldset{border:1px solid var(--border,#e0e0e0);border-radius:var(--radius-lg, 8px);padding:var(--space-2, 8px) var(--space-3, 12px) 10px;margin-top:14px}
+        .job-log-fieldset legend{font-weight:600;padding:0 var(--space-1, 4px)}
+        .job-log-ticks{display:flex;flex-wrap:wrap;gap:6px var(--space-4, 16px);margin:6px 0 0 var(--space-6, 24px)}
         .job-log-ticks .hint{flex-basis:100%}
-        .job-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: var(--font-size-md, 13px); }
+        .job-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 var(--space-3, 12px); font-size: var(--font-size-md, 13px); }
         .job-detail dt { color: var(--text-muted, #666); }
         .job-detail dd { margin: 0; }
-        .job-form label { display: block; font-size: var(--font-size-md, 13px); margin: 10px 0 4px; color: var(--text, #333); }
-        .job-form input[type=number] { width: 120px; padding: 6px 8px; border: 1px solid var(--border, #ddd); border-radius: 4px; background: var(--surface, #fff); color: var(--text, #333); }
-        .job-form .hint { font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); margin-top: 4px; }
-        .job-form label.job-mode { margin: 12px 0 4px; font-weight: 500; }
-        .job-form .job-mode-detail { margin-left: 24px; }
-        .job-form input[type=time] , .job-form .di-type-time { padding: 6px 8px; border: 1px solid var(--border, #ddd); border-radius: 4px; background: var(--surface, #fff); color: var(--text, #333); }
+
+        /* Imports (GH #557): a run's window is wide - its lines carry the values read */
+        #importModal .modal-content { width: min(1180px, 96vw); max-width: none; }
+        #importModal .modal-body { max-height: 72vh; overflow: auto; }
+        .imp-off { margin: 0 0 var(--space-3, 12px); padding: var(--space-2, 8px) var(--space-3, 12px); border-radius: var(--radius-lg, 8px); background: var(--warning-bg, #fff4e5); color: var(--warning-text, #9a5b00); font-size: var(--font-size-md, 13px); }
+        .imp-off a { color: inherit; font-weight: 600; }
+        .imp-out { display: inline-block; padding: 0 var(--space-2, 8px); border-radius: var(--radius-xl, 10px); font-size: var(--font-size-sm, 12px); font-weight: 600; white-space: nowrap;
+                   background: var(--surface-muted, #f0f0f0); color: var(--text-muted, #666); }
+        .imp-out.ok, .imp-out.create { background: var(--success-bg, #e6f4ea); color: var(--success-text, #1e7e34); }
+        .imp-out.update, .imp-out.deactivate { background: var(--info-bg, #e8f1fb); color: var(--info-text, #1a5fa8); }
+        .imp-out.refused, .imp-out.failed, .imp-out.error { background: var(--danger-bg, #fde8e8); color: var(--danger-text, #b42318); }
+        .imp-out.warn, .imp-out.skipped { background: var(--warning-bg, #fff4e5); color: var(--warning-text, #9a5b00); }
+        .imp-filters { display: flex; gap: var(--space-2, 8px); flex-wrap: wrap; margin: var(--space-3, 12px) 0; }
+        .imp-filters button { font: inherit; font-size: var(--font-size-sm, 12px); padding: var(--space-1, 4px) var(--space-3, 12px); border-radius: var(--radius-pill, 999px); border: 1px solid var(--border, #ddd); background: var(--surface, #fff); color: var(--text, #333); cursor: pointer; }
+        .imp-filters button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+        .imp-detail { margin-top: var(--space-1, 4px); font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); word-break: break-word; }
+        .imp-detail b { font-weight: 600; color: var(--text, #333); }
+        .imp-detail table { border-collapse: collapse; margin-top: var(--space-1, 4px); }
+        .imp-detail td { padding: 0 var(--space-2, 8px) 0 0; border: 0; }
+        .imp-mono { font-family: Consolas, monospace; font-size: var(--font-size-sm, 12px); }
+        .job-form label { display: block; font-size: var(--font-size-md, 13px); margin: 10px 0 var(--space-1, 4px); color: var(--text, #333); }
+        .job-form input[type=number] { width: 120px; padding: 6px var(--space-2, 8px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-sm, 4px); background: var(--surface, #fff); color: var(--text, #333); }
+        .job-form .hint { font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); margin-top: var(--space-1, 4px); }
+        .job-form label.job-mode { margin: var(--space-3, 12px) 0 var(--space-1, 4px); font-weight: 500; }
+        .job-form .job-mode-detail { margin-left: var(--space-6, 24px); }
+        .job-form input[type=time] , .job-form .di-type-time { padding: 6px var(--space-2, 8px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-sm, 4px); background: var(--surface, #fff); color: var(--text, #333); }
         .job-form .job-mode-footnote { margin-top: 14px; }
-        .modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border, #ddd); }
+        .modal-footer { display: flex; justify-content: flex-end; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-5, 20px); border-top: 1px solid var(--border, #ddd); }
     </style>
     <!-- Mobile layer LAST, after this page's own <style> block, or a rule at
          equal specificity loses on document order (Techniques §9). -->
@@ -534,6 +560,15 @@ $translationNamespaces = ['common', 'reporting'];
         </div>
     </div>
 
+    <!-- Imports (GH #557): one run, every line -->
+    <div class="modal-overlay" id="importModal">
+        <div class="modal-content">
+            <div class="modal-header"><h3 id="importModalTitle"></h3></div>
+            <div class="modal-body job-detail" id="importModalBody"></div>
+            <div class="modal-footer"><button class="btn btn-secondary" onclick="document.getElementById('importModal').classList.remove('active')"><?php echo htmlspecialchars(t('reporting.logs.close')); ?></button></div>
+        </div>
+    </div>
+
     <script>
         const API_BASE = <?php echo json_encode($path_prefix . 'api/reporting/'); ?>;
         const currentLogType = <?php echo json_encode($logView); ?>;
@@ -569,6 +604,7 @@ $translationNamespaces = ['common', 'reporting'];
 
         async function loadLogs() {
             if (currentLogType === 'jobs') return loadJobs();
+            if (currentLogType === 'imports') return loadImports();
             const container = document.getElementById('logsTableContainer');
             container.innerHTML = `<div class="loading"><div class="spinner"></div><div>${escapeHtml(t('reporting.logs.loading'))}</div></div>`;
             clearPagination();
@@ -702,6 +738,95 @@ $translationNamespaces = ['common', 'reporting'];
                     </tbody>
                 </table>
             `;
+        }
+
+        // ── Imports (GH #557): every spreadsheet import, step by step ───────────
+        const IT = (k, p) => t('reporting.imports.' + k, p);
+        const IMP_KIND = { cost_centres: 'kind_cost_centres', accounts: 'kind_accounts' };
+        let impLines = [], impFilter = 'all';
+        function impOut(o) { return `<span class="imp-out ${escapeHtml(o)}">${escapeHtml(IT('out_' + o) || o)}</span>`; }
+        async function loadImports() {
+            const container = document.getElementById('logsTableContainer');
+            container.innerHTML = `<div class="loading"><div class="spinner"></div><div>${escapeHtml(t('reporting.logs.loading'))}</div></div>`;
+            clearPagination();
+            try {
+                const d = await (await fetch(`${API_BASE}import_logs.php?view=list&limit=${limit}&offset=${currentOffset}`)).json();
+                if (!d.success) throw new Error(d.error || '');
+                totalLogs = d.total;
+                const off = !d.on ? `<div class="imp-off">${escapeHtml(IT(d.ready ? 'is_off' : 'not_ready'))} <a href="../../settings/#rsImports">${escapeHtml(IT('switch_on'))}</a></div>` : '';
+                if (!d.runs.length) { container.innerHTML = off + `<div class="empty-state">${escapeHtml(IT('none'))}</div>`; return; }
+                container.innerHTML = off + `<table class="logs-table" data-log-type="imports"><thead><tr>
+                        <th>${escapeHtml(t('reporting.logs.col_datetime'))}</th><th>${escapeHtml(IT('col_import'))}</th><th>${escapeHtml(IT('col_file'))}</th>
+                        <th>${escapeHtml(IT('col_rows'))}</th><th>${escapeHtml(IT('col_outcome'))}</th><th>${escapeHtml(IT('col_summary'))}</th></tr></thead><tbody>
+                    ${d.runs.map(r => `<tr onclick="openImportRun(${+r.id})" title="${escapeHtml(IT('row_title'))}">
+                        <td class="log-datetime">${formatDateTime(r.started_datetime)}</td>
+                        <td><strong>${escapeHtml(IT(IMP_KIND[r.kind] || r.kind))}</strong> · ${escapeHtml(IT('mode_' + r.mode))}<br><span class="log-details">${escapeHtml(r.analyst_name || '')}${r.company_name ? ' · ' + escapeHtml(r.company_name) : ''}</span></td>
+                        <td>${escapeHtml(r.file_name || '-')}<br><span class="log-details imp-mono">${r.file_size != null ? escapeHtml(formatFileSize(+r.file_size)) + ' · ' : ''}${escapeHtml((r.file_sha256 || '').slice(0, 12))}</span></td>
+                        <td>${r.row_count != null ? +r.row_count : '-'}</td>
+                        <td>${impOut(r.outcome)}</td>
+                        <td class="log-details">${escapeHtml(r.summary || '')}</td></tr>`).join('')}
+                    </tbody></table>`;
+                const totalPages = Math.ceil(totalLogs / limit), currentPage = Math.floor(currentOffset / limit) + 1;
+                document.getElementById('paginationContainer').innerHTML = `<div class="pagination">
+                    <button onclick="prevPage()" ${currentOffset === 0 ? 'disabled' : ''}>${escapeHtml(t('reporting.logs.prev'))}</button>
+                    <span>${escapeHtml(t('reporting.logs.pagination', { current: currentPage, total: totalPages, count: totalLogs }))}</span>
+                    <button onclick="nextPage()" ${currentOffset + limit >= totalLogs ? 'disabled' : ''}>${escapeHtml(t('reporting.logs.next'))}</button></div>`;
+            } catch (e) {
+                container.innerHTML = `<div class="empty-state">${escapeHtml(t('reporting.logs.load_error', { error: e.message }))}</div>`;
+            }
+        }
+        // A line's details: the values read from a row, or the facts of a step; the heading row as a small table
+        function impDetail(d) {
+            if (!d) return '';
+            const parts = [];
+            for (const [k, v] of Object.entries(d)) {
+                if (k === 'headings' && Array.isArray(v)) {
+                    parts.push(`<table>${v.map(h => `<tr><td class="imp-mono">${escapeHtml(h.column)}</td><td>${escapeHtml(h.heading)}</td><td>&rarr; <b>${escapeHtml(h.read_as === 'ignored' ? IT('ignored') : h.read_as)}</b></td></tr>`).join('')}</table>`);
+                    continue;
+                }
+                const val = Array.isArray(v) ? (v.length ? v.join(', ') : '-') : (v === true ? IT('yes') : v === false ? IT('no') : (v === null || v === '' ? '-' : String(v)));
+                parts.push(`<b>${escapeHtml(k.replace(/_/g, ' '))}:</b> <span class="${/sha256|temporary_file|upload_folder/.test(k) ? 'imp-mono' : ''}">${escapeHtml(val)}</span>`);
+            }
+            return `<div class="imp-detail">${parts.join(' &nbsp;·&nbsp; ')}</div>`;
+        }
+        const IMP_FILTERS = {
+            all: () => true,
+            problems: l => ['refused', 'error', 'warn', 'failed'].includes(l.outcome),
+            changes: l => ['create', 'update', 'deactivate'].includes(l.outcome),
+            rows: l => l.step === 'row',
+            file: l => l.step !== 'row',
+        };
+        function impLinesHtml() {
+            const shown = impLines.filter(IMP_FILTERS[impFilter]);
+            const btns = Object.keys(IMP_FILTERS).map(f => `<button type="button" class="${f === impFilter ? 'on' : ''}" onclick="impFilter='${f}'; document.getElementById('impLines').innerHTML = impLinesHtml()">${escapeHtml(IT('filter_' + f))} (${impLines.filter(IMP_FILTERS[f]).length})</button>`).join('');
+            return `<div class="imp-filters">${btns}</div>
+                <table class="logs-table"><thead><tr><th>${escapeHtml(IT('col_step'))}</th><th>${escapeHtml(IT('col_line'))}</th><th>${escapeHtml(IT('col_outcome'))}</th><th>${escapeHtml(IT('col_what'))}</th><th>ms</th></tr></thead><tbody>
+                ${shown.map(l => `<tr><td>${escapeHtml(IT('step_' + l.step))}</td><td>${l.line_no != null ? +l.line_no : ''}</td><td>${impOut(l.outcome)}</td>
+                    <td>${escapeHtml(l.message)}${impDetail(l.detail)}</td><td class="log-details">${l.at_ms != null ? +l.at_ms : ''}</td></tr>`).join('') || `<tr><td colspan="5">${escapeHtml(IT('none_here'))}</td></tr>`}
+                </tbody></table>`;
+        }
+        async function openImportRun(id) {
+            const m = document.getElementById('importModal'), body = document.getElementById('importModalBody');
+            body.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+            m.classList.add('active');
+            try {
+                const d = await (await fetch(`${API_BASE}import_logs.php?view=run&id=${+id}`)).json();
+                if (!d.success) throw new Error(d.error || '');
+                const r = d.run, c = r.counts || {};
+                document.getElementById('importModalTitle').textContent = IT(IMP_KIND[r.kind] || r.kind) + ' · ' + IT('mode_' + r.mode) + ' · ' + formatDateTime(r.started_datetime);
+                impLines = d.lines; impFilter = 'all';
+                body.innerHTML = `<dl>
+                    <dt>${escapeHtml(IT('col_outcome'))}</dt><dd>${impOut(r.outcome)} ${escapeHtml(r.summary || '')}</dd>
+                    <dt>${escapeHtml(IT('who'))}</dt><dd>${escapeHtml(r.analyst_name || '-')}${r.company_name ? ' · ' + escapeHtml(r.company_name) : ''}</dd>
+                    <dt>${escapeHtml(IT('col_file'))}</dt><dd>${escapeHtml(r.file_name || '-')} · ${escapeHtml(r.file_type || '-')} · ${r.file_size != null ? escapeHtml(formatFileSize(+r.file_size)) : '-'}</dd>
+                    <dt>${escapeHtml(IT('last_saved'))}</dt><dd>${r.file_modified ? formatDateTime(r.file_modified) : '-'}</dd>
+                    <dt>SHA-256</dt><dd class="imp-mono">${escapeHtml(r.file_sha256 || '-')}</dd>
+                    <dt>${escapeHtml(IT('col_rows'))}</dt><dd>${r.row_count != null ? +r.row_count : '-'}</dd>
+                    <dt>${escapeHtml(IT('took'))}</dt><dd>${r.duration_ms != null ? +r.duration_ms + ' ms' : '-'}</dd>
+                </dl><div id="impLines">${impLinesHtml()}</div>`;
+            } catch (e) {
+                body.innerHTML = `<div class="empty-state">${escapeHtml(t('reporting.logs.load_error', { error: e.message }))}</div>`;
+            }
         }
 
         function prevPage() {

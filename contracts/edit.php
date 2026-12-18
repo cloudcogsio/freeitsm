@@ -47,7 +47,7 @@ $contract_id = $_GET['id'] ?? null;
             width: 260px;
             background: var(--surface, white);
             border-right: 1px solid var(--border, #ddd);
-            padding: 20px;
+            padding: var(--space-5, 20px);
             overflow-y: auto;
             flex-shrink: 0;
         }
@@ -57,22 +57,22 @@ $contract_id = $_GET['id'] ?? null;
             padding: 30px 30px 0 30px;
         }
 
-        .sidebar-section { margin-bottom: 24px; }
+        .sidebar-section { margin-bottom: var(--space-6, 24px); }
         .sidebar-section h3 {
             font-size: var(--font-size-lg, 14px); font-weight: 600; color: var(--text, #333);
-            margin: 0 0 12px 0;
+            margin: 0 0 var(--space-3, 12px) 0;
         }
         .sidebar-stat {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 10px 12px; border-radius: 6px;
-            font-size: var(--font-size-lg, 14px); color: var(--text, #333); cursor: default; margin-bottom: 4px;
+            padding: 10px var(--space-3, 12px); border-radius: var(--radius-md, 6px);
+            font-size: var(--font-size-lg, 14px); color: var(--text, #333); cursor: default; margin-bottom: var(--space-1, 4px);
         }
         .sidebar-stat .stat-value { font-weight: 700; font-size: var(--font-size-xl, 16px); }
         .sidebar-stat.warning .stat-value { color: var(--con-accent, #f59e0b); }
-        .sidebar-links { display: flex; flex-direction: column; gap: 4px; }
+        .sidebar-links { display: flex; flex-direction: column; gap: var(--space-1, 4px); }
         .sidebar-link {
             display: flex; align-items: center; gap: 10px;
-            padding: 10px 12px; border-radius: 6px;
+            padding: 10px var(--space-3, 12px); border-radius: var(--radius-md, 6px);
             font-size: var(--font-size-lg, 14px); color: var(--text, #333);
             text-decoration: none; transition: all 0.15s;
         }
@@ -80,9 +80,9 @@ $contract_id = $_GET['id'] ?? null;
         .sidebar-link svg { width: 18px; height: 18px; flex-shrink: 0; }
         .sidebar-add-btn {
             display: block; width: 100%;
-            padding: 10px 16px;
+            padding: 10px var(--space-4, 16px);
             background: #f59e0b; color: white;
-            border: none; border-radius: 6px;
+            border: none; border-radius: var(--radius-md, 6px);
             font-size: var(--font-size-lg, 14px); font-weight: 500;
             cursor: pointer; transition: background 0.2s;
             text-align: center; text-decoration: none;
@@ -92,13 +92,13 @@ $contract_id = $_GET['id'] ?? null;
 
         .form-card {
             background: var(--surface, #fff);
-            border-radius: 10px;
+            border-radius: var(--radius-xl, 10px);
             box-shadow: 0 2px 8px rgba(0,0,0,0.06);
             overflow: hidden;
         }
 
         .form-card-header {
-            padding: 20px 30px;
+            padding: var(--space-5, 20px) 30px;
             border-bottom: 1px solid var(--border-soft, #eee);
         }
 
@@ -109,15 +109,15 @@ $contract_id = $_GET['id'] ?? null;
         .form-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 20px;
+            gap: var(--space-5, 20px);
+            margin-bottom: var(--space-5, 20px);
         }
 
-        .form-group { margin-bottom: 20px; }
+        .form-group { margin-bottom: var(--space-5, 20px); }
         .form-group label { display: block; margin-bottom: 6px; font-weight: 500; font-size: var(--font-size-md, 13px); color: var(--text, #333); }
 
         .form-group input, .form-group select, .form-group textarea {
-            width: 100%; padding: 10px 12px; border: 1px solid var(--border, #ddd); border-radius: 4px;
+            width: 100%; padding: 10px var(--space-3, 12px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-sm, 4px);
             font-size: var(--font-size-lg, 14px); box-sizing: border-box; font-family: inherit;
             transition: border-color 0.15s, box-shadow 0.15s;
         }
@@ -134,12 +134,12 @@ $contract_id = $_GET['id'] ?? null;
             color: var(--text-dim, #888);
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            padding: 12px 0 6px 0;
+            padding: var(--space-3, 12px) 0 6px 0;
             margin-top: 10px;
             border-top: 1px solid var(--border-soft, #eee);
         }
 
-        .form-hint { font-size: var(--font-size-sm, 12px); color: var(--text-dim, #888); margin-top: 4px; }
+        .form-hint { font-size: var(--font-size-sm, 12px); color: var(--text-dim, #888); margin-top: var(--space-1, 4px); }
 
         .form-actions {
             position: sticky;
@@ -147,15 +147,15 @@ $contract_id = $_GET['id'] ?? null;
             background: var(--surface, #fff);
             border-top: 1px solid var(--border, #ddd);
             box-shadow: 0 -2px 6px rgba(0,0,0,0.04);
-            padding: 10px 16px 22px 16px;
-            margin: 16px -30px 0 -30px;
+            padding: 10px var(--space-4, 16px) 22px var(--space-4, 16px);
+            margin: var(--space-4, 16px) -30px 0 -30px;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: var(--space-3, 12px);
             z-index: 10;
         }
 
-        .btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: var(--font-size-lg, 14px); font-weight: 500; transition: all 0.2s; text-decoration: none; }
+        .btn { padding: 10px var(--space-5, 20px); border: none; border-radius: var(--radius-sm, 4px); cursor: pointer; font-size: var(--font-size-lg, 14px); font-weight: 500; transition: all 0.2s; text-decoration: none; }
         .btn-primary { background-color: #f59e0b; color: white; }
         .btn-primary:hover { background-color: #d97706; }
         .btn-secondary { background: var(--surface-3, #e0e0e0); color: var(--text, #333); }
@@ -203,29 +203,29 @@ $contract_id = $_GET['id'] ?? null;
 
         .terms-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--border, #e0e0e0); margin-bottom: 0; }
         .terms-tab {
-            padding: 10px 20px; font-size: var(--font-size-md, 13px); font-weight: 500; color: var(--text-muted, #666); cursor: pointer;
+            padding: 10px var(--space-5, 20px); font-size: var(--font-size-md, 13px); font-weight: 500; color: var(--text-muted, #666); cursor: pointer;
             background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s;
         }
         .terms-tab:hover { color: var(--text, #333); background: var(--surface-hover, #f5f5f5); }
         .terms-tab.active { color: var(--con-accent, #f59e0b); border-bottom-color: var(--con-accent, #f59e0b); font-weight: 600; }
-        .terms-panel { display: none; padding-top: 16px; }
+        .terms-panel { display: none; padding-top: var(--space-4, 16px); }
         .terms-panel.active { display: block; }
-        .terms-empty { color: var(--text-dim, #999); font-size: var(--font-size-md, 13px); padding: 12px 0; }
+        .terms-empty { color: var(--text-dim, #999); font-size: var(--font-size-md, 13px); padding: var(--space-3, 12px) 0; }
         .terms-empty a { color: var(--con-accent, #f59e0b); }
 
         [data-theme-mode="dark"] .sidebar-link:hover { background: #3a2e12; }
         /* Supplier / Customer (#153) */
         .party-label { display: block; margin-bottom: 6px; font-weight: 500; color: var(--text, #333); font-size: var(--font-size-lg, 14px); }
-        .party-switch { display: inline-flex; border: 1px solid var(--border, #ddd); border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+        .party-switch { display: inline-flex; border: 1px solid var(--border, #ddd); border-radius: var(--radius-md, 6px); overflow: hidden; margin-bottom: var(--space-2, 8px); }
         .party-switch label { display: flex; align-items: center; gap: 6px; padding: 6px 14px; cursor: pointer; font-size: var(--font-size-md, 13px); color: var(--text, #333); margin: 0; }
         .party-switch label:first-child { border-right: 1px solid var(--border, #ddd); }
         .party-switch label:has(input:checked) { background: var(--con-accent-soft, #fef3c7); color: var(--text, #222); font-weight: 600; }
-        #partyCustomer > select { margin-bottom: 8px; }
+        #partyCustomer > select { margin-bottom: var(--space-2, 8px); }
         .person-picker { position: relative; }
         .person-picker input[type=text] { width: 100%; box-sizing: border-box; padding-right: 30px; }
         .person-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: none; font-size: var(--font-size-2xl, 18px); color: var(--text-muted, #777); cursor: pointer; line-height: 1; }
-        .person-results { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--surface, #fff); border: 1px solid var(--border, #ddd); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); max-height: 240px; overflow-y: auto; }
-        .person-results li { padding: 6px 8px; border-radius: 4px; cursor: pointer; font-size: var(--font-size-md, 13px); color: var(--text, #333); }
+        .person-results { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: var(--space-1, 4px); list-style: none; background: var(--surface, #fff); border: 1px solid var(--border, #ddd); border-radius: var(--radius-md, 6px); box-shadow: 0 6px 18px rgba(0,0,0,.12); max-height: 240px; overflow-y: auto; }
+        .person-results li { padding: 6px var(--space-2, 8px); border-radius: var(--radius-sm, 4px); cursor: pointer; font-size: var(--font-size-md, 13px); color: var(--text, #333); }
         .person-results li small { display: block; color: var(--text-muted, #777); font-size: var(--font-size-sm, 12px); }
         .person-results li[aria-selected="true"], .person-results li:hover { background: var(--surface-hover, #f3f4f6); }
         .party-hint { display: block; margin-top: 6px; color: var(--text-muted, #777); font-size: var(--font-size-sm, 12px); }
@@ -260,32 +260,6 @@ $contract_id = $_GET['id'] ?? null;
                 <div class="sidebar-stat">
                     <span><?php echo htmlspecialchars(t('contracts.nav.contacts')); ?></span>
                     <span class="stat-value" id="sideContacts">-</span>
-                </div>
-            </div>
-
-            <div class="sidebar-section">
-                <h3><?php echo htmlspecialchars(t('contracts.list.quick_links')); ?></h3>
-                <div class="sidebar-links">
-                    <a href="index.php" class="sidebar-link">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                        <?php echo htmlspecialchars(t('contracts.nav.contracts')); ?>
-                    </a>
-                    <a href="suppliers/" class="sidebar-link">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                        <?php echo htmlspecialchars(t('contracts.nav.suppliers')); ?>
-                    </a>
-                    <a href="contacts/" class="sidebar-link">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                        <?php echo htmlspecialchars(t('contracts.nav.contacts')); ?>
-                    </a>
-                    <a href="rfp-builder/" class="sidebar-link">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M9 13h6"></path><path d="M9 17h6"></path></svg>
-                        <?php echo htmlspecialchars(t('contracts.nav.rfp_builder')); ?>
-                    </a>
-                    <a href="settings/" class="sidebar-link">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                        <?php echo htmlspecialchars(t('contracts.nav.settings')); ?>
-                    </a>
                 </div>
             </div>
         </div>
@@ -499,7 +473,7 @@ $contract_id = $_GET['id'] ?? null;
                         </div>
                     </div>
 
-                    <div class="form-section" style="margin-top: 20px;"><?php echo htmlspecialchars(t('contracts.detail.terms_detail')); ?></div>
+                    <div class="form-section" style="margin-top: var(--space-5, 20px);"><?php echo htmlspecialchars(t('contracts.detail.terms_detail')); ?></div>
                     <div id="contractTermsSection" style="display: none;">
                         <div class="terms-tabs" id="termsTabs"></div>
                         <div id="termsPanels"></div>
