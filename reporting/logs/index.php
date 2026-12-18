@@ -25,7 +25,10 @@ if (($_GET['tab'] ?? '') === 'jobs') {
 }
 
 require_once '../../includes/job_health.php';
+require_once '../../includes/import_log.php';
 $conn = connectToDatabase();
+$importsVisible = importLogMayView($conn, (int)$_SESSION['analyst_id']);
+$importsOn = $importsVisible && importLogSettings($conn)['on'];
 $jobsVisible = jobHealthMayView($conn, (int)$_SESSION['analyst_id']);
 // The Background jobs card says whether anything needs attention - the same summary
 // Watchtower reads. A failed read says so rather than claiming all is well.
@@ -65,23 +68,23 @@ $e = fn(string $k, array $p = []) => htmlspecialchars(t($k, $p));
         .reporting-landing { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--app-bg, #f5f7fa); }
         .landing-content { text-align: center; max-width: 700px; }
         @media (min-width: 769px) {
-            .landing-content { width: 100%; max-width: 1160px; padding: 24px 32px; box-sizing: border-box; }
-            .report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 24px; }
+            .landing-content { width: 100%; max-width: 1160px; padding: var(--space-6, 24px) var(--space-8, 32px); box-sizing: border-box; }
+            .report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-6, 24px); }
             .report-card { width: auto; min-width: 0; padding: 36px 28px; }
         }
-        .landing-content h2 { font-size: var(--font-size-4xl, 24px); color: var(--text, #333); margin: 0 0 8px 0; }
+        .landing-content h2 { font-size: var(--font-size-4xl, 24px); color: var(--text, #333); margin: 0 0 var(--space-2, 8px) 0; }
         .landing-content .subtitle { font-size: var(--font-size-lg, 14px); color: var(--text-dim, #888); margin: 0 0 40px 0; }
-        .report-cards { display: flex; gap: 24px; justify-content: center; }
+        .report-cards { display: flex; gap: var(--space-6, 24px); justify-content: center; }
         .report-card {
             background: var(--surface, #fff); border-radius: 12px; padding: 40px 36px;
             box-shadow: 0 2px 12px var(--shadow, rgba(0,0,0,0.08)); text-decoration: none; color: inherit;
             width: 280px; transition: transform 0.15s, box-shadow 0.15s; border: 2px solid transparent;
         }
         .report-card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px var(--shadow, rgba(0,0,0,0.14)); border-color: var(--rep-accent, #ca5010); }
-        .report-card svg { color: var(--rep-accent, #ca5010); margin-bottom: 16px; }
-        .report-card h3 { margin: 0 0 8px 0; font-size: var(--font-size-2xl, 18px); color: var(--text, #333); }
+        .report-card svg { color: var(--rep-accent, #ca5010); margin-bottom: var(--space-4, 16px); }
+        .report-card h3 { margin: 0 0 var(--space-2, 8px) 0; font-size: var(--font-size-2xl, 18px); color: var(--text, #333); }
         .report-card p { margin: 0; font-size: var(--font-size-md, 13px); color: var(--text-dim, #888); line-height: 1.5; }
-        .report-card .card-note { display: inline-block; margin-top: 12px; padding: 2px 10px; border-radius: 10px; font-size: var(--font-size-sm, 12px); font-weight: 600; }
+        .report-card .card-note { display: inline-block; margin-top: var(--space-3, 12px); padding: 2px 10px; border-radius: var(--radius-xl, 10px); font-size: var(--font-size-sm, 12px); font-weight: 600; }
         .report-card .card-note.ok { background: var(--success-bg, #e6f4ea); color: var(--success-text, #1e7e34); }
         .report-card .card-note.warn { background: var(--warning-bg, #fff4e5); color: var(--warning-text, #9a5b00); }
     </style>
@@ -112,6 +115,17 @@ $e = fn(string $k, array $p = []) => htmlspecialchars(t($k, $p));
                     <h3><?php echo $e('reporting.logs.tab_email_import'); ?></h3>
                     <p><?php echo $e('reporting.logs.card_email_desc'); ?></p>
                 </a>
+
+                <?php if ($importsVisible): // GH #557: verbose import logs, administrators only ?>
+                <a href="imports/" class="report-card">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 12 18 15 15"></polyline><line x1="12" y1="11" x2="12" y2="18"></line>
+                    </svg>
+                    <h3><?php echo $e('reporting.logs.tab_imports'); ?></h3>
+                    <p><?php echo $e('reporting.logs.card_imports_desc'); ?></p>
+                    <span class="card-note <?php echo $importsOn ? 'ok' : 'warn'; ?>"><?php echo $e($importsOn ? 'reporting.imports.card_on' : 'reporting.imports.card_off'); ?></span>
+                </a>
+                <?php endif; ?>
 
                 <?php if ($jobsVisible): ?>
                 <a href="jobs/" class="report-card">

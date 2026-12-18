@@ -104,6 +104,8 @@ $primaryKeys = [
     'project_task_flow'         => ['project_id', 'day', 'status_id'],
     // Microsoft Teams alerts: one workflow per channel and alert.
     'msteams_channel_workflows' => ['channel_id', 'alert_key'],
+    // GH #565: one row per shared reply template and department it is shown on.
+    'ticket_reply_template_departments' => ['template_id', 'department_id'],
     // GH #199 Part B: one mapping per connection, one sync-owned row per relationship, one decision per object.
     'virt_cmdb_mappings'        => 'connection_id',
     'cmdb_relationship_sources' => 'relationship_id',
@@ -1867,6 +1869,28 @@ try {
             if ((int) $chk->fetchColumn() === 0) {
                 $conn->exec("INSERT INTO ticket_origins (name, description, display_order, is_active, tenant_id) VALUES ('Telegram', 'Messages received via a Telegram bot', 53, 1, NULL)");
                 $results[] = ['table' => 'ticket_origins', 'status' => 'updated', 'details' => ['Seeded the Telegram ticket origin']];
+            }
+        } catch (Exception $e) {}
+        // Discussion #568: portal tickets get an origin too. Point Tickets -> Settings ->
+        // General at it ONLY when that setting has never been saved - a team that chose
+        // None keeps None (includes/ticket_portal_origin.php).
+        // TRAP: reuse the "Portal" origin the defaults above have always seeded (or one a
+        // team made by hand as "Self-service portal") - never a second one beside it.
+        try {
+            $chk = $conn->prepare("SELECT id FROM ticket_origins WHERE tenant_id IS NULL AND name IN ('Portal', 'Self-service portal')
+                                    ORDER BY (name = 'Portal') DESC, COALESCE(is_active, 1) DESC, id LIMIT 1");
+            $chk->execute();
+            $portalOrigin = (int) $chk->fetchColumn();
+            if ($portalOrigin === 0) {
+                $conn->exec("INSERT INTO ticket_origins (name, description, display_order, is_active, tenant_id) VALUES ('Portal', 'Raised via the self-service portal', 30, 1, NULL)");
+                $portalOrigin = (int) $conn->lastInsertId();
+                $results[] = ['table' => 'ticket_origins', 'status' => 'updated', 'details' => ['Seeded the Portal ticket origin']];
+            }
+            $set = $conn->prepare("SELECT COUNT(*) FROM system_settings WHERE setting_key = 'tickets_portal_origin_id'");
+            $set->execute();
+            if ($portalOrigin > 0 && (int) $set->fetchColumn() === 0) {
+                $conn->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('tickets_portal_origin_id', ?)")->execute([(string) $portalOrigin]);
+                $results[] = ['table' => 'system_settings', 'status' => 'updated', 'details' => ['Portal tickets now get the Self-service portal origin']];
             }
         } catch (Exception $e) {}
     }

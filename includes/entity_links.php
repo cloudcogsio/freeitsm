@@ -153,6 +153,16 @@ function entityLink(string $type, int $id): ?string {
         // Files storage changes (storage series N1) - one page, whatever the id.
         case 'files_storage':
             return 'files/settings/?tab=storage';
+
+        // GH #564: a reply template suggested for everyone - the Suggestions list on
+        // Tickets -> Settings -> Reply templates (the people who decide can open it).
+        case 'reply_template_suggestion':
+            return 'tickets/settings/#reply-templates';
+
+        // GH #564: the decision on your suggestion - the inbox, where the Templates
+        // menu shows the new shared one (the settings tab may not be yours to open).
+        case 'reply_template':
+            return 'tickets/';
     }
 
     return null;
@@ -170,6 +180,6 @@ function entityLinkTypes(): array {
         'asset', 'cmdb_object', 'knowledge_article', 'contract', 'domain', 'project',
         'person', 'company', 'supplier', 'supplier_contact', 'jml_case', 'help_unanswered', 'virt_connection', 'consumable',
         'catalogue_request', 'portal_registration', 'access_service', 'backup',
-        'storage', 'files_storage',
+        'storage', 'files_storage', 'reply_template_suggestion', 'reply_template',
     ];
 }

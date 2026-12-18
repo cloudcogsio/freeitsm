@@ -47,7 +47,7 @@ $translationNamespaces = ['common', 'software'];
         }
 
         .licence-toolbar {
-            padding: 15px 20px;
+            padding: 15px var(--space-5, 20px);
             border-bottom: 1px solid var(--border, #e0e0e0);
             background-color: var(--surface-2, #f8f9fa);
             display: flex;
@@ -64,14 +64,14 @@ $translationNamespaces = ['common', 'software'];
         .toolbar-right {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: var(--space-3, 12px);
         }
 
         .search-box {
             width: 300px;
-            padding: 8px 12px;
+            padding: var(--space-2, 8px) var(--space-3, 12px);
             border: 1px solid var(--border, #ddd);
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             font-size: var(--font-size-lg, 14px);
             box-sizing: border-box;
         }
@@ -89,9 +89,9 @@ $translationNamespaces = ['common', 'software'];
         }
 
         .btn {
-            padding: 8px 16px;
+            padding: var(--space-2, 8px) var(--space-4, 16px);
             border: none;
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             font-size: var(--font-size-md, 13px);
             font-weight: 500;
             cursor: pointer;
@@ -133,7 +133,7 @@ $translationNamespaces = ['common', 'software'];
             background: var(--sw-accent, #5c6bc0);
             color: white;
             font-size: var(--font-size-md, 13px);
-            padding: 8px 14px;
+            padding: var(--space-2, 8px) 14px;
         }
 
         .btn-export:hover {
@@ -154,7 +154,7 @@ $translationNamespaces = ['common', 'software'];
             position: sticky;
             top: 0;
             background-color: var(--surface-2, #f8f9fa);
-            padding: 12px 20px;
+            padding: var(--space-3, 12px) var(--space-5, 20px);
             text-align: left;
             font-weight: 600;
             font-size: var(--font-size-sm, 12px);
@@ -176,7 +176,7 @@ $translationNamespaces = ['common', 'software'];
         }
 
         .licence-table thead th .sort-icon {
-            margin-left: 4px;
+            margin-left: var(--space-1, 4px);
             font-size: var(--font-size-xs, 11px);
         }
 
@@ -190,7 +190,7 @@ $translationNamespaces = ['common', 'software'];
         }
 
         .licence-table tbody td {
-            padding: 10px 20px;
+            padding: 10px var(--space-5, 20px);
             border-bottom: 1px solid var(--border-soft, #eee);
             font-size: var(--font-size-lg, 14px);
             color: var(--text, #333);
@@ -252,7 +252,7 @@ $translationNamespaces = ['common', 'software'];
         /* How long the licence lasts, beside how it is counted (5.11.0) */
         .term-badge {
             display: inline-block;
-            margin-left: 4px;
+            margin-left: var(--space-1, 4px);
             padding: 2px 10px;
             border-radius: 12px;
             font-size: var(--font-size-sm, 12px);
@@ -276,7 +276,7 @@ $translationNamespaces = ['common', 'software'];
             z-index: 1000;
             align-items: flex-start;
             justify-content: center;
-            padding: 60px 20px;
+            padding: 60px var(--space-5, 20px);
         }
 
         .detail-overlay.open {
@@ -285,7 +285,7 @@ $translationNamespaces = ['common', 'software'];
 
         .detail-box {
             background: var(--surface, #fff);
-            border-radius: 8px;
+            border-radius: var(--radius-lg, 8px);
             width: 100%;
             max-width: 650px;
             max-height: 80vh;
@@ -298,10 +298,10 @@ $translationNamespaces = ['common', 'software'];
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 20px 24px;
+            padding: var(--space-5, 20px) var(--space-6, 24px);
             border-bottom: 1px solid var(--border, #e0e0e0);
             background: linear-gradient(135deg, var(--sw-accent, #5c6bc0), var(--sw-accent-hover, #3f51b5));
-            border-radius: 8px 8px 0 0;
+            border-radius: var(--radius-lg, 8px) var(--radius-lg, 8px) 0 0;
             color: white;
         }
 
@@ -319,7 +319,7 @@ $translationNamespaces = ['common', 'software'];
             cursor: pointer;
             width: 32px;
             height: 32px;
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -332,16 +332,16 @@ $translationNamespaces = ['common', 'software'];
         .detail-body {
             flex: 1;
             overflow-y: auto;
-            padding: 20px 24px;
+            padding: var(--space-5, 20px) var(--space-6, 24px);
         }
 
         .form-group {
-            margin-bottom: 16px;
+            margin-bottom: var(--space-4, 16px);
         }
 
         .form-row {
             display: flex;
-            gap: 16px;
+            gap: var(--space-4, 16px);
         }
 
         .form-row .form-group {
@@ -359,9 +359,9 @@ $translationNamespaces = ['common', 'software'];
         .form-input,
         .form-textarea {
             width: 100%;
-            padding: 9px 12px;
+            padding: 9px var(--space-3, 12px);
             border: 1px solid var(--border, #ddd);
-            border-radius: 4px;
+            border-radius: var(--radius-sm, 4px);
             font-size: var(--font-size-lg, 14px);
             box-sizing: border-box;
             font-family: inherit;
@@ -380,13 +380,13 @@ $translationNamespaces = ['common', 'software'];
         }
 
         .modal-footer {
-            padding: 15px 24px;
+            padding: 15px var(--space-6, 24px);
             border-top: 1px solid var(--border, #e0e0e0);
             display: flex;
             justify-content: space-between;
             align-items: center;
             background: var(--surface-2, #f8f9fa);
-            border-radius: 0 0 8px 8px;
+            border-radius: 0 0 var(--radius-lg, 8px) var(--radius-lg, 8px);
         }
 
         .modal-footer-right {
@@ -423,7 +423,7 @@ $translationNamespaces = ['common', 'software'];
             padding: 60px;
             color: var(--text-dim, #888);
             font-size: var(--font-size-lg, 14px);
-            gap: 12px;
+            gap: var(--space-3, 12px);
         }
 
         .empty-state svg {
@@ -440,24 +440,24 @@ $translationNamespaces = ['common', 'software'];
         }
         /* GH #437: licence seats */
         .seats-over { color: var(--danger-text, #b91c1c); font-weight: 600; }
-        .seats-panel { margin-top: 16px; border-top: 1px solid var(--border, #e0e0e0); padding-top: 12px; }
-        .seats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        .seats-panel { margin-top: var(--space-4, 16px); border-top: 1px solid var(--border, #e0e0e0); padding-top: var(--space-3, 12px); }
+        .seats-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2, 8px); }
         .seats-count { font-size: var(--font-size-md, 13px); color: var(--text-muted, #666); }
         .seats-count.seats-over { color: var(--danger-text, #b91c1c); }
-        .seats-warn { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--warning-bg, #fef3c7); color: var(--warning-text, #92400e); font-size: var(--font-size-md, 13px); }
+        .seats-warn { margin: 6px 0; padding: 6px 10px; border-radius: var(--radius-md, 6px); background: var(--warning-bg, #fef3c7); color: var(--warning-text, #92400e); font-size: var(--font-size-md, 13px); }
         .seats-note { color: var(--text-muted, #666); font-size: var(--font-size-md, 13px); margin: 6px 0; }
         .seat-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-soft, #eef0f3); font-size: var(--font-size-md, 13px); }
         .seat-kind { flex: 0 0 auto; font-size: var(--font-size-xs, 11px); padding: 1px 6px; border-radius: 3px; background: var(--border-soft, #eef0f3); color: var(--text-muted, #666); }
         .seat-name { flex: 1; min-width: 0; }
         .seat-detail { display: block; color: var(--text-dim, #888); font-size: var(--font-size-sm, 12px); }
         .seat-since { color: var(--text-dim, #888); font-size: var(--font-size-sm, 12px); white-space: nowrap; }
-        .seat-add { display: flex; gap: 8px; margin-top: 8px; }
+        .seat-add { display: flex; gap: var(--space-2, 8px); margin-top: var(--space-2, 8px); }
         .seat-add select { flex: 0 0 auto; width: auto; }
         .seat-search { position: relative; flex: 1; }
         .seat-results { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 10; max-height: 220px; overflow-y: auto;
-            background: var(--surface, #fff); border: 1px solid var(--border, #ddd); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
+            background: var(--surface, #fff); border: 1px solid var(--border, #ddd); border-radius: var(--radius-md, 6px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
         .seat-results.open { display: block; }
-        .seat-result { padding: 8px 12px; cursor: pointer; font-size: var(--font-size-md, 13px); border-bottom: 1px solid var(--border-soft, #f0f0f0); }
+        .seat-result { padding: var(--space-2, 8px) var(--space-3, 12px); cursor: pointer; font-size: var(--font-size-md, 13px); border-bottom: 1px solid var(--border-soft, #f0f0f0); }
         .seat-result:hover { background: var(--surface-hover, #f5f5f5); }
         .seat-none { cursor: default; color: var(--text-dim, #888); }
         .seat-history { margin-top: 10px; font-size: var(--font-size-md, 13px); }
@@ -619,6 +619,14 @@ $translationNamespaces = ['common', 'software'];
                     <input type="url" class="form-input" id="licencePortalUrl" placeholder="https://...">
                 </div>
 
+                <?php /* GH #577: the contract it is bought under. Hidden until the list says the
+                         analyst can open Contracts (and before Database Verification). */ ?>
+                <div class="form-group" id="licenceContractGroup" style="display:none">
+                    <label class="form-label" for="licenceContract"><?php echo htmlspecialchars(t('software.licences.field_contract')); ?></label>
+                    <select class="form-input" id="licenceContract"></select>
+                    <small style="color: var(--text-muted, #666);"><?php echo htmlspecialchars(t('software.licences.contract_help')); ?></small>
+                </div>
+
                 <div class="form-group">
                     <label class="form-label"><?php echo htmlspecialchars(t('software.licences.field_vendor')); ?></label>
                     <input type="text" class="form-input" id="licenceVendorContact" placeholder="<?php echo htmlspecialchars(t('software.licences.vendor_placeholder')); ?>">
@@ -648,6 +656,7 @@ $translationNamespaces = ['common', 'software'];
     <script>
         const API_BASE = '../../api/software/';
         let allLicences = [];
+        let licenceContracts = null;   // GH #577: null = the field is not offered
         let filteredLicences = [];
         let allApps = [];
         let searchTimeout = null;
@@ -702,13 +711,35 @@ $translationNamespaces = ['common', 'software'];
             loadLicences().then(() => { if (document.getElementById('licenceSearch').value.trim()) searchLicences(); });
         }
 
+        /**
+         * GH #577: fills the Contract dropdown - None, then the contracts this analyst can see.
+         * A licence linked to a contract they cannot see keeps that link as "a contract you
+         * cannot see", so saving the licence never quietly drops it.
+         */
+        function fillLicenceContract(licence) {
+            const group = document.getElementById('licenceContractGroup');
+            const sel = document.getElementById('licenceContract');
+            if (!group || !sel) return;
+            group.style.display = licenceContracts === null ? 'none' : '';
+            if (licenceContracts === null) return;
+            const cur = licence && licence.contract_id ? String(licence.contract_id) : '';
+            let opts = '<option value="">' + escapeHtml(window.t('software.licences.contract_none')) + '</option>'
+                + licenceContracts.map(c => '<option value="' + Number(c.id) + '">' + escapeHtml(c.label) + '</option>').join('');
+            if (cur && !licenceContracts.some(c => String(c.id) === cur)) {
+                opts += '<option value="' + Number(cur) + '">' + escapeHtml(window.t('software.licences.contract_hidden')) + '</option>';
+            }
+            sel.innerHTML = opts;
+            sel.value = cur;
+        }
+
         async function loadLicences() {
             try {
                 renderWatchFilterChip();
-                const response = await fetch(API_BASE + 'get_licences.php' + (watchFilterOn ? '?' + watchFilter.key + '=' + watchFilter.days : ''));
+                const response = await fetch(API_BASE + 'get_licences.php?with=contracts' + (watchFilterOn ? '&' + watchFilter.key + '=' + watchFilter.days : ''));
                 const data = await response.json();
                 if (data.success) {
                     allLicences = data.licences;
+                    licenceContracts = Array.isArray(data.contracts) ? data.contracts : null;
                     filteredLicences = [...allLicences];
                     applySortAndRender();
                     // GH #437: ?licence=N (a person's page links here) opens that licence, once.
@@ -880,6 +911,7 @@ $translationNamespaces = ['common', 'software'];
             document.getElementById('licencePortalUrl').value = '';
             document.getElementById('licenceVendorContact').value = '';
             document.getElementById('licenceNotes').value = '';
+            fillLicenceContract(null);   // GH #577
             document.getElementById('deleteLicenceBtn').style.display = 'none';
 
             // Populate app dropdown
@@ -912,6 +944,7 @@ $translationNamespaces = ['common', 'software'];
                     document.getElementById('licencePortalUrl').value = licence.portal_url || '';
                     document.getElementById('licenceVendorContact').value = licence.vendor_contact || '';
                     document.getElementById('licenceNotes').value = licence.notes || '';
+                    fillLicenceContract(licence);   // GH #577
                     document.getElementById('deleteLicenceBtn').style.display = 'inline-flex';
                 }
             } else {
@@ -1091,6 +1124,8 @@ $translationNamespaces = ['common', 'software'];
                 vendor_contact: document.getElementById('licenceVendorContact').value,
                 notes: document.getElementById('licenceNotes').value
             };
+            // GH #577: only sent when the field was offered - left out, the server keeps the link.
+            if (licenceContracts !== null) payload.contract_id = document.getElementById('licenceContract').value || null;
 
             try {
                 const response = await fetch(API_BASE + 'save_licence.php', {

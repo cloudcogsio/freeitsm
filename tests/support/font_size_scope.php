@@ -42,7 +42,12 @@ const FONT_SIZE_TOKENS = [
 function fontSizeScopeFiles(string $root): array
 {
     $skipDir = '#^(vendor|local|docs|tests|lang|api|cron|scripts|data|browser-extension|uploads|logs|recordings|samples|releases|deploy|docker|node_modules|\.git|\.github)/'
-             . '|^assets/js/tinymce/|^assets/css/vendor/|^includes/services/#';
+             . '|^assets/js/tinymce/|^assets/css/vendor/|^includes/services/'
+             // TRAP: lms/content/ holds the e-learning courses people upload (gitignored). It
+             // is walked from the disk, not from git, so without this a real install with a
+             // course in it fails the guards - and scripts/tokenise_corners_spacing.php --apply
+             // would rewrite the course's own files (PR #555 review, 2026-12-17)
+             . '|^lms/content/#';
     $skipFile = [
         'assets/css/theme.css',                 // where the tokens are defined
         // Email bodies (or HTML that is emailed / stored as a note):
@@ -51,6 +56,8 @@ function fontSizeScopeFiles(string $root): array
         'includes/self_service_email.php', 'includes/sla_notifications.php', 'includes/lms_reminders.php',
         'includes/template_email.php', 'includes/contract_report.php', 'includes/domains/alerts.php',
         'includes/mcp_oauth.php', // the "AI app connected" email
+        'includes/handover_styles.php',        // handoverDocumentCss() is inlined into the emailed handover too
+        'includes/catalogue_approvals.php',    // a form submission's answers become the ticket's first message, quoted in replies
     ];
     $out = [];
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));

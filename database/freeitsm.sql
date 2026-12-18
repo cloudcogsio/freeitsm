@@ -324,6 +324,8 @@ CREATE TABLE IF NOT EXISTS `departments` (
     `display_order`     INT NULL DEFAULT 0,
     -- 'confidential' = tickets in, or moved into, this department become confidential (#62).
     `default_sensitivity` VARCHAR(20) NOT NULL DEFAULT 'normal',
+    -- GH #560: the team a workflow puts a ticket in with "Assign ticket to its department's default team".
+    `default_team_id`   INT NULL,
     `created_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
@@ -1224,6 +1226,12 @@ CREATE TABLE IF NOT EXISTS `ticket_statuses` (
     `display_order`     INT NOT NULL DEFAULT 0,
     `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
     `pauses_sla`        TINYINT(1) NOT NULL DEFAULT 0,
+    -- GH #562: a ticket entering this status is snoozed. 'none' (default) | 'until_reply'.
+    -- snooze_max_days: wake after this many days at most (NULL = only when the requester
+    -- replies). wake_status_id: the status it moves to when the requester replies (NULL = leave it).
+    `snooze_mode`       VARCHAR(20) NOT NULL DEFAULT 'none',
+    `snooze_max_days`   INT NULL,
+    `wake_status_id`    INT NULL,
     `created_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_ticket_statuses_name` (`name`)
@@ -1391,6 +1399,48 @@ CREATE TABLE IF NOT EXISTS `job_runs` (
     PRIMARY KEY (`id`),
     KEY `idx_job_runs_job` (`job_key`, `outcome`, `started_datetime`),
     KEY `idx_job_runs_started` (`started_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #557: verbose import logs (Reporting -> Logs -> Imports), written only while
+-- "Log every import in detail" is on (system_settings import_log_verbose = '1').
+-- One row per upload to an import (Preview or Import), and its lines: the file, where
+-- it was on the server, the workbook, the columns, every row, and the end. Kept for
+-- import_log_keep_days (default 30). See includes/import_log.php.
+CREATE TABLE IF NOT EXISTS `import_logs` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `kind`              VARCHAR(30) NOT NULL,                     -- cost_centres | accounts
+    `mode`              VARCHAR(10) NOT NULL,                     -- preview | import
+    `outcome`           VARCHAR(10) NOT NULL,                     -- ok | refused | failed
+    `tenant_id`         INT NULL,
+    `analyst_id`        INT NULL,
+    `started_datetime`  DATETIME NOT NULL,
+    `finished_datetime` DATETIME NULL,
+    `duration_ms`       INT NULL,
+    `file_name`         VARCHAR(255) NULL,
+    `file_type`         VARCHAR(100) NULL,                        -- as the browser said
+    `file_size`         BIGINT NULL,
+    `file_modified`     DATETIME NULL,                            -- last saved on their computer (UTC)
+    `file_sha256`       CHAR(64) NULL,
+    `row_count`         INT NULL,                                 -- rows under the headings
+    `counts_json`       TEXT NULL,
+    `summary`           VARCHAR(500) NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_import_logs_started` (`started_datetime`),
+    KEY `idx_import_logs_kind` (`kind`, `started_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `import_log_lines` (
+    `id`          INT NOT NULL AUTO_INCREMENT,
+    `log_id`      INT NOT NULL,
+    `seq`         INT NOT NULL,
+    `step`        VARCHAR(12) NOT NULL,                           -- file | server | workbook | columns | row | end
+    `outcome`     VARCHAR(12) NOT NULL,                           -- info | ok | warn | error | create | update | unchanged | deactivate | refused | skipped
+    `line_no`     INT NULL,                                       -- the spreadsheet line
+    `message`     VARCHAR(1000) NOT NULL,
+    `detail_json` TEXT NULL,
+    `at_ms`       INT NULL,                                       -- milliseconds from the start
+    PRIMARY KEY (`id`),
+    KEY `idx_import_log_lines_log` (`log_id`, `seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- One row per source a run worked through (a tracker connection, a directory, a
@@ -3530,6 +3580,44 @@ CREATE TABLE IF NOT EXISTS `ticket_reply_templates` (
     KEY `idx_reply_tpl_tenant` (`tenant_id`),
     CONSTRAINT `fk_reply_tpl_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_reply_tpl_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #565: which departments a SHARED reply template is shown on. No rows = every
+-- ticket (today's behaviour). Rows = tickets in those departments come first in the
+-- reply window; on other tickets it is folded under "Other departments", never hidden.
+CREATE TABLE IF NOT EXISTS `ticket_reply_template_departments` (
+    `template_id`       INT NOT NULL,
+    `department_id`     INT NOT NULL,
+    PRIMARY KEY (`template_id`, `department_id`),
+    KEY `idx_reply_tpl_dept_department` (`department_id`),
+    CONSTRAINT `fk_reply_tpl_dept_template` FOREIGN KEY (`template_id`) REFERENCES `ticket_reply_templates` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_reply_tpl_dept_department` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #564: an analyst suggests one of their private reply templates for everyone.
+-- name/body are a COPY taken when it was suggested, so editing or deleting the private
+-- template afterwards changes nothing waiting for a decision. department_ids is a JSON
+-- list (empty = every ticket). status: pending | accepted | declined.
+CREATE TABLE IF NOT EXISTS `ticket_reply_template_suggestions` (
+    `id`                  INT NOT NULL AUTO_INCREMENT,
+    `template_id`         INT NULL,
+    `analyst_id`          INT NULL,
+    `name`                VARCHAR(100) NOT NULL,
+    `body`                LONGTEXT NOT NULL,
+    `department_ids`      TEXT NULL,
+    `note`                VARCHAR(500) NULL,
+    `status`              VARCHAR(20) NOT NULL DEFAULT 'pending',
+    `decided_by`          INT NULL,
+    `decided_datetime`    DATETIME NULL,
+    `decline_reason`      VARCHAR(500) NULL,
+    `shared_template_id`  INT NULL,
+    `created_datetime`    DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_reply_tpl_sugg_status` (`status`),
+    KEY `idx_reply_tpl_sugg_template` (`template_id`),
+    KEY `idx_reply_tpl_sugg_analyst` (`analyst_id`),
+    CONSTRAINT `fk_reply_tpl_sugg_template` FOREIGN KEY (`template_id`) REFERENCES `ticket_reply_templates` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_reply_tpl_sugg_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- GH #563: a reply or forward an analyst started and has not sent yet - kept so they
@@ -6278,8 +6366,12 @@ CREATE TABLE IF NOT EXISTS `software_licences` (
     `created_at`        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
+    -- GH #577: the contract it is bought under (optional). Cleared when the contract is deleted.
+    `contract_id`       INT NULL,
     PRIMARY KEY (`id`),
+    KEY `idx_software_licences_contract` (`contract_id`),
     CONSTRAINT `fk_software_licences_app` FOREIGN KEY (`app_id`) REFERENCES `software_inventory_apps` (`id`),
+    CONSTRAINT `fk_software_licences_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_software_licences_analyst` FOREIGN KEY (`created_by`) REFERENCES `analysts` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -10392,6 +10484,7 @@ CREATE TABLE IF NOT EXISTS `domain_statuses` (
     `name`             VARCHAR(100) NOT NULL,
     `colour`           VARCHAR(7) NULL,
     `alerts_enabled`   TINYINT(1) NOT NULL DEFAULT 1,
+    `security_checks`  TINYINT(1) NOT NULL DEFAULT 1,   -- GH #551: 0 pauses the scheduled health checks + weekly watches
     `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
     `display_order`    INT NOT NULL DEFAULT 0,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
