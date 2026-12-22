@@ -7,7 +7,7 @@
  * emails.body_content, every list query that reads it would carry it, and mail
  * clients refuse data: images when the ticket is replied to. So a picture is
  * stored the way an INBOUND email's picture is (check_mailbox_email.php): a file in
- * tickets/attachments/{floor(emailId/1000)}/{emailId}/, a row in email_attachments
+ * the tickets store (storeSaveBytes: a server folder or S3), {floor(emailId/1000)}/{emailId}/, a row in email_attachments
  * with is_inline = 1, and an <img> in the body that points at get_attachment.php.
  * From there the reading pane shows it, the analyst's access check guards it, and a
  * reply re-sends it as a real inline picture (send_email.php processInlineImages)
@@ -73,25 +73,22 @@ function ticketStoreInlineImages(PDO $conn, int $emailId, string $html, array $i
     $urls = [];
     if ($images) {
         require_once __DIR__ . '/uploads.php';
-        $base = realpath(dirname(__DIR__) . '/tickets/attachments');
-        $dir = $base === false ? null : $base . '/' . (int)floor($emailId / 1000) . '/' . $emailId;
-        if ($dir !== null && !is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) $dir = null;
+        require_once __DIR__ . '/storage/stores.php';   // the tickets store: a server folder or S3
         $ins = $conn->prepare(
             "INSERT INTO email_attachments (email_id, filename, content_type, content_id, file_path, file_size, is_inline, created_datetime)
              VALUES (?, ?, ?, ?, ?, ?, 1, UTC_TIMESTAMP())"
         );
         foreach ($images as $i => $img) {
             try {
-                if ($dir === null) throw new RuntimeException('tickets/attachments is missing or not writable');
                 $ext = ['image/jpeg' => 'jpg', 'image/jpg' => 'jpg'][$img['type']] ?? substr($img['type'], 6);
-                $r = uploadStoreBytes($img['bytes'], 'picture' . ($i + 1) . '.' . $ext, $dir,
-                                      attachmentRejectPolicy($conn), attachmentAllowedTypes($conn));
+                $r = storeSaveBytes($conn, 'tickets', storeTicketDir($emailId), $img['bytes'], 'picture' . ($i + 1) . '.' . $ext,
+                                    attachmentRejectPolicy($conn), attachmentAllowedTypes($conn));
                 // Only a picture that is really a picture, and servable: a quarantined
                 // file is kept for an administrator, never shown in a body.
                 if (!$r['stored'] || $r['quarantined'] || strpos((string)$r['mime'], 'image/') !== 0) {
                     throw new RuntimeException($r['reason'] ?: 'not a picture');
                 }
-                $path = (int)floor($emailId / 1000) . '/' . $emailId . '/' . $r['stored_name'];
+                $path = $r['key'];
                 $ins->execute([$emailId, $r['original_name'], $r['mime'], 'ntimg' . $i . '_' . $nonce, $path, $r['size']]);
                 $urls[$i] = '../api/tickets/get_attachment.php?id=' . (int)$conn->lastInsertId();
                 $stored++;
