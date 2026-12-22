@@ -674,6 +674,9 @@ return [
         'manager_id'      => 'INT NULL',
         // GH #160 C2: "away until" - a cost centre's deputy covers meanwhile.
         'approvals_away_until' => 'DATE NULL',
+        // Discussion #330 / GH #572: "Never appear in portal lookups" - left out of every
+        // People question on the self-service portal, whatever the form allows.
+        'portal_lookup_hidden' => 'TINYINT(1) NOT NULL DEFAULT 0',
         // What the DIRECTORY calls them, which is a different fact from what
         // they type into the portal: sAMAccountName is unique per directory,
         // `username` is unique per install. Keeping them apart is what stops a
@@ -3581,6 +3584,7 @@ return [
         'current_version_id'        => 'INT NULL',       // the approved version in use
         'retired_datetime'          => 'DATETIME NULL',
         'risk_policy_version_id'    => 'INT NULL',       // the risk policy its ratings were given under; NULL = built-in (#246)
+        'checklist_template_id'     => 'INT NULL',       // GH #558: the checklist a change raised from it gets (frozen into each version)
     ],
 
     // Every version of a template submitted for approval (#180 §8). Immutable once approved.
@@ -3657,6 +3661,7 @@ return [
         'created_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'closed_datetime'     => 'DATETIME NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'problem_statuses' => [
@@ -3687,6 +3692,7 @@ return [
         'ticket_id'        => 'INT NOT NULL',
         'created_by_id'    => 'INT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // Ticket-to-ticket links (self-referential, typed): related / duplicate / parent.
@@ -3717,6 +3723,7 @@ return [
         'old_value'        => 'VARCHAR(1000) NULL',
         'new_value'        => 'VARCHAR(1000) NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // Free-text journal notes on a problem (who / when / the note). Distinct from
@@ -3727,6 +3734,7 @@ return [
         'analyst_id'       => 'INT NULL',
         'note'             => 'LONGTEXT NOT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'calendar_categories' => [
@@ -4876,6 +4884,18 @@ return [
         'assigned_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'removed_by_analyst_id'  => 'INT NULL',
         'removed_datetime'       => 'DATETIME NULL',
+        // GH #578: the directory group this seat came from - NULL = given by hand, which the
+        // group sync never touches. Given and removed by the sync have no analyst.
+        'source_group_id'        => 'INT NULL',
+    ],
+    // GH #578: the directory groups whose members fill a licence's seats, kept in step after
+    // every directory import (SoftwareSeatGroups::syncProvider()).
+    'software_licence_groups' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'licence_id'            => 'INT NOT NULL',
+        'group_id'              => 'INT NOT NULL',
+        'added_by_analyst_id'   => 'INT NULL',
+        'created_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
     // Ingest log for software-inventory agent submissions — the submit
@@ -5009,6 +5029,44 @@ return [
         'bytes_out'        => 'BIGINT NULL',
         'ip_address'       => 'VARCHAR(45) NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+
+    // Ticket messages translated into an analyst's language (includes/ticket_ai.php).
+    'ticket_message_translations' => [
+        'email_id'         => 'INT NOT NULL',
+        'lang'             => 'VARCHAR(12) NOT NULL',
+        'source_lang'      => 'VARCHAR(12) NULL',
+        'is_same'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'body'             => 'MEDIUMTEXT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+
+    // The AI activity log (includes/ai_activity.php): one row per AI call, metadata only.
+    'ai_activity_log' => [
+        'id'               => 'BIGINT NOT NULL AUTO_INCREMENT',
+        'feature'          => 'VARCHAR(40) NOT NULL',
+        'kind'             => "VARCHAR(12) NOT NULL DEFAULT 'chat'",
+        'provider'         => "VARCHAR(30) NOT NULL DEFAULT ''",
+        'model'            => "VARCHAR(120) NOT NULL DEFAULT ''",
+        'outcome'          => "VARCHAR(8) NOT NULL DEFAULT 'ok'",
+        'error'            => 'VARCHAR(500) NULL',
+        'tokens_in'        => 'INT NULL',
+        'tokens_out'       => 'INT NULL',
+        'duration_ms'      => 'INT NULL',
+        'items'            => 'INT NULL',
+        'actor_type'       => "VARCHAR(10) NOT NULL DEFAULT 'system'",
+        'actor_id'         => 'INT NULL',
+        'record_type'      => 'VARCHAR(40) NULL',
+        'record_id'        => 'INT NULL',
+        'endpoint'         => 'VARCHAR(190) NULL',
+        'ip_address'       => 'VARCHAR(45) NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    // Prompts and responses - only while "Keep prompts and responses" is on.
+    'ai_activity_text' => [
+        'log_id'   => 'BIGINT NOT NULL',
+        'prompt'   => 'MEDIUMTEXT NULL',
+        'response' => 'MEDIUMTEXT NULL',
     ],
 
     // GH #287: the API security log (alerts and refusals), System -> API -> Threat protection.
@@ -5333,6 +5391,28 @@ return [
        through module access and are unaffected.
        🔴 Carried forward by createVersion(), or pressing Save would republish a
        restricted form to every customer. */
+    // #598: catalogue items sharing a form (includes/services/catalogue_items.php).
+    'catalogue_items' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(150) NOT NULL',
+        'form_id'          => 'INT NOT NULL',
+        'summary'          => 'VARCHAR(255) NULL',
+        'price'            => 'DECIMAL(18,2) NULL',
+        'currency'         => 'VARCHAR(3) NULL',
+        'price_period'     => 'VARCHAR(10) NULL',
+        'image_path'       => 'VARCHAR(100) NULL',
+        'fill_field_label' => 'VARCHAR(255) NULL',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'sort_order'       => 'INT NOT NULL DEFAULT 0',
+        'created_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NULL',
+    ],
+    'catalogue_item_audiences' => [
+        'item_id'        => 'INT NOT NULL',
+        'principal_type' => 'VARCHAR(12) NOT NULL',
+        'principal_id'   => 'INT NOT NULL',
+    ],
     'form_audiences' => [
         'id'             => 'INT NOT NULL AUTO_INCREMENT',
         'form_id'        => 'INT NOT NULL',
@@ -5406,6 +5486,22 @@ return [
         'default_days'      => 'INT NULL',   // stage 4: access lasts this many days unless the giver chooses an end date; NULL = until removed
         'knowledge_article_id' => 'INT NULL',   // stage 4: a Knowledge article on how to use it, linked on My access
         'policy_course_id'  => 'INT NULL',   // stage 4: an LMS policy the person must accept before the access is given
+        // GH #574: direct adds (the owner's Services I own -> Add, an analyst's Add) need an
+        // approved request - the owner's wait for the service's access approvers, an analyst's
+        // are refused except an audited emergency add. 0 = as before.
+        'changes_need_request' => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // GH #574: a service's ACCESS APPROVERS - the business people who authorise access to it
+    // (a board for a finance application), separately from IT and from the owner. People
+    // (users) or people groups; used by the "The access service's approvers" approval step
+    // and by "Changes need an approved request". They approve and do nothing else.
+    'access_service_approvers' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'service_id'       => 'INT NOT NULL',
+        'member_type'      => 'VARCHAR(10) NOT NULL',   // user | group (knowledge_user_groups)
+        'member_id'        => 'INT NOT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     // The group(s) a service gives, each with HOW its membership is changed:
     // entra (Graph) | manual (a task for a team) - and, from stage 2, ldap | workflow.
@@ -5574,6 +5670,8 @@ return [
         'catalogue_currency'     => 'VARCHAR(3) NULL',     // NULL = the install's, fixed on each request
         'catalogue_price_period' => 'VARCHAR(10) NULL',    // CataloguePricePeriod; NULL = once
         'catalogue_image_path'   => 'VARCHAR(100) NULL',   // "<formId>/<32 hex>.<ext>", as upload_image.php writes it
+        // #598: once catalogue items use this form, show the form itself too. Carried by createVersion().
+        'catalogue_show_with_items' => 'TINYINT(1) NOT NULL DEFAULT 0',
         // GH #348 slice 3: who the ticket an APPROVED request raises goes to, and its type.
         // NULL = as before (the type rules, nobody assigned). includes/catalogue_card.php.
         'catalogue_ticket_team_id'    => 'INT NULL',
@@ -5583,6 +5681,10 @@ return [
         // service (includes/access_services.php). NULL = none. ⚠️ Carried forward by
         // createVersion() (accessFormCopy) - a setting left out of that copy is one Save deletes.
         'access_service_id'           => 'INT NULL',
+        // GH #572: who gets that access - NULL = the requester (as before), or the LABEL of a
+        // People question on the form (by label, like a step's cost-centre question: field
+        // ids change with every version). Carried forward by createVersion() too.
+        'access_recipient_question'   => 'VARCHAR(255) NULL',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
 
@@ -5668,9 +5770,15 @@ return [
         'catalogue_price'        => 'DECIMAL(18,2) NULL',
         'catalogue_currency'     => 'VARCHAR(3) NULL',
         'catalogue_price_period' => 'VARCHAR(10) NULL',
+        // #598: the catalogue item asked for, and its name as asked (a snapshot).
+        'catalogue_item_id'      => 'INT NULL',
+        'catalogue_item_name'    => 'VARCHAR(150) NULL',
         // GH #505: the access service the item granted WHEN IT WAS ASKED FOR - a snapshot,
         // like the price. Its owner decides a "service owner" step; approval grants it.
         'access_service_id'      => 'INT NULL',
+        // GH #572: the person the access is FOR, chosen in the item's People question when it
+        // was asked for (a snapshot). NULL = the requester. Neither of them decides a step.
+        'access_recipient_user_id' => 'INT NULL',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
 
@@ -5719,6 +5827,7 @@ return [
         'classes_found'     => 'INT NOT NULL DEFAULT 0',
         'error_message'     => 'LONGTEXT NULL',
         'scanned_by'        => 'VARCHAR(100) NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_files' => [
@@ -5733,6 +5842,7 @@ return [
         'last_modified'     => 'DATETIME NULL',
         'description'       => 'LONGTEXT NULL',
         'created_date'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_functions' => [
@@ -5746,6 +5856,7 @@ return [
         'visibility'        => 'VARCHAR(20) NULL',
         'is_static'         => 'TINYINT(1) NOT NULL DEFAULT 0',
         'description'       => 'LONGTEXT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_classes' => [
@@ -5756,6 +5867,7 @@ return [
         'extends_class'             => 'VARCHAR(255) NULL',
         'implements_interfaces'     => 'LONGTEXT NULL',
         'description'               => 'LONGTEXT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_dependencies' => [
@@ -5765,6 +5877,7 @@ return [
         'target_path'       => 'VARCHAR(500) NOT NULL',
         'resolved_file_id'  => 'INT NULL',
         'line_number'       => 'INT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_function_calls' => [
@@ -5772,6 +5885,7 @@ return [
         'file_id'       => 'INT NOT NULL',
         'function_name' => 'VARCHAR(255) NOT NULL',
         'line_number'   => 'INT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_db_references' => [
@@ -5780,6 +5894,7 @@ return [
         'table_name'        => 'VARCHAR(255) NOT NULL',
         'reference_type'    => 'VARCHAR(50) NOT NULL',
         'line_number'       => 'INT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     'wiki_session_vars' => [
@@ -5818,6 +5933,7 @@ return [
         'reg_number'                    => 'VARCHAR(50) NULL',
         'vat_number'                    => 'VARCHAR(50) NULL',
         'ticket_email'                  => 'VARCHAR(255) NULL',   // GH #307: their service desk's address, suggested in a ticket's To / Cc
+        'customer_number'               => 'VARCHAR(100) NULL',   // #601: the number this supplier knows us by (contracts, POs, the PO PDF, ticket emails)
         'supplier_type_id'              => 'INT NULL',
         'supplier_status_id'            => 'INT NULL',
         'address_line_1'                => 'VARCHAR(255) NULL',
@@ -5831,6 +5947,14 @@ return [
         'comments'                      => 'LONGTEXT NULL',
         'is_active'                     => 'TINYINT(1) NOT NULL DEFAULT 1',
         'supplies_assets'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+        // GH #569: data protection - see includes/contracts/data_protection.php.
+        'dpa_required'       => "VARCHAR(12) NOT NULL DEFAULT 'not_assessed'",
+        'dpa_status'         => 'VARCHAR(12) NULL',
+        'dpa_signed_date'    => 'DATE NULL',
+        'dpa_link'           => 'VARCHAR(500) NULL',
+        'toms_status'        => "VARCHAR(16) NOT NULL DEFAULT 'not_assessed'",
+        'toms_reviewed_date' => 'DATE NULL',
+        'toms_link'          => 'VARCHAR(500) NULL',
         'created_datetime'              => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
@@ -5926,9 +6050,31 @@ return [
         'dpia_required'             => 'TINYINT(1) NULL',
         'dpia_completed_date'       => 'DATE NULL',
         'dpia_dms_link'             => 'VARCHAR(500) NULL',
+        // GH #569: the contract's own DPA / TOMs instead of its supplier's (the values
+        // below are used only while the flag is set), and its third-country transfers.
+        'dpa_own'                   => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'toms_own'                  => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'dpa_required'       => "VARCHAR(12) NOT NULL DEFAULT 'not_assessed'",
+        'dpa_status'         => 'VARCHAR(12) NULL',
+        'dpa_signed_date'    => 'DATE NULL',
+        'dpa_link'           => 'VARCHAR(500) NULL',
+        'toms_status'        => "VARCHAR(16) NOT NULL DEFAULT 'not_assessed'",
+        'toms_reviewed_date' => 'DATE NULL',
+        'toms_link'          => 'VARCHAR(500) NULL',
+        'transfer_state'            => "VARCHAR(12) NOT NULL DEFAULT 'not_assessed'",
         'is_active'                 => 'TINYINT(1) NOT NULL DEFAULT 1',
         'created_datetime'          => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
+    ],
+
+    // GH #569: a contract's third-country transfers - one row per destination country.
+    'contract_transfers' => [
+        'id'           => 'INT NOT NULL AUTO_INCREMENT',
+        'contract_id'  => 'INT NOT NULL',
+        'country_code' => 'CHAR(2) NOT NULL',     // ISO 3166-1 alpha-2
+        'mechanism'    => 'VARCHAR(12) NULL',     // adequacy | scc | bcr | derogation | other; NULL = not yet
+        'link'         => 'VARCHAR(500) NULL',
+        'sort_order'   => 'INT NOT NULL DEFAULT 1',
     ],
 
     // RFP Builder (feature of the Contracts module)
@@ -6627,6 +6773,7 @@ return [
         'created_by'        => 'INT NULL',
         'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'archived_datetime' => 'DATETIME NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // Membership, for private custom channels and for DMs. Public custom channels
@@ -6638,6 +6785,7 @@ return [
         'channel_id'       => 'INT NOT NULL',
         'analyst_id'       => 'INT NOT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // analyst_id is NULLABLE on purpose (FK is ON DELETE SET NULL, see
@@ -6671,6 +6819,7 @@ return [
         'fwd_author'       => 'VARCHAR(150) NULL', // 5.9.0: the original's author, as forwarded
         'fwd_channel'      => 'VARCHAR(150) NULL', // 5.9.0: where it was, as the forwarder saw it
         'fwd_created'      => 'DATETIME NULL',     // 5.9.0: when the original was sent
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // Files cards (5.9.0): links to Files items - latest version, viewer's own permissions.
@@ -6708,6 +6857,7 @@ return [
         'analyst_id'       => 'INT NOT NULL',
         'emoji'            => 'VARCHAR(32) COLLATE utf8mb4_bin NOT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
 
     // Pinned for everyone in the conversation (5.9.0); one pin per message.
@@ -6717,6 +6867,7 @@ return [
         'message_id'       => 'INT NOT NULL',
         'pinned_by'        => 'INT NULL',
         'pinned_datetime'  => 'DATETIME NOT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     // A personal bookmark (5.9.0).
     'warroom_saved' => [
@@ -6849,6 +7000,33 @@ return [
         'result_mode'       => "VARCHAR(10) NOT NULL DEFAULT 'none'",   // #181: 'pass_fail' asks for a result on tasks
         'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
+    ],
+    // GH #558: checklists on changes - every step asks Done / Failed / N/A.
+    // TRAP: the steps table is change_checklist_STEPS, never change_checklist_items - that name
+    // belongs to the older simple list on a change (above). This is one PHP array, so a second
+    // key of the same name silently REPLACES the first, and Database Verification then grows
+    // the old table with the new columns (it happened on the test install while building #558).
+    'change_checklists' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'change_id'        => 'INT NOT NULL',
+        'template_id'      => 'INT NULL',
+        'template_version' => 'INT NULL',
+        'title'            => 'VARCHAR(255) NOT NULL',
+        'created_by_id'    => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'change_checklist_steps' => [
+        'id'                  => 'INT NOT NULL AUTO_INCREMENT',
+        'change_checklist_id' => 'INT NOT NULL',
+        'title'               => 'VARCHAR(255) NOT NULL',
+        'description'         => 'TEXT NULL',
+        'is_mandatory'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'sort_order'          => 'INT NOT NULL DEFAULT 1',
+        'result'              => 'VARCHAR(10) NULL',   // pass (Done) | fail | na; NULL = not answered
+        'exception_note'      => 'TEXT NULL',          // the comment; required for fail
+        'answered_by_id'      => 'INT NULL',
+        'answered_by_name'    => 'VARCHAR(150) NULL',
+        'answered_datetime'   => 'DATETIME NULL',
     ],
     'ticket_checklists' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
@@ -7072,6 +7250,12 @@ return [
         'registry_statuses'     => 'VARCHAR(500) NULL',
         'auth_code'             => 'TEXT NULL',
         'registrant_name'       => 'VARCHAR(255) NULL',
+        // GH #551: the registrar's and the registry's expiry dates when they differ (the
+        // renewal grace period: the registry auto-renews, the registrar says expired).
+        // registrar_expiry_date is typed and never overwritten; while set, expiry_date -
+        // the date every reminder uses - follows it. registry_expiry_date is the lookup's.
+        'registrar_expiry_date' => 'DATE NULL',
+        'registry_expiry_date'  => 'DATE NULL',
         'owner_analyst_id'      => 'INT NULL',
         'tech_contact_id'       => 'INT NULL',
         // The person at the customer this domain is for (#153/#154). The domain's own
@@ -7122,6 +7306,20 @@ return [
         'created_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'      => 'DATETIME NULL',
         'is_demo'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // GH #551: a finding on a domain accepted on purpose - see includes/domains/acceptances.php.
+    'domain_finding_acceptances' => [
+        'id'                       => 'INT NOT NULL AUTO_INCREMENT',
+        'domain_id'                => 'INT NOT NULL',
+        'finding_key'              => 'VARCHAR(80) NOT NULL',
+        'match_hash'               => 'CHAR(40) NOT NULL',
+        'finding_params'           => 'TEXT NULL',
+        'reason'                   => 'TEXT NOT NULL',
+        'review_date'              => 'DATE NULL',
+        'accepted_by_id'           => 'INT NULL',
+        'accepted_by_name'         => 'VARCHAR(150) NULL',
+        'accepted_datetime'        => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'review_notified_datetime' => 'DATETIME NULL',
     ],
     'domain_audit' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
@@ -7202,6 +7400,8 @@ return [
         'not_after'           => 'DATETIME NULL',
         'first_seen_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'acknowledged'        => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'serial_number'       => 'VARCHAR(100) NULL',   // GH #551: one row per certificate, not per log entry
+        'ct_kind'             => 'VARCHAR(12) NULL',    // GH #551: first | renewal | new_name | new_issuer | same
     ],
 
     // Certificates recorded by hand, and their types - see freeitsm.sql.
@@ -7577,6 +7777,299 @@ return [
         'next_value'       => 'BIGINT NOT NULL DEFAULT 1',
         'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ],
+    // Purchase orders (7.0.0, discussion #559) - includes/services/purchase_orders.php.
+    'purchase_order_statuses' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'name'              => 'VARCHAR(60) NOT NULL',
+        'stage'             => "VARCHAR(20) NOT NULL DEFAULT 'new'",
+        'colour'            => 'VARCHAR(7) NULL',
+        'is_default'        => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'display_order'     => 'INT NOT NULL DEFAULT 0',
+        'is_active'         => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_orders' => [
+        'id'                       => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'                => 'INT NULL',
+        'number'                   => 'VARCHAR(80) NULL',
+        'number_issued_datetime'   => 'DATETIME NULL',
+        'direction'                => "VARCHAR(10) NOT NULL DEFAULT 'received'",
+        'party_type'               => "VARCHAR(10) NOT NULL DEFAULT 'supplier'",
+        'supplier_id'              => 'INT NULL',
+        'customer_tenant_id'       => 'INT NULL',
+        'customer_user_id'         => 'INT NULL',
+        'party_name'               => 'VARCHAR(255) NULL',   // a one-off organisation (party_type other, @acelr22)
+        'their_reference'          => 'VARCHAR(100) NULL',
+        'po_date'                  => 'DATE NULL',
+        'title'                    => 'VARCHAR(255) NOT NULL',
+        'notes'                    => 'TEXT NULL',
+        'currency'                 => "VARCHAR(3) NOT NULL DEFAULT 'GBP'",
+        'total'                    => 'DECIMAL(18,2) NULL',
+        'status_id'                => 'INT NULL',
+        'status_changed_datetime'  => 'DATETIME NULL',   // what Overdue counts from
+        'cost_centre_id'           => 'INT NULL',
+        'contract_id'              => 'INT NULL',
+        'files_folder_id'          => 'INT NULL',
+        'original_item_id'         => 'INT NULL',   // the original PO document, locked (@acelr22)
+        'registered_by_analyst_id' => 'INT NULL',
+        'requested_by_user_id'     => 'INT NULL',   // 7.0.0 stage 2: whose manager a manager step means
+        'category_id'              => 'INT NULL',   // 7.0.0 stage 2
+        'expected_delivery_date'   => 'DATE NULL',  // 7.0.0 stage 2: includes/po_delivery_calendar.php
+        // 7.0.0 stage 3 - tax (includes/services/purchase_order_tax.php): `total` stays the gross.
+        'tax_rate_id'              => 'INT NULL',
+        'tax_percent'              => 'DECIMAL(7,3) NULL',
+        'total_net'                => 'DECIMAL(18,2) NULL',
+        'total_tax'                => 'DECIMAL(18,2) NULL',
+        'prices_include_tax'       => 'TINYINT(1) NULL',
+        'budget_id'                => 'INT NULL',   // 7.0.0 stage 3: includes/services/purchase_order_budgets.php
+        'actual_cost'              => 'DECIMAL(18,2) NULL',   // 7.0.0 stage 3 (#533): gross...
+        'actual_net'               => 'DECIMAL(18,2) NULL',   // ...and net
+        'delivered_date'           => 'DATE NULL',            // stamped on reaching Delivered - budgets' "spent"
+        'created_datetime'         => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime'         => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'is_demo'                  => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_lines' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'purchase_order_id' => 'INT NOT NULL',
+        'line_no'           => 'INT NOT NULL DEFAULT 1',
+        'description'       => 'VARCHAR(500) NOT NULL',
+        'quantity'          => 'DECIMAL(12,2) NOT NULL DEFAULT 1',
+        'unit_price'        => 'DECIMAL(18,2) NOT NULL DEFAULT 0',
+        'line_total'        => 'DECIMAL(18,2) NOT NULL DEFAULT 0',
+        'tax_rate_id'       => 'INT NULL',            // 7.0.0 stage 3
+        'tax_percent'       => 'DECIMAL(7,3) NULL',
+        'line_net'          => 'DECIMAL(18,2) NULL',
+        'line_tax'          => 'DECIMAL(18,2) NULL',
+        'received_qty'      => 'DECIMAL(12,2) NULL',   // 7.0.0 stage 3: Settings -> General, received quantity per line
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_audit' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'purchase_order_id' => 'INT NOT NULL',
+        'analyst_id'        => 'INT NULL',
+        'field_name'        => 'VARCHAR(100) NOT NULL',
+        'old_value'         => 'VARCHAR(1000) NULL',
+        'new_value'         => 'VARCHAR(1000) NULL',
+        'source'            => "VARCHAR(20) NOT NULL DEFAULT 'app'",
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_links' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'purchase_order_id' => 'INT NOT NULL',
+        'entity_type'       => 'VARCHAR(30) NOT NULL',
+        'entity_id'         => 'INT NOT NULL',
+        'linked_by'         => 'INT NULL',
+        'line_id'           => 'INT NULL',             // 7.0.0 stage 3: the line an asset / a stock delivery came from
+        'quantity'          => 'DECIMAL(12,2) NULL',
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_number_lists' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(60) NOT NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'purchase_order_number_list_values' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'list_id'          => 'INT NOT NULL',
+        'code'             => 'VARCHAR(20) NOT NULL',
+        'label'            => 'VARCHAR(100) NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+    ],
+    // ⚠️ Composite PK (purchase_order_id, list_id) - declared in db_verify.php's $primaryKeys.
+    'purchase_order_number_values' => [
+        'purchase_order_id' => 'INT NOT NULL',
+        'list_id'           => 'INT NOT NULL',
+        'value_id'          => 'INT NOT NULL',
+    ],
+    // ⚠️ counter_key is the PK (db_verify.php's $primaryKeys): the claim is one statement.
+    'purchase_order_number_counters' => [
+        'counter_key'      => 'VARCHAR(190) NOT NULL',
+        'next_value'       => 'BIGINT NOT NULL DEFAULT 1',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ],
+    // PO budgets (7.0.0 stage 3, #533) - includes/services/purchase_order_budgets.php.
+    // Pools within a budget year, optionally tied to a cost centre (Ed, 19 Dec 2026).
+    'purchase_order_budgets' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'             => 'INT NULL',
+        'code'                  => 'VARCHAR(80) NULL',   // the numbering builder, issued once
+        'code_issued_datetime'  => 'DATETIME NULL',
+        'name'                  => 'VARCHAR(150) NOT NULL',
+        'budget_year'           => 'INT NOT NULL',
+        'starts_on'             => 'DATE NOT NULL',      // stamped when made: a later change of the
+        'ends_on'               => 'DATE NOT NULL',      //   year's start never moves an old budget
+        'amount'                => 'DECIMAL(18,2) NOT NULL DEFAULT 0',
+        'currency'              => "VARCHAR(3) NOT NULL DEFAULT 'GBP'",
+        'cost_centre_id'        => 'INT NULL',
+        'owner_analyst_id'      => 'INT NULL',
+        'notes'                 => 'TEXT NULL',
+        'is_active'             => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'created_by_analyst_id' => 'INT NULL',
+        'created_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime'      => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'is_demo'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_budget_number_lists' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(60) NOT NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'purchase_order_budget_number_list_values' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'list_id'          => 'INT NOT NULL',
+        'code'             => 'VARCHAR(20) NOT NULL',
+        'label'            => 'VARCHAR(100) NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+    ],
+    // ⚠️ Composite PK (budget_id, list_id) - declared in db_verify.php's $primaryKeys.
+    'purchase_order_budget_number_values' => [
+        'budget_id'        => 'INT NOT NULL',
+        'list_id'          => 'INT NOT NULL',
+        'value_id'         => 'INT NOT NULL',
+    ],
+    // ⚠️ counter_key is the PK (db_verify.php's $primaryKeys).
+    'purchase_order_budget_number_counters' => [
+        'counter_key'      => 'VARCHAR(190) NOT NULL',
+        'next_value'       => 'BIGINT NOT NULL DEFAULT 1',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ],
+    // Approvals (7.0.0, PO stage 2) - includes/approvals.php; the rules are in
+    // includes/approval_rules.php. Keyed by subject_type + subject_id (wiki
+    // Purchase-Orders-Design, "Stage 2 - how approvals are built").
+    'approval_chains' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'subject_type'     => 'VARCHAR(40) NOT NULL',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'steps'            => 'MEDIUMTEXT NOT NULL',
+        'applies_when'     => 'TEXT NULL',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'approvals' => [
+        'id'                  => 'INT NOT NULL AUTO_INCREMENT',
+        'subject_type'        => 'VARCHAR(40) NOT NULL',
+        'subject_id'          => 'INT NOT NULL',
+        'chain_id'            => 'INT NULL',
+        'chain_name'          => 'VARCHAR(100) NULL',
+        'steps'               => 'MEDIUMTEXT NOT NULL',
+        'status'              => "VARCHAR(12) NOT NULL DEFAULT 'pending'",
+        'step_no'             => 'INT NULL',
+        'round'               => 'INT NOT NULL DEFAULT 1',
+        'approver_id'         => 'INT NULL',
+        'team_id'             => 'INT NULL',
+        'approvals_required'  => 'INT NULL',
+        'rejections_required' => 'INT NULL',
+        'exclude_requester'   => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'approver_kind'       => 'VARCHAR(20) NULL',
+        'cost_centre_id'      => 'INT NULL',
+        'requester_user_id'   => 'INT NULL',
+        'sent_by_analyst_id'  => 'INT NULL',
+        'before_state'        => 'VARCHAR(40) NULL',
+        'step_datetime'       => 'DATETIME NULL',
+        'reminded_datetime'   => 'DATETIME NULL',
+        'started_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'finished_datetime'   => 'DATETIME NULL',
+        'record_data'         => 'MEDIUMTEXT NULL',   // slice 6: the signed record, written by the server, never changed
+        'record_item_id'      => 'INT NULL',
+        'record_sha256'       => 'CHAR(64) NULL',
+        'pdf_item_id'         => 'INT NULL',
+        'subject_snapshot'    => 'TEXT NULL',
+        'is_demo'             => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'approval_signoffs' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'approval_id'      => 'INT NOT NULL',
+        'round'            => 'INT NOT NULL',
+        'step_no'          => 'INT NULL',
+        'step_name'        => 'VARCHAR(100) NULL',
+        'analyst_id'       => 'INT NULL',
+        'user_id'          => 'INT NULL',
+        'decision'         => 'VARCHAR(12) NOT NULL',
+        'typed_name'       => 'VARCHAR(150) NOT NULL',
+        'comment'          => 'TEXT NULL',
+        'ip_address'       => 'VARCHAR(45) NULL',
+        'is_override'      => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'decided_datetime' => 'DATETIME NOT NULL',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'approval_events' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'approval_id'      => 'INT NOT NULL',
+        'analyst_id'       => 'INT NULL',
+        'user_id'          => 'INT NULL',
+        'action'           => 'VARCHAR(30) NOT NULL',
+        'detail'           => 'VARCHAR(1000) NULL',
+        'reason'           => 'TEXT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_categories' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(80) NOT NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // 7.0.0 stage 3 (several companies): a rate kept to some companies - none = every company.
+    // ⚠️ Composite PK (rate_id, tenant_id) - declared in db_verify.php's $primaryKeys.
+    'purchase_order_tax_rate_companies' => [
+        'rate_id'       => 'INT NOT NULL',
+        'tenant_id'     => 'INT NOT NULL',
+    ],
+    // 7.0.0 stage 3 (several companies): a company's own mailbox and terms for a PO sent to a
+    // supplier; NULL = the install's. ⚠️ tenant_id is the PK - db_verify.php's $primaryKeys.
+    'purchase_order_company_settings' => [
+        'tenant_id'        => 'INT NOT NULL',
+        'send_mailbox_id'  => 'INT NULL',
+        'send_terms'       => 'TEXT NULL',
+        'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+    ],
+    // 7.0.0 stage 4: the PO assistant's conversations (includes/services/purchase_order_assistant.php).
+    'purchase_order_ai_threads' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'purchase_order_id' => 'INT NOT NULL',
+        'analyst_id'        => 'INT NULL',
+        'summary'           => 'MEDIUMTEXT NULL',
+        'summary_upto_id'   => 'INT NULL',
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'purchase_order_ai_messages' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'thread_id'        => 'INT NOT NULL',
+        'role'             => 'VARCHAR(10) NOT NULL',
+        'kind'             => "VARCHAR(10) NOT NULL DEFAULT 'chat'",
+        'content'          => 'MEDIUMTEXT NULL',
+        'proposals'        => 'MEDIUMTEXT NULL',
+        'looked_at'        => 'TEXT NULL',
+        'analyst_id'       => 'INT NULL',
+        'model'            => 'VARCHAR(120) NULL',
+        'tokens_in'        => 'INT NULL',
+        'tokens_out'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // 7.0.0 stage 3: Purchase orders -> Settings -> Tax rates. No rows = no tax shown.
+    'purchase_order_tax_rates' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(80) NOT NULL',
+        'percent'       => 'DECIMAL(7,3) NOT NULL DEFAULT 0',
+        'is_default'    => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
     'project_roles' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
         'name'             => 'VARCHAR(100) NOT NULL',
@@ -7659,6 +8152,38 @@ return [
         'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     // Follow-up actions on a RAID entry (3.3.0) - project tasks, joined.
+    // 7.1: People groups who observe a cost centre (CostCentresService::observers)
+    'cost_centre_observers' => [
+        'id'             => 'INT NOT NULL AUTO_INCREMENT',
+        'cost_centre_id' => 'INT NOT NULL',
+        'group_id'       => 'INT NOT NULL',
+    ],
+    // GH #591: the app launcher's Links tab (includes/app_links.php)
+    'app_links' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'        => 'INT NULL',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'url'              => 'VARCHAR(500) NOT NULL',
+        'icon'             => 'VARCHAR(30) NULL',
+        'colour'           => "VARCHAR(20) NOT NULL DEFAULT 'slate'",
+        'position'         => 'INT NOT NULL DEFAULT 0',
+        'created_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'app_link_roles' => [
+        'id'      => 'INT NOT NULL AUTO_INCREMENT',
+        'link_id' => 'INT NOT NULL',
+        'role_id' => 'INT NOT NULL',
+    ],
+    // GH #592: a deliverable contributes to an objective in a project it sits inside
+    'project_item_contributions' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'item_id'           => 'INT NOT NULL',
+        'objective_item_id' => 'INT NOT NULL',
+        'created_by'        => 'INT NULL',
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
     'project_raid_tasks' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
         'raid_id'          => 'INT NOT NULL',
@@ -8157,6 +8682,12 @@ return [
         'updated_datetime'    => 'DATETIME NULL',
         'deleted_by'          => 'INT NULL',
         'deleted_datetime'    => 'DATETIME NULL',
+        // 7.0.0 (Purchase orders, discussion #559): a module-managed folder. Who may open
+        // it comes from that module's permissions (FilesAcl::managedGrants()), never from
+        // files_permissions, and it cannot be shared by hand.
+        'managed_module'      => 'VARCHAR(40) NULL',
+        'managed_record_id'   => 'INT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     'files_items' => [
         'id'                  => 'INT NOT NULL AUTO_INCREMENT',
@@ -8171,6 +8702,7 @@ return [
         'updated_datetime'    => 'DATETIME NULL',
         'deleted_by'          => 'INT NULL',
         'deleted_datetime'    => 'DATETIME NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     // A copied file SHARES its source's storage_path - a purge must check
     // nothing else points at a .bin before deleting it.
@@ -8186,6 +8718,7 @@ return [
         'uploaded_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'note'                => 'VARCHAR(255) NULL',     // GH #303
         'restored_from_no'    => 'INT NULL',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     // Grants only, no Deny. level 1 View .. 5 Full control (FilesAcl::LEVEL_*).
     'files_permissions' => [
@@ -8196,6 +8729,7 @@ return [
         'level'               => 'TINYINT NOT NULL DEFAULT 1',
         'granted_by'          => 'INT NULL',
         'granted_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     // Every action, reads and refusals included. No FKs: it outlives what it names.
     'files_audit' => [
@@ -8211,6 +8745,7 @@ return [
         'ip_address'          => 'VARCHAR(45) NULL',
         'user_agent'          => 'VARCHAR(255) NULL',
         'created_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer
     ],
     // A shortcut lives in a folder (folder_id) OR on one person's desktop
     // (analyst_id). It grants nothing - the target's permissions decide.
@@ -8564,6 +9099,7 @@ return [
         'reverses_id'              => 'INT NULL',
         'count_id'                 => 'INT NULL',
         'delivery_id'              => 'INT NULL',
+        'transfer_id'              => 'INT NULL',   // #594: a transfer's other half
         'analyst_id'               => 'INT NULL',
         'source'                   => 'VARCHAR(20) NOT NULL DEFAULT \'app\'',
         'created_datetime'         => 'DATETIME NOT NULL',

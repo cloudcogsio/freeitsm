@@ -19,9 +19,57 @@ return [
 
     'nav' => [
         'forms'     => 'Forms',
+        'catalogue_items' => 'Catalogue items',
         'approvals' => 'Approvals',
         'settings'  => 'Settings',
         'help'      => 'Help',
+    ],
+
+    // ── Catalogue items (#598, forms/catalogue-items.php) ──────────────
+    'items' => [
+        'heading'       => 'Catalogue items',
+        'intro'         => 'The things people choose from in the portal catalogue - "27-inch monitor", "Notebook", "Docking station" - each opening a form they can share. Change a question once on the form and every item using it changes too. Approvals and where the ticket goes come from the form.',
+        'not_ready'     => 'Run System -> Database Verification to start using catalogue items.',
+        'col_name'      => 'Item',
+        'col_form'      => 'Form',
+        'col_price'     => 'Price',
+        'col_who'       => 'Who may request it',
+        'col_state'     => 'Offered',
+        'who_form'      => 'Whoever may use the form',
+        'form_inactive' => 'form switched off',
+        'form_gone'     => 'Its form has been deleted',
+        'fills'         => 'Fills "{field}"',
+        'fill_missing'  => '"{field}" is no longer on the form',
+        'on'            => 'Yes',
+        'off'           => 'No',
+        'empty'         => 'No catalogue items yet. Until you add one, the catalogue shows your forms as it always has.',
+        'forms_heading' => 'Forms your items use',
+        'forms_hint'    => 'Once items use a form, the items are the cards and the form itself is not. Tick to show the form as a card of its own as well.',
+        'show_form'     => 'Show the form itself too',
+        'add_title'     => 'Add a catalogue item',
+        'edit_title'    => 'Catalogue item',
+        'name'          => 'Name',
+        'form'          => 'Form it opens',
+        'form_hint'     => 'Always the form\'s current version. Its approvals and ticket routing apply.',
+        'form_choose'   => 'Choose a form...',
+        'fill'          => 'Fill a question with the item\'s name',
+        'fill_hint'     => 'Optional. The chosen text question shows the item\'s name, read-only, so the answers make sense on their own.',
+        'fill_none'     => 'None',
+        'summary'       => 'Short description',
+        'price'         => 'Price',
+        'currency'      => 'Currency',
+        'period'        => 'How often',
+        'period_once'   => 'Once',
+        'period_month'  => 'A month',
+        'picture'       => 'Picture',
+        'who'           => 'Who may request it',
+        'who_hint'      => 'None ticked = whoever may use the form. Tick groups to offer the item to their members only - they still need to be allowed the form.',
+        'no_groups'     => 'No groups yet - make them in Tickets -> Users -> Groups, or import them from your directory.',
+        'active'        => 'Offered in the catalogue',
+        'order'         => 'Order',
+        'pick_form_first' => 'Choose the form first - the picture is kept with it.',
+        'delete_confirm'  => 'Delete "{name}"? Requests already made keep its name.',
+        'failed'        => 'Something went wrong.',
     ],
 
     // ── Dashboard / list (forms/index.php) ──────────────────────────
@@ -64,6 +112,9 @@ return [
         'audience_on'        => 'Restricted',
         'audience_on_title'  => 'Only certain groups can request this form',
         'delete_title'       => 'Delete form',
+        // GH #597: duplicate a form.
+        'duplicate_title'    => 'Duplicate - a new form with the same questions and settings, not in the catalogue until you publish it',
+        'duplicate_name'     => 'Copy of {title}',
         'relative_just_now'  => 'Just now',
         'relative_min_ago'   => '{n} min ago',
         'relative_hr_ago'    => '{n} hr ago',
@@ -111,6 +162,7 @@ return [
         'price_pill_title'   => 'Its price in the portal catalogue',
     ],
     'approval' => [
+        'po_waiting'     => 'Purchase orders waiting for you ({n})',   // 7.0.0 PO stage 2
         // Config modal (forms/index.php)
         'modal_title'      => 'Approval settings',
         'modal_intro'      => "Require approval of a catalogue request before a ticket is raised - by staff, the requester's manager or a cost centre's owner. Approving the last step raises the ticket automatically; rejecting turns it down.",
@@ -280,9 +332,14 @@ return [
         'default_need'   => 'Choose who it goes to, or choose Nobody.',
         'default_saved'  => 'Saved',
         // GH #160 Part C2: managers and cost centre owners, deciding in the portal.
-        'mode_manager'   => "The requester's manager",
+        'mode_manager'   => 'The manager',   // GH #572: whose is chosen beside it (was "The requester's manager")
+        'manager_of_requester' => "Of the person who asks",   // GH #572
+        'manager_of_recipient' => "Of the person the access is for",   // GH #572
+        'manager_rcpt_hint'    => "For an item that gives access to somebody else (its To, under What happens next). For a request with nobody else named it is the requester's manager. If that manager is the person who asked, nobody can decide this step - it goes to its fallback, or waits for an administrator.",
         'mode_cc_owner'  => 'The owner of a cost centre',
         'mode_svc_owner' => "The access service's owner",   // GH #505
+        'mode_svc_approvers' => "The access service's approvers",   // GH #574
+        'svc_approvers_hint' => "The Access approvers named on the service this item gives (Access -> the service -> Details) - people or people groups, any one of them decides, on the portal's Approvals page. They approve and nothing else. Neither the person asking nor the person it is for decides; with none who can, the service's deputy covers, else the step's fallback.",
         'svc_owner_hint' => "The owner of the access service this item gives (its Give access to, under What happens next) - a person or a people group - or its deputy decides, on the portal's Approvals page.",
         'manager_hint'   => "From the requester's Manager field, checked at each decision. They decide on the portal's Approvals page.",
         'cc_own'         => "The requester's own cost centre",
@@ -331,6 +388,8 @@ return [
 
     'toast' => [
         'form_deleted' => 'Form deleted',
+        'form_duplicated' => 'Copied as "{title}" - opening it now',
+        'duplicate_failed' => 'Could not duplicate the form',
         'delete_failed' => 'Failed to delete',
         'form_saved'    => 'Form saved successfully',
         'form_not_found'=> 'Form not found',
@@ -404,6 +463,14 @@ return [
         'access_hint_at_once'  => 'This item does not ask for approval, and this service may be given without one - so the person who asks gets it straight away.',
         'access_hint_no_approver' => 'This item needs approval but nobody is chosen to give it yet, so nobody is given access until a request is approved.',
         'access_hint_none'     => 'Choose an access service to add the person who asks to its groups once the request is approved.',
+        // GH #572: who gets it - the requester, or the person chosen in a People question.
+        'access_to_label'      => 'To',
+        'access_hint_for'      => 'When a request is approved, the person chosen in "{q}" is added to the service\'s groups - not the person who asked. An approval step can be "The access service\'s owner" or the manager of that person.',
+        'access_to_requester'  => 'The person who asks',
+        'access_to_question'   => 'The person chosen in "{q}"',
+        'access_to_hint'       => "Mark that question Required, so every request names somebody - left empty, the access goes to the person who asks. The person chosen must belong to the service's company and is checked when the request is sent. Neither they nor the person who asks decides any approval step.",
+        'access_to_hint_requester' => 'To give access to somebody else - a member of staff a head of department asks for - choose the People question that names them.',
+        'access_to_hint_none'  => 'To give access to somebody else, add a Lookup question with the source People, then choose it here.',
         'when_rejected'        => 'When rejected',
         'add'                  => 'Add',
         'none'                 => 'Nothing happens.',
@@ -502,6 +569,11 @@ return [
         'lookup_class'     => 'Only objects of this kind',
         'lookup_class_any' => 'Any kind',
         'lookup_portal' => 'Customers can use this on the portal',
+        // Discussion #330 / GH #572: People on the portal, for chosen people groups only.
+        'lookup_portal_people'       => 'Chosen people groups can use this on the portal',
+        'lookup_portal_groups'       => 'Who may use it',
+        'lookup_portal_groups_none'  => 'There are no people groups yet (Tickets -> Users -> Groups).',
+        'lookup_portal_people_hint'  => "Only people in a ticked group see this question on the portal. They find colleagues in their own company by name, and see names only. Nobody marked Never appear in portal lookups is offered. With no group ticked, the question stays staff-only.",
         'lookup_src_user' => 'People',
 
         'lookup_src_company' => 'Companies',   // GH #367
@@ -972,6 +1044,7 @@ return [
         'col_num'           => '#',
         'col_submitted_by'  => 'Submitted By',
         'col_date'          => 'Date',
+        'col_item'          => 'Item',   // #598: the catalogue item a request was made through
         'unknown_user'      => 'Unknown',
         'retired'           => 'removed',
         'retired_hint'      => 'This question was removed from the form. The answers people already gave it are kept.',
@@ -1334,7 +1407,7 @@ return [
         'lookup_cmdb_title'  => 'Infrastructure',
         'lookup_cmdb_body'   => 'Servers, services, applications and databases from your CMDB. Use it for "which system is affected?". Choose a class under Only objects of this kind and it offers just that kind - keep your job positions as a class in the CMDB, say, and every form that asks for a position picks from the same list.',
         'lookup_user_title'  => 'People',
-        'lookup_user_body'   => 'Your staff directory. Searchable by name, email, username, employee ID, job title, department, office, phone and the person\'s custom fields. Use it for "who is the new starter\'s manager?". Staff only, never available on the customer portal.',
+        'lookup_user_body'   => 'Your staff directory. Searchable by name, email, username, employee ID, job title, department, office, phone and the person\'s custom fields. Use it for "who is the new starter\'s manager?". Staff only - unless you tick Chosen people groups can use this on the portal and the groups: those people then find colleagues in their own company by name only, never anybody marked Never appear in portal lookups.',
 
         'lookup_company_title' => 'Companies',   // GH #367
         'lookup_company_body' => 'The companies you serve, from People → Companies - only those the person filling it in can reach. Searchable by name, code, external reference, tax ID and your company custom fields. Use it for "which company is this for?". Staff only, never available on the customer portal.',
@@ -1344,7 +1417,10 @@ return [
         'lookup_cost_centre_body' => 'Your company\'s active cost centres from System → Cost Centres, shown as code and name - "0010 - Logistics". Use it for "which budget is this for?". Tick Start on the requester\'s own cost centre and the form opens on theirs; they can change it.',   // GH #160
         'lookup_stored'      => 'Both the name and the link to the record are kept. Rename a machine later and an old submission still says what it said at the time, while the answer still points at the right record.',
         'lookup_portal_title' => 'Customers only see their own',
-        'lookup_portal'      => 'A lookup is not offered on the self-service portal unless you tick it for that field, and a customer only ever sees records belonging to their own company. The staff directory is never offered to customers, whatever you tick. A lookup a customer cannot use is left off the form on the portal altogether, so a required one never stops them sending it.',
+        'lookup_portal'      => 'A lookup is not offered on the self-service portal unless you tick it for that field, and a customer only ever sees records belonging to their own company. A People lookup goes further: it is offered only to the people groups you tick on it, finds colleagues by name and shows names only, and never offers anybody marked Never appear in portal lookups on their person record - so a head of department can name a member of staff without seeing the directory. A lookup a customer cannot use is left off the form on the portal altogether, so a required one never stops them sending it.',
+        // GH #597
+        'duplicate_title'    => 'Duplicating a form',
+        'duplicate_body'     => 'The copy button on a form in the list makes a new, separate form with the same questions, layout, conditions, approvals, what happens next, who can request it and its catalogue card, named Copy of ... and opened so you can rename it. It starts at version 1, is not in the catalogue until you publish it, and joins no collection; submissions are never copied. Use it to start a similar form; use Save as new version to change this one.',
 
         // Section 3: Filling in forms
         'filling_title' => 'Filling in forms',

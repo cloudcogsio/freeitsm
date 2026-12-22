@@ -31,7 +31,7 @@ $translationNamespaces = ['common', 'reporting'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('reporting', t('reporting.nav.packs_title'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../../assets/css/report-packs.css?v=1">
     <link rel="stylesheet" href="../../assets/css/report-packs-designer.css?v=3">
@@ -61,6 +61,6 @@ $translationNamespaces = ['common', 'reporting'];
     <script src="../../assets/js/report-packs/render-pptx.js?v=2"></script>
     <script src="../../assets/js/report-packs/runtime.js?v=3"></script>
     <script src="../../assets/js/report-packs/editor.js?v=1"></script>
-    <script src="../../assets/js/report-packs/designer.js?v=13"></script>
+    <script src="../../assets/js/report-packs/designer.js?v=14"></script>
 </body>
 </html>

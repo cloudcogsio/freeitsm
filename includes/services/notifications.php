@@ -205,6 +205,13 @@ class NotificationsService
             // admin_only: Preferences does not offer it to anyone who could never get it.
             'storage.changed'         => ['default' => true,  'entity' => 'storage', 'admin_only' => true],
             'domain.changed'          => ['default' => true,  'entity' => 'domain'],
+            // GH #551: a finding accepted on purpose has reached its review date and counts
+            // again - to the domain's owner, once (DomainsService::runChecks()).
+            'domain.finding_review_due' => ['default' => true, 'entity' => 'domain'],
+            // GH #551: Certificate Transparency found a certificate with a host name or an issuer
+            // never seen on the domain - to its owner. Routine renewals ring no bell (the router
+            // drops kind 'renewal'); workflows still get every new certificate.
+            'domain.certificate_issued' => ['default' => true, 'entity' => 'domain'],
             // Projects (3.2.0) - to the PROJECT MANAGER (projects.owner_analyst_id).
             // Health and tolerances fire on a change only (includes/projects/alerts.php),
             // so a project that stays red is not a bell every hour. On by default:
@@ -271,10 +278,23 @@ class NotificationsService
             'backup.failed'              => ['default' => true,  'entity' => 'backup', 'cap' => capKey(Cap::FILES_STORAGE_BACKUPS)],
             // RESTORE: a restore over this install started, and how it ended (System -> Backups -> Restore).
             'backup.restore'             => ['default' => true,  'entity' => 'backup', 'cap' => capKey(Cap::FILES_STORAGE_BACKUPS)],
+            // 7.0.0 PO stage 2: a purchase order reached an approval step this person decides
+            // (staff bell, or the portal for a manager / cost centre owner); and a PO you sent
+            // or registered was approved, returned or rejected. On: an approval chain waits
+            // silently otherwise. PurchaseOrdersService::tellApproval().
+            'purchase_order.awaiting'    => ['default' => true,  'entity' => 'purchase_order'],
+            'purchase_order.decided'     => ['default' => true,  'entity' => 'purchase_order'],
             // GH #505: adding somebody to (or taking them out of) a group for an access
             // service failed - to the analysts who manage access services, and to whoever
             // asked for it. On: a failed change is never silent (access_services.php).
             'access.change_failed'       => ['default' => true,  'entity' => 'access_service'],
+            // GH #572: somebody asked for access FOR you and it has been given - to that
+            // person's portal bell (AccessServicesService::tellRecipient()), never to staff.
+            // portal_only: an analyst's Preferences does not offer what they can never get.
+            'access.given'               => ['default' => true,  'entity' => 'access_grant', 'portal_only' => true],
+            // GH #574: an emergency add went past "Changes need an approved request" - to the
+            // service's owner (and owner group, deputy) on the portal, at once.
+            'access.emergency_add'       => ['default' => true,  'entity' => 'access_service_owned', 'portal_only' => true],
             // GH #564: an analyst suggests their own reply template for everyone - to the
             // people with Manage the shared reply templates; and the decision back to them.
             // On: each is somebody waiting on you, or the answer you are waiting for.
@@ -350,6 +370,7 @@ class NotificationsService
                 require_once __DIR__ . '/../rbac.php';
                 if (!analystHasCapability($conn, $analystId, Cap::from((string)$meta['cap']))) continue;
             }
+            if (!empty($meta['portal_only'])) continue;   // GH #572: only portal users are sent it
             $out[$key] = array_key_exists($key, $overrides)
                 ? (bool)$overrides[$key]
                 : (bool)$meta['default'];
@@ -555,6 +576,9 @@ class NotificationsService
         'supplier' => 'contracts', 'supplier_contact' => 'contracts', 'domain' => 'domains',
         'project' => 'projects', 'person' => 'people', 'virt_connection' => 'assets',
         'catalogue_request' => 'forms',   // GH #160
+        'purchase_order' => 'purchase-orders',   // 7.0.0 PO stage 2
+        'access_grant' => 'access',   // GH #572
+        'access_service_owned' => 'access',   // GH #574
     ];
 
     /** " AND entity_type NOT IN (...)" for the switched-off modules' entity types, or ''. */
@@ -640,7 +664,10 @@ class NotificationsService
      */
     public static function portalLinkFor(string $entityType, int $entityId): ?string
     {
+        if ($entityType === 'purchase_order') return 'self-service/approvals.php';   // 7.0.0: a person approves POs there
         if ($entityType === 'catalogue_request') return 'self-service/approvals.php?id=' . $entityId;   // GH #160 C2: an approver's
+        if ($entityType === 'access_grant') return 'self-service/my-access.php';   // GH #572: the page lists only their own
+        if ($entityType === 'access_service_owned') return 'self-service/services-i-own.php';   // GH #574: the owner's own page
         return $entityType === 'ticket' ? 'self-service/tickets.php?view=team&id=' . $entityId : null;
     }
 

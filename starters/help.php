@@ -30,7 +30,7 @@ $multi = isMultiTenant(connectToDatabase());
 // appears where there is more than one company, like every other help page.
 $sections = [
     'overview'    => 2,
-    'cases'       => 4,
+    'cases'       => 6,   // p5: Edit (GH #588); p6: steps worked on the case page (GH #556)
     'templates'   => 3,
     'tickets'     => 5,   // GH #316: steps raised as tickets
     'questions'   => 5,   // questions from Forms (p5: working values out, GH #317)
@@ -38,6 +38,7 @@ $sections = [
     'leaving'     => 2,
     'workflows'   => 2,
     'people'      => 1,
+    'portal'      => 2,   // GH #590: the portal page for HR
     'companies'   => 1,
     'permissions' => 1,
 ];
@@ -57,7 +58,7 @@ $para = fn(string $k) => preg_replace(['/\*\*([^*]+)\*\*/', '/`([^`]+)`/'], ['<s
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>

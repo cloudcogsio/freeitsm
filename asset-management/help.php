@@ -29,7 +29,7 @@ $translationNamespaces = ['common', 'asset-management'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('assets', t('asset-management.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -941,7 +941,7 @@ $translationNamespaces = ['common', 'asset-management'];
                              explain the process from start to finish - ordering, taking a delivery, recording,
                              stock take, issuing"). Each step: its paragraphs, by key. */ ?>
                     <p><strong><?php echo htmlspecialchars(t('asset-management.consumables.help_journey')); ?></strong></p>
-                    <?php foreach ([1 => ['p1'], 2 => ['p5'], 3 => ['p8'], 4 => ['p9', 'p3', 'p2'], 5 => ['p4'], 6 => ['p6'], 7 => ['p7']] as $step => $paras): ?>
+                    <?php foreach ([1 => ['p1'], 2 => ['p5'], 3 => ['p8'], 4 => ['p9', 'p3', 'p2'], 5 => ['p4'], 6 => ['p6'], 7 => ['p7'], 8 => ['p10', 'p11', 'p12']] as $step => $paras):   /* 8: #594, stores */ ?>
                     <h4><?php echo htmlspecialchars(t('asset-management.consumables.help_step' . $step)); ?></h4>
                     <div class="help-list">
                         <?php foreach ($paras as $hp): ?>

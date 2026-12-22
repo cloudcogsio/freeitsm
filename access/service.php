@@ -25,7 +25,11 @@ Tz::init();
 
 requireModuleAccess('access');
 
-if (!analystHasCapability(connectToDatabase(), (int)$_SESSION['analyst_id'], Cap::ACCESS_SERVICES)) {
+// GH #566: any of the five access grants opens it; what each may change is decided per
+// service by api/forms/access_services.php (accessRights()), and the page hides the rest.
+require_once __DIR__ . '/../includes/access_module.php';
+$accessPageRights = accessRights(connectToDatabase(), (int)$_SESSION['analyst_id']);
+if (!$accessPageRights['any']) {
     header('Location: help.php');
     exit;
 }
@@ -49,18 +53,18 @@ $A = fn(string $k) => htmlspecialchars(t('access.service.' . $k));
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('access')); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/access.css?v=18">
-    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=2">
+    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=4">
     <!-- Mobile layer: linked AFTER this page's own CSS so its @media rules win on ties. -->
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <script>window.ACCESS_SERVICES_API = '../api/forms/access_services.php'; window.ACCESS_ROOT = '../'; window.ACCESS_SERVICE_ID = <?php echo (int)$serviceId; ?>; window.ACCESS_NEW = <?php echo $isNew ? 'true' : 'false'; ?>;</script>
-    <script src="../assets/js/forms-access-services.js?v=17"></script>
+    <script>window.ACCESS_SERVICES_API = '../api/forms/access_services.php'; window.ACCESS_ROOT = '../'; window.ACCESS_SERVICE_ID = <?php echo (int)$serviceId; ?>; window.ACCESS_NEW = <?php echo $isNew ? 'true' : 'false'; ?>; window.ACCESS_RIGHTS = <?php echo json_encode($accessPageRights); ?>;</script>
+    <script src="../assets/js/forms-access-services.js?v=19"></script>
 </head>
 <body class="access-page" data-mobile-module="access">
     <?php include 'includes/header.php'; ?>
@@ -104,9 +108,13 @@ $A = fn(string $k) => htmlspecialchars(t('access.service.' . $k));
                                 <div class="asv-pick" id="asAddPick"></div>
                                 <?php /* Stage 4: an optional end date; empty = the service's "Access lasts". */ ?>
                                 <input type="date" id="asAddUntil" class="asv-until" title="<?php echo $A('until_title'); ?>" aria-label="<?php echo $A('until_title'); ?>">
+                                <?php /* GH #574: on a service whose adds need an approved request, a full Access
+                                         administrator's add is an EMERGENCY add - the reason is required. */ ?>
+                                <input type="text" id="asAddReason" class="asv-reason" maxlength="400" hidden placeholder="<?php echo $A('emergency_reason'); ?>" aria-label="<?php echo $A('emergency_reason'); ?>">
                                 <button type="button" class="btn btn-primary" id="asAddBtn" onclick="AccessServices.addPerson()"><?php echo htmlspecialchars(t('forms.svc.m_add')); ?></button>
                             </div>
                         </div>
+                        <p class="asv-note" id="asNeedsRequestNote" hidden></p>
                         <div id="asMembersPane"><div id="asMembersTable"><p class="asv-small"><?php echo htmlspecialchars(t('forms.svc.loading')); ?></p></div></div>
                     </div>
                     <div class="acc-pane" data-pane="changes" hidden><div id="asChangesPane"></div></div>

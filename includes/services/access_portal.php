@@ -70,7 +70,8 @@ final class AccessPortal
         if ($s->fetchColumn()) return true;
         $s = $conn->prepare("SELECT 1 FROM access_requests WHERE state = 'pending' AND waits_for = 'manager' AND approver_user_id = ? LIMIT 1");
         $s->execute([$userId]);
-        return (bool)$s->fetchColumn();
+        if ($s->fetchColumn()) return true;
+        return (bool)self::requestsFor($conn, $userId, 'approvers');   // GH #574: something waits for them as an access approver
     }
 
     // ─── My access ───────────────────────────────────────────────────────────
@@ -81,16 +82,23 @@ final class AccessPortal
         $kb = AccessServicesService::kbColReady($conn) ? 's.knowledge_article_id' : 'NULL';
         $ends = AccessServicesService::expiryReady($conn) ? 'g.expires_at' : 'NULL';
         $pol = AccessServicesService::policyColReady($conn) ? 's.policy_course_id' : 'NULL';
+        // GH #572: asked for by somebody else - "Requested for you by {name}, request #N".
+        $for = AccessServicesService::recipientReady($conn);
         $s = $conn->prepare("SELECT g.id, g.state, g.source, g.granted_datetime, g.created_datetime, $ends AS ends, $pol AS policy_course_id, s.id AS service_id, s.name, s.description,
-                                    s.removal_mode, s.removal_form_id, $kb AS knowledge_article_id,
+                                    s.removal_mode, s.removal_form_id, $kb AS knowledge_article_id, g.submission_id,
+                                    " . ($for ? "CASE WHEN fs.access_recipient_user_id = g.user_id AND fs.submitted_by_user_id <> g.user_id
+                                                     THEN COALESCE(NULLIF(ru.display_name, ''), ru.email) END" : 'NULL') . " AS requested_by,
                                     (SELECT r.id FROM access_requests r WHERE r.grant_id = g.id AND r.state = 'pending' LIMIT 1) AS pending_request
                                FROM access_grants g JOIN access_services s ON s.id = g.service_id
+                               " . ($for ? "LEFT JOIN form_submissions fs ON fs.id = g.submission_id LEFT JOIN users ru ON ru.id = fs.submitted_by_user_id" : '') . "
                               WHERE g.user_id = ? AND g.state <> 'removed'
                            ORDER BY s.name");
         $s->execute([$userId]);
         $rows = array_map(fn($r) => [
             'grant_id' => (int)$r['id'], 'service_id' => (int)$r['service_id'], 'name' => $r['name'], 'description' => $r['description'],
             'state' => $r['state'], 'source' => $r['source'], 'since' => $r['granted_datetime'] ?: $r['created_datetime'],
+            'requested_by' => $r['requested_by'] !== null ? (string)$r['requested_by'] : null,   // GH #572
+            'request_id' => $r['requested_by'] !== null && $r['submission_id'] !== null ? (int)$r['submission_id'] : null,
             'removal' => $r['removal_mode'], 'removal_form_id' => $r['removal_form_id'] !== null ? (int)$r['removal_form_id'] : null,
             'pending' => $r['pending_request'] !== null,
             // Stage 4: the service's how-to article - only when THIS person may read it on the portal.
@@ -99,7 +107,8 @@ final class AccessPortal
             // Stage 4: waiting for a policy - the course to open on the portal to accept it.
             'policy_course_id' => $r['state'] === 'policy' && $r['policy_course_id'] ? (int)$r['policy_course_id'] : null,
         ], $s->fetchAll(PDO::FETCH_ASSOC));
-        return ['access' => $rows, 'approvals' => self::requestsFor($conn, $userId, 'manager')];
+        // GH #574: what waits for them as an access approver, beside the line manager's second approvals.
+        return ['access' => $rows, 'approvals' => array_merge(self::requestsFor($conn, $userId, 'manager'), self::requestsFor($conn, $userId, 'approvers'))];
     }
 
     /**
@@ -214,6 +223,15 @@ final class AccessPortal
         } else {
             throw new ServiceError('validation', 'invalid_field', 'Unknown change.');
         }
+        // GH #574: "Changes need an approved request" - the owner's ADD waits for the service's
+        // access approvers (never the owner, never the person). Removals are not held up.
+        if ($action === 'add' && AccessServicesService::needsRequest($conn, $serviceId)) {
+            if (!AccessServicesService::approverPeople($conn, $serviceId, [$userId, $personId])) {
+                throw new ServiceError('conflict', 'no_approver', 'This service needs an approved request, and it has no access approver who could decide this one. Ask the service desk.');
+            }
+            self::newRequest($conn, $svc, null, $personId, 'add', $userId, $reason, 'approvers', null);
+            return ['pending' => true];
+        }
         if ($svc['owner_change_mode'] === 'manager') {
             $m = $conn->prepare('SELECT manager_id FROM users WHERE id = ?');
             $m->execute([$userId]);
@@ -249,7 +267,8 @@ final class AccessPortal
         $r = $s->fetch(PDO::FETCH_ASSOC);
         $mine = $r && $r['state'] === 'pending' && (
             ($r['waits_for'] === 'owner' && self::owns($conn, $userId, (int)$r['service_id'])) ||
-            ($r['waits_for'] === 'manager' && (int)$r['approver_user_id'] === $userId));
+            ($r['waits_for'] === 'manager' && (int)$r['approver_user_id'] === $userId) ||
+            ($r['waits_for'] === 'approvers' && self::mayApprove($conn, $userId, $r)));   // GH #574
         if (!$mine) throw new ServiceError('not_found', 'not_found', 'That request is not waiting for you.');
         if ((int)$r['requested_by_user_id'] === $userId && (int)$r['user_id'] !== $userId) {
             throw new ServiceError('validation', 'invalid_field', 'Somebody else decides a change you asked for.');
@@ -307,20 +326,46 @@ final class AccessPortal
             if (!$ids) return [];
             $where = "r.waits_for = 'owner' AND r.service_id IN (" . implode(',', array_map('intval', $ids)) . ')';
             $args = [];
+        } elseif ($waitsFor === 'approvers') {
+            // GH #574: the services this person is an access approver of; a request they made,
+            // or that is for them, is never theirs to decide (filtered below by mayApprove()).
+            if (!AccessServicesService::approversReady($conn)) return [];
+            $where = "r.waits_for = 'approvers'";
+            $args = [];
         } else {
             $where = "r.waits_for = 'manager' AND r.approver_user_id = ?";
             $args = [$userId];
         }
-        $s = $conn->prepare("SELECT r.id, r.action, r.reason, r.created_datetime, r.requested_by_user_id, r.user_id, s.name AS service,
+        $s = $conn->prepare("SELECT r.id, r.action, r.reason, r.created_datetime, r.requested_by_user_id, r.user_id, r.service_id, s.name AS service,
                                     COALESCE(NULLIF(p.preferred_name, ''), NULLIF(p.display_name, ''), p.email) AS person,
                                     COALESCE(NULLIF(b.preferred_name, ''), NULLIF(b.display_name, ''), b.email) AS asked_by
                                FROM access_requests r JOIN access_services s ON s.id = r.service_id
                                JOIN users p ON p.id = r.user_id JOIN users b ON b.id = r.requested_by_user_id
                               WHERE r.state = 'pending' AND $where ORDER BY r.id");
         $s->execute($args);
+        $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+        if ($waitsFor === 'approvers') $rows = array_values(array_filter($rows, fn($r) => self::mayApprove($conn, $userId, $r)));
         return array_map(fn($r) => ['id' => (int)$r['id'], 'action' => $r['action'], 'service' => $r['service'], 'person' => $r['person'],
             'asked_by' => $r['asked_by'], 'own' => (int)$r['requested_by_user_id'] === (int)$r['user_id'], 'reason' => $r['reason'],
-            'created' => $r['created_datetime'], 'mine' => (int)$r['requested_by_user_id'] === $userId], $s->fetchAll(PDO::FETCH_ASSOC));
+            'created' => $r['created_datetime'], 'mine' => (int)$r['requested_by_user_id'] === $userId], $rows);
+    }
+
+    /**
+     * GH #574: may this person decide this 'approvers' request now? An access approver of
+     * its service, never the one who asked nor the person it is for - worked out at each
+     * decision, like a catalogue step's people.
+     *
+     * @param array $r  the access_requests row (service_id, requested_by_user_id, user_id)
+     */
+    private static function mayApprove(PDO $conn, int $userId, array $r): bool
+    {
+        $sid = (int)($r['service_id'] ?? 0);
+        if ($sid <= 0) {
+            $q = $conn->prepare('SELECT service_id FROM access_requests WHERE id = ?');
+            $q->execute([(int)$r['id']]);
+            $sid = (int)$q->fetchColumn();
+        }
+        return in_array($userId, AccessServicesService::approverPeople($conn, $sid, [(int)$r['requested_by_user_id'], (int)$r['user_id']]), true);
     }
 
     private static function pendingFor(PDO $conn, int $grantId): bool

@@ -189,6 +189,7 @@ return [
     ['PATCH',  '#^/cmdb/objects/(\d+)$#',                  ['cmdb_objects', 'update'],        'apiCmdbObjectsUpdate'],
     ['DELETE', '#^/cmdb/objects/(\d+)$#',                  ['cmdb_objects', 'delete'],        'apiCmdbObjectsDelete'],
     ['GET',    '#^/cmdb/objects/(\d+)/impact$#',           ['cmdb_objects', 'read'],          'apiCmdbObjectImpact'],
+    ['GET',    '#^/cmdb/impact$#',                         ['cmdb_objects', 'read'],          'apiCmdbImpactMany'],   // GH #523
     ['GET',    '#^/cmdb/objects/(\d+)/history$#',          ['cmdb_objects', 'read'],          'apiCmdbObjectHistory'],   // GH #508
     ['GET',    '#^/cmdb/objects/(\d+)/changes$#',          ['changes', 'read'],               'apiCmdbObjectChanges'],   // GH #509
     ['POST',   '#^/cmdb/objects/(\d+)/relationships$#',    ['cmdb_relationships', 'create'],  'apiCmdbRelationshipsCreate'],
@@ -302,6 +303,27 @@ return [
     ['PATCH',  '#^/network-diagrams/(\d+)/connectors/(\d+)$#', ['network_diagrams', 'update'], 'apiNmConnectorsUpdate'],
     ['DELETE', '#^/network-diagrams/(\d+)/connectors/(\d+)$#', ['network_diagrams', 'update'], 'apiNmConnectorsDelete'],
     ['GET',    '#^/cmdb-icons$#',                              ['reference', 'read'],          'apiCmdbIconsList'],
+
+    // Purchase orders (7.0.0, discussion #559) - all through PurchaseOrdersService; writes also
+    // need the key's analyst to hold Register (or Delete), as the screens do.
+    ['GET',    '#^/purchase-orders$#',                     ['purchase_orders', 'read'],       'apiPurchaseOrdersList'],
+    ['POST',   '#^/purchase-orders$#',                     ['purchase_orders', 'create'],     'apiPurchaseOrdersCreate'],
+    ['GET',    '#^/purchase-orders/spend$#',               ['purchase_orders', 'read'],       'apiPurchaseOrdersSpend'],
+    ['GET',    '#^/purchase-orders/budgets$#',             ['purchase_orders', 'read'],       'apiPurchaseOrderBudgetsList'],   // 7.0.0 stage 3
+    ['GET',    '#^/purchase-orders/budgets/(\d+)$#',       ['purchase_orders', 'read'],       'apiPurchaseOrderBudgetsGet'],
+    ['POST',   '#^/purchase-orders/(\d+)/received$#',      ['purchase_orders', 'update'],     'apiPurchaseOrdersReceived'],
+    ['GET',    '#^/purchase-orders/(\d+)$#',               ['purchase_orders', 'read'],       'apiPurchaseOrdersGet'],
+    ['PATCH',  '#^/purchase-orders/(\d+)$#',               ['purchase_orders', 'update'],     'apiPurchaseOrdersUpdate'],
+    ['DELETE', '#^/purchase-orders/(\d+)$#',               ['purchase_orders', 'delete'],     'apiPurchaseOrdersDelete'],
+    ['GET',    '#^/purchase-orders/(\d+)/history$#',       ['purchase_orders', 'read'],       'apiPurchaseOrdersHistory'],
+    // 7.0.0 stage 2: approvals - who may do each is decided by the service, as on screen.
+    ['GET',    '#^/purchase-orders/(\d+)/approval$#',      ['purchase_orders', 'read'],       'apiPurchaseOrdersApprovalGet'],
+    ['POST',   '#^/purchase-orders/(\d+)/approval$#',      ['purchase_orders', 'update'],     'apiPurchaseOrdersApprovalSend'],
+    ['POST',   '#^/purchase-orders/(\d+)/approval/decision$#', ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalDecide'],
+    ['POST',   '#^/purchase-orders/(\d+)/approval/withdraw$#', ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalWithdraw'],
+    ['POST',   '#^/purchase-orders/(\d+)/approval/resubmit$#', ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalResubmit'],
+    ['POST',   '#^/purchase-orders/(\d+)/approval/reopen$#',   ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalReopen'],
+    ['GET',    '#^/purchase-order-statuses$#',             ['purchase_orders', 'read'],       'apiPurchaseOrderStatusesList'],
 
     // Domains (#154) — company-scoped; auth codes never cross the API.
     ['GET',    '#^/domains$#',                             ['domains', 'read'],               'apiDomainsList'],

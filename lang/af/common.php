@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Bron',
+    'task_panel' => [
+        'title' => 'Taak',
+        'open_in_tasks' => 'Open in Take',
+        'close' => 'Maak toe',
+        'not_loaded' => 'Hierdie taak kon nie hier oopgemaak word nie - jy het dalk nie toegang daartoe nie.',
+    ],
     'phone_dial' => [
         'call' => 'Bel',
         'call_title' => 'Bel {number}',
@@ -123,6 +129,7 @@ return [
         'api_key_optional_help' => 'Opsioneel. Los leeg as die bediener geen sleutel nodig het nie. Geënkripteer gestoor.',
         'api_key_clear' => 'Verwyder die gestoorde sleutel',
         'test_tools_supported' => 'Gereedskapoproepe werk met hierdie model, so elke KI-kenmerk kan dit gebruik.',
+        'test_thinking' => 'Hierdie model dink voordat dit antwoord. Dit het die toets se klein begroting aan dink opgebruik, so FreeITSM het weer gevra met meer ruimte - wat elke funksie vanself doen. Dit werk, maar elke antwoord kos meer tokens en neem langer.',
         'test_tools_not_used' => 'Die model het geantwoord maar het nie die toetsgereedskap geroep nie. Die oorlogskamer-bot en die Projekte-assistent het gereedskapoproepe nodig en werk dalk nie goed daarmee nie.',
         'test_tools_unsupported' => 'Gereedskapoproepe het nie met hierdie model gewerk nie. Alles anders kan dit gebruik, maar die oorlogskamer-bot en die Projekte-assistent het gereedskapoproepe nodig.',
         'model' => 'Model',
@@ -216,6 +223,7 @@ return [
         'type_person' => 'Persoon',
         'type_company' => 'Maatskappy',
         'type_supplier' => 'Verskaffer',
+        'type_purchase_order' => 'Aankoopbestelling',
         'type_supplier_contact' => 'Verskaffer-kontak',
         'type_ci' => 'Konfigurasie-item',
         'type_asset' => 'Bate',
@@ -231,6 +239,7 @@ return [
         'group_company' => 'Maatskappye',
         'group_supplier' => 'Verskaffers',
         'group_supplier_contact' => 'Verskaffer-kontakte',
+        'group_purchase_order' => 'Aankoopbestellings',
         'group_asset' => 'Bates',
         'group_ci' => 'Konfigurasie-items',
         'group_document' => 'Dokumente',
@@ -252,6 +261,8 @@ return [
         'tab_modules' => 'Modules',
         'form_approvals' => 'Vormgoedkeurings',
         'tab_recent' => 'Onlangs',
+        'tab_links' => 'Skakels',
+        'link_opens' => '{name} - maak oop in \'n nuwe oortjie',
         'trail_search' => 'Soek jou spoor',
         'trail_loading' => 'Laai tans…',
         'trail_empty' => 'Rekords wat jy oopmaak sal hier verskyn, gegroepeer volgens die module waarin jy was.',
@@ -311,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Kontrakte',
             'description' => 'Bestuur verskaffers, kontakte en kontrakte',
+        ],
+        'purchase-orders' => [
+            'name' => 'Aankoopbestellings',
+            'description' => 'Registreer, volg en vind aankoopbestellings wat jy ontvang of uitreik, saam met hul dokumente',
         ],
         'domains' => [
             'name' => 'Domeine',
@@ -558,6 +573,8 @@ return [
     'live' => [
         'updated' => 'Pas deur iemand anders bygewerk.',
         'refresh' => 'Verfris',
+        'signed_out' => 'Jy is afgemeld, so hierdie bladsy het opgehou bywerk.',
+        'sign_in' => 'Meld aan',
     ],
     'notifications' => [
         'title' => 'Kennisgewings',
@@ -579,6 +596,8 @@ return [
         'desktop_more' => 'En {n} meer nuwe kennisgewings',
         'loading' => 'Laai tans…',
         'load_failed' => 'Kon nie kennisgewings laai nie.',
+        'jump_end' => 'Spring na die einde',
+        'jump_top' => 'Terug na bo',
         'someone' => 'Iemand',
         'actor_workflow' => 'die werkvloei "{name}"',
         'actor_system' => 'FreeITSM',
@@ -666,6 +685,8 @@ return [
                 'expiring' => '\'n Domein wat jy besit moet binnekort hernu word',
                 'ssl_expiring' => '\'n Sertifikaat op jou domein verval binnekort',
                 'changed' => 'Iets het verander op \'n domein wat jy besit',
+                'finding_review_due' => '\'n Aanvaarde bevinding op jou domein is verskuldig vir hersiening',
+                'certificate_issued' => '\'n Sertifikaat met \'n nuwe gasheernaam of uitreiker is vir jou domein uitgereik',
             ],
             'api' => [
                 'security' => '\'n API-sleutel het jou aandag nodig',
@@ -696,22 +717,32 @@ return [
                 'low_stock' => 'Raak min - tyd om weer te bestel',
             ],
             'knowledge' => [
+                'review_due' => 'Kennisartikels is verskuldig vir hersiening',
                 'feedback' => 'Terugvoer oor \'n artikel wat aan jou behoort',
             ],
             'catalogue_request' => [
                 'awaiting' => '\'n Versoek wag vir jou goedkeuring',
+            ],
+            'purchase_order' => [
+                'awaiting' => '\'n Aankoopbestelling wag vir jou goedkeuring',
+                'decided' => 'Daar is oor \'n aankoopbestelling wat jy gestuur het, besluit',
             ],
             'storage' => [
                 'changed' => 'Waar gebergde lêers gehou word, het verander',
             ],
             'access' => [
                 'change_failed' => '\'n Toegangsverandering het misluk',
+                'given' => 'Jy het toegang gekry',
+                'emergency_add' => 'Iemand is in \'n noodgeval by \'n diens wat jy besit gevoeg',
             ],
             'problem' => [
                 'resolved' => '\'n Probleem gekoppel aan jou kaartjies is opgelos',
             ],
             'hyperv' => [
                 'collector' => '\'n Hyper-V-insamelaar het jou aandag nodig',
+            ],
+            'portal' => [
+                'registration_pending' => 'Iemand wag om in die portaal toegelaat te word',
             ],
             'reply_template' => [
                 'suggested' => '\'n Antwoordsjabloon is vir almal voorgestel',
@@ -747,6 +778,8 @@ return [
                 'expiring' => '\'n Domein wat ek besit nader sy vervaldatum',
                 'ssl_expiring' => '\'n Sertifikaat op \'n domein wat ek besit nader vervaldatum',
                 'changed' => 'Naambedieners, registrateur, slotte of poswrekords verander op \'n domein wat ek besit',
+                'finding_review_due' => '\'n Sekuriteitsbevinding wat op \'n domein wat ek besit aanvaar is, bereik sy hersieningsdatum',
+                'certificate_issued' => 'Certificate Transparency vind \'n sertifikaat vir \'n nuwe gasheernaam, of van \'n nuwe uitreiker, op \'n domein wat ek besit (nie roetine-hernuwings nie)',
             ],
             'api' => [
                 'security' => '\'n API-sleutel laai baie dokumente af, bereik sy limiet, of word van \'n nuwe adres of waar of wanneer dit nie mag nie gebruik (administrateurs)',
@@ -777,16 +810,23 @@ return [
                 'low_stock' => '\'n Verbruiksgoed daal tot sy herbestelpunt (wie ingelig word, word gekies in Bates -> Instellings -> Verbruiksgoedere)',
             ],
             'knowledge' => [
+                'review_due' => 'Kennisartikels wat ek besit is verskuldig of agterstallig vir hersiening (wanneer herinneringe aan is in Kennis -> Instellings -> Hersienings)',
                 'feedback' => '\'n Leser sê \'n artikel wat aan my behoort het nie gehelp nie, met \'n opmerking, of meld dit as verouderd',
             ],
             'catalogue_request' => [
                 'awaiting' => '\'n Katalogusversoek bereik \'n goedkeuringstap wat ek besluit (as sy goedkeurder, of as lid van die goedkeuringspan)',
+            ],
+            'purchase_order' => [
+                'awaiting' => '\'n Aankoopbestelling bereik \'n goedkeuringstap waaroor ek besluit',
+                'decided' => '\'n Aankoopbestelling wat ek vir goedkeuring gestuur of geregistreer het, is goedgekeur, vir regstellings teruggestuur of verwerp',
             ],
             'storage' => [
                 'changed' => 'Waar gebergde lêers gehou word verander, of \'n skuif tussen bergingsplekke begin of eindig (administrateurs)',
             ],
             'access' => [
                 'change_failed' => 'Om iemand by \'n groep te voeg, of hulle daaruit te haal, misluk vir \'n toegangsdiens (mense wat toegangsdienste bestuur, en wie ook al gevra het)',
+                'given' => 'Iemand het toegang vir my gevra en dit is gegee (portaal)',
+                'emergency_add' => 'Iemand word in \'n noodgeval by \'n toegangsdiens wat ek besit gevoeg, sonder die goedgekeurde versoek wat dit vereis (portaal)',
             ],
             'problem' => [
                 'resolved' => '\'n Probleem word opgelos terwyl oop kaartjies waaraan ek werk daaraan gekoppel is (een keer per probleem)',
@@ -794,11 +834,33 @@ return [
             'hyperv' => [
                 'collector' => '\'n Hyper-V-insamelaar hou op rapporteer, of \'n groepering se berging kan nie gelees word nie (mense wat Hyper-V-verbindings bestuur)',
             ],
+            'portal' => [
+                'registration_pending' => 'Iemand registreer vir die portaal vanaf \'n domein wat niemand goedgekeur het nie en wag om toegelaat te word (administrateurs)',
+            ],
             'reply_template' => [
                 'suggested' => '\'n Ontleder stel een van hul eie antwoordsjablone vir almal voor (mense wat die gedeelde antwoordsjablone bestuur)',
                 'decided' => '\'n Antwoordsjabloon wat ek vir almal voorgestel het, word aanvaar of geweier',
             ],
         ],
+    ],
+    'company_overrides' => [
+        'add_placeholder' => 'Gee \'n maatskappy sy eie instelling - tik sy naam',
+        'add' => 'Voeg by',
+        'remove' => 'Verwyder',
+        'others' => 'Elke ander maatskappy ({n}) volg die instelling hierbo.',
+        'none' => 'Elke maatskappy volg die instelling hierbo.',
+        'not_found' => 'Geen maatskappy met daardie naam nie, of dit het reeds sy eie instelling.',
+    ],
+    'history' => [
+        'title' => 'Geskiedenis',
+        'filter' => 'Wys een soort verandering',
+        'all' => 'Alles ({n})',
+        'nobody' => 'Nie \'n persoon nie',
+        'none' => 'Nog niks aangeteken nie.',
+        'before' => 'Voor',
+        'after' => 'Na',
+        'empty_text' => '(leeg)',
+        'as_now' => 'soos dit nou is - vroeëre veranderinge daaraan is nie behou nie',
     ],
     'account' => [
         'mail_check' => 'Kyk vir nuwe e-posse',
@@ -807,6 +869,28 @@ return [
         'change_password' => 'Verander wagwoord',
         'mfa' => 'Multi-faktor-verifikasie',
         'trusted_device' => 'Vertroude toestel',
+        'devices' => 'Aangemelde toestelle',
+        'devices_title' => 'Aangemelde toestelle',
+        'devices_intro' => 'Elke blaaier waarop jy aangemeld is. Meld een af en dit word by sy volgende klik gevra om weer aan te meld - waar ook al dit is.',
+        'devices_meta' => '{ip} - aangemeld {signed_in} - laas aktief {last_seen}',
+        'devices_kept' => 'Aangemeld gehou tot {until}',
+        'devices_kept_title' => 'Hou my aangemeld is hier gemerk: dit meld vanself weer aan tot dan, tensy jy dit afmeld.',
+        'devices_sign_out' => 'Meld af',
+        'devices_sign_out_others' => 'Meld af op alle ander toestelle',
+        'devices_others_title' => 'Meld af op alle ander toestelle?',
+        'devices_others_msg' => 'Elke ander blaaier sal by sy volgende klik gevra word om weer aan te meld, en nie een bly aangemeld gehou nie. Hierdie een bly aangemeld.',
+        'devices_done' => 'Afgemeld.',
+        'devices_none' => 'Geen ander toestelle nie.',
+        'admin_devices_heading' => 'Aangemelde toestelle',
+        'admin_devices_help' => 'Elke blaaier waarop hierdie ontleder aangemeld is. As jy een afmeld, word dit by sy volgende klik gevra om weer aan te meld, en sy Hou my aangemeld eindig.',
+        'admin_devices_sign_out_all' => 'Meld oral af',
+        'admin_devices_none' => 'Nêrens aangemeld nie.',
+        'admin_devices_all_title' => 'Meld hierdie ontleder oral af?',
+        'admin_devices_all_msg' => 'Elke blaaier waarop hulle aangemeld is, sal by sy volgende klik gevra word om weer aan te meld, en nie een bly aangemeld gehou nie.',
+        'kept_this' => 'Hierdie toestel',
+        'kept_browser_on' => '{browser} op {os}',
+        'kept_unknown' => 'Onbekende blaaier',
+        'kept_failed' => 'Kon nie die lys laai nie. Probeer weer.',
         'portal' => 'Selfdienisportaal',
         'logout' => 'Meld af',
         'logout_confirm' => 'Is u seker u wil afmeld?',
@@ -919,6 +1003,13 @@ return [
         'cancel' => 'Kanselleer',
         'failed' => 'Dit het nie gewerk nie.',
     ],
+    'po_panel' => [
+        'title' => 'Aankoopbestellings',
+        'none' => 'Nog geen aankoopbestellings nie.',
+        'spent' => 'Tot dusver bestee: {spent}',
+        'spent_of' => 'Tot dusver bestee: {spent} van {value}',
+        'pill_tip' => 'Aankoopbestelling: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Daardie rekord kan nie hier gewys word nie.',
         'status' => 'Status',
@@ -948,6 +1039,10 @@ return [
         'registrar' => 'Registrateur',
         'owner' => 'Eienaar',
         'certificate' => 'Sertifikaat verval',
+        'po_party' => 'Van / aan',
+        'their_ref' => 'Hul nommer',
+        'po_date' => 'PO-datum',
+        'total' => 'Totaal',
         'health' => 'Gesondheid',
         'starts' => 'Begin',
         'target_end' => 'Beoogde einde',

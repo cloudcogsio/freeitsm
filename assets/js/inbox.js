@@ -413,6 +413,8 @@ function defaultPriorityOf(list) {
 let ticketCategories = [];
 let ticketResolutionCodes = [];
 let ticketClassification = { category: false, closure_category: false, resolution_code: false };
+// GH #549: 'levels' shows a dropdown per level (assets/js/category-cascade.js) instead of one list.
+let ticketCategoryPicker = 'list';
 let analysts = [];
 let analystEmails = new Set();   // GH #244: every analyst's address, lower-case, leavers included
 let analystsMultiCompany = false;   // GH #176: set by loadAnalysts()
@@ -1145,6 +1147,7 @@ async function loadTicketClassification() {
             ticketCategories      = data.categories || [];
             ticketResolutionCodes = data.resolution_codes || [];
             ticketClassification  = data.settings || ticketClassification;
+            ticketCategoryPicker  = data.category_picker === 'levels' ? 'levels' : 'list';   // GH #549
             // Consolidated view (#1554): the categories AND the three switches
             // are both per-company answers, so both travel per company.
             ticketCategoriesByCompany = data.by_company || null;
@@ -1181,7 +1184,8 @@ function categoryOptionsFor(typeId, selectedId, email) {
     return list.map(c => {
         const indent = '  '.repeat(Math.max(0, (c.depth || 1) - 1));
         const prefix = (c.depth || 1) > 1 ? '└ ' : '';
-        return `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${indent}${prefix}${escapeHtml(c.name)}</option>`;
+        // data-depth: what category-cascade.js reads the tree from (GH #549).
+        return `<option value="${c.id}" data-depth="${Number(c.depth || 1)}" ${sel === c.id ? 'selected' : ''}>${indent}${prefix}${escapeHtml(c.name)}</option>`;
     }).join('');
 }
 
@@ -3463,7 +3467,7 @@ function displayEmail(email, recordings) {
         clsFor.category ? `
                     <div class="toolbar-field">
                         <label class="toolbar-label">${escapeHtml(t('tickets.reading_pane.field_category'))}</label>
-                        <select class="toolbar-select" id="categorySelect" onchange="assignCategory()">
+                        <select class="toolbar-select" id="categorySelect" onchange="assignCategory()"${ticketCategoryPicker === 'levels' ? ' data-cat-cascade' : ''}>
                             <option value=""></option>
                             ${categoryOptionsFor(email.ticket_type_id, email.category_id, email)}
                         </select>
@@ -3471,7 +3475,7 @@ function displayEmail(email, recordings) {
         clsFor.closure_category ? `
                     <div class="toolbar-field">
                         <label class="toolbar-label">${escapeHtml(t('tickets.reading_pane.field_closure_category'))}</label>
-                        <select class="toolbar-select" id="closureCategorySelect" onchange="assignClosureCategory()">
+                        <select class="toolbar-select" id="closureCategorySelect" onchange="assignClosureCategory()"${ticketCategoryPicker === 'levels' ? ' data-cat-cascade' : ''}>
                             <option value=""></option>
                             ${categoryOptionsFor(email.ticket_type_id, email.closure_category_id, email)}
                         </select>
@@ -3710,6 +3714,7 @@ function displayEmail(email, recordings) {
                 <span class="action-btn-icon">📅</span>
                 <span>${escapeHtml(t('tickets.actions.schedule'))}</span>
             </button>
+            ${buildQuickCloseButton(email)}
             ${ticketModuleOn('knowledge') && window.TICKET_ASK_AI ? `<button class="action-btn" onclick="openTicketAiChat()">
                 <span class="action-btn-icon">🤖</span>
                 <span>${escapeHtml(t('tickets.actions.ask_ai'))}</span>
@@ -3782,6 +3787,7 @@ function displayEmail(email, recordings) {
     loadTicketAttachments(email.ticket_id);
     loadCmdbObjects(email.ticket_id);
     loadTicketDomains(email.ticket_id);
+    loadTicketPurchaseOrders(email.ticket_id);   // 7.0.0
     loadTicketArticles(email.ticket_id);   // GH #467: the Knowledge articles it used
     loadTicketProjects(email.ticket_id);
     loadTicketAssets(email.ticket_id);
@@ -4276,6 +4282,7 @@ function buildLinksSection(email, workspace = false) {
             <span class="strip-pill-group" id="stripArticlePills"></span>
             <span class="strip-pill-group" id="stripProjectPills"></span>
             <span class="strip-pill-group" id="stripTaskPills"></span>
+            <span class="strip-pill-group" id="stripPurchaseOrderPills"></span>
         </span>
         ${workspace ? '' : '<button type="button" class="links-strip-more" hidden onclick="toggleLinksStripMore(this)"></button>'}
         ${workspace ? '' : buildLinkActions()}
@@ -4329,7 +4336,8 @@ function syncLinksStripEmpty() {
     const pj = document.getElementById('stripProjectPills');
     const cs = document.getElementById('stripConsumablePills');
     const ka = document.getElementById('stripArticlePills');   // GH #467
-    const has = (a && a.children.length) || (c && c.children.length) || (dm && dm.children.length) || (pj && pj.children.length) || (cs && cs.children.length) || (ka && ka.children.length);
+    const po = document.getElementById('stripPurchaseOrderPills');   // 7.0.0
+    const has = (a && a.children.length) || (c && c.children.length) || (dm && dm.children.length) || (pj && pj.children.length) || (cs && cs.children.length) || (ka && ka.children.length) || (po && po.children.length);
     note.hidden = !!has;
 }
 
@@ -4457,6 +4465,31 @@ function taskPillHosts() {
 /**
  * Draws tasksForTicket as task pills (done box, subtask progress, unlink cross) and hides the strip's empty note when there are any.
  */
+/**
+ * GH #556: a task pill opens the task without leaving the ticket - in the workspace's
+ * Work tab when the workspace is on (as before), otherwise in the shared task panel
+ * (assets/js/task-side-panel.js), whose saves redraw the pills (status, 3/7).
+ * A modified click still opens a new tab (the pill's href).
+ */
+function openTicketTaskInPlace(ticketId, taskId) {
+    if (window.TicketWorkspace?.isActive()) { TicketWorkspace.openTask(ticketId, taskId); return; }
+    if (window.TaskSidePanel) {
+        const reload = () => { if (currentTicketIdForTasks() === ticketId) loadTicketTasks(ticketId); };
+        TaskSidePanel.open(taskId, { onChanged: reload, onClosed: (id, changed) => { if (changed) reload(); } });
+        return;
+    }
+    window.open('../tasks/index.php?task=' + taskId, '_blank');
+}
+
+/**
+ * The ticket on screen, if any. TRAP: loadTicketTasks() empties the pills before it
+ * fetches, so it must only run for the ticket still open - a panel saved after the
+ * analyst moved to another ticket would otherwise blank that ticket's pills.
+ */
+function currentTicketIdForTasks() {
+    return currentEmail && currentEmail.ticket_id ? Number(currentEmail.ticket_id) : null;
+}
+
 function renderTicketTasks(ticketId) {
     const hosts = taskPillHosts();
     if (!hosts.length) return;
@@ -4477,7 +4510,7 @@ function renderTicketTasks(ticketId) {
         // deep-links document for `?ticket_id=`.
         return `<a class="${cls}" href="../tasks/index.php?task=${tk.id}" target="_blank"
                    title="${escapeHtml(bits.join(' · '))}"
-                   ${window.TicketWorkspace?.isActive() ? `onclick="if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); TicketWorkspace.openTask(${ticketId}, ${tk.id}); }"` : ''}>
+                   ${window.TicketWorkspace?.isActive() || window.TaskSidePanel ? `onclick="if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openTicketTaskInPlace(${ticketId}, ${tk.id}); }"` : ''}>
             ${box} <span class="pill-text">${escapeHtml(tk.title)}${prog}</span>
             ${rpBadge('task', tk.id)}
             <span class="pm-ticket-unlink" title="${escapeHtml(t('tickets.tasks.unlink_title'))}"
@@ -5052,6 +5085,13 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>
                             <span>${escapeHtml(t('tickets.thread.forward'))}</span>
                         </button>` : ''}
+                        ${/* Translate this message (Enterprise readiness roadmap item 3) - only when
+                              an administrator has switched it on (Tickets -> Settings -> General). */''}
+                        ${(window.TICKET_AI && window.TICKET_AI.translate_enabled) ? `
+                        <button type="button" class="thread-split-btn" title="${escapeHtml(t('tickets.thread.translate_title'))}" onclick="translateThreadMessage(${ticketId}, ${e.id}, this)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+                            <span>${escapeHtml(t('tickets.thread.translate'))}</span>
+                        </button>` : ''}
                         <button type="button" class="thread-split-btn" title="${escapeHtml(t('tickets.split.from_here_title'))}"
                                 onclick="openSplitModal(${ticketId}, ${e.id})">
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a3 3 0 0 0 3 3h6"/><path d="M6 21v-6"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg>
@@ -5066,6 +5106,7 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                             : t('tickets.reading.same_as_near').replace('{time}', formatFullDateTime(e.same_as_time)))}</div>` : ''}
                     ${+e.is_auto_reply ? `<div class="dup-note">${escapeHtml(t('tickets.reading.auto_reply'))}</div>` : ''}
                     ${emailBodyHost(e.body_content, 'thread-message-body' + ((e.same_kind && MC.flag_duplicates) || +e.is_auto_reply ? ' mc-force' : ''), e.body_type)}
+                    <div class="thread-translation" id="thread-tr-${e.id}" hidden></div>
                 `;
             }).join('');
             if (typeof window.syncParticipantCcButtons === 'function') window.syncParticipantCcButtons();
@@ -5889,6 +5930,153 @@ async function assignStatus() {
 /** Is this status name one that closes a ticket? */
 function isClosedStatusName(name) {
     return !!name && (ticketStatuses || []).some(s => s.name === name && s.is_closed);
+}
+
+/* --- The Close button (GH #596) -------------------------------------------
+ * Tickets -> Settings -> General names the status it sets (window.TICKET_CLOSE_BUTTON,
+ * from includes/ticket_close_button.php); no setting = no button. One click sets that
+ * status through assignStatus() - the dropdown's own path - so every close rule
+ * (mandatory fields, checklists, unfinished tasks) applies unchanged. What it adds:
+ * the mandatory fields still empty are asked for first, in one window. Each is a copy
+ * of its control in the properties panel and is saved through that control's own
+ * save function, so a field filled in here is saved, audited and announced exactly
+ * as one changed in the panel.
+ */
+
+/** Mandatory field key -> [properties panel control id, its save function]. */
+const QUICK_CLOSE_CONTROLS = {
+    priority:         ['prioritySelect',        () => assignPriority()],
+    ticket_type:      ['ticketTypeSelect',      () => assignTicketType()],
+    department:       ['departmentSelect',      () => assignDepartment()],
+    category:         ['categorySelect',        () => assignCategory()],
+    closure_category: ['closureCategorySelect', () => assignClosureCategory()],
+    resolution_code:  ['resolutionCodeSelect',  () => assignResolutionCode()],
+    team:             ['teamSelect',            () => assignTeam()],
+    owner:            ['ownerSelect',           () => assignOwner()],
+    origin:           ['originSelect',          () => assignOrigin()],
+    first_time_fix:   ['firstTimeFixSelect',    () => assignFirstTimeFix()],
+    it_training:      ['itTrainingSelect',      () => assignItTraining()],
+};
+let quickCloseItems = [];
+
+/** The toolbar button, or '' when the setting is off or the ticket already has that status. */
+function buildQuickCloseButton(email) {
+    const cb = window.TICKET_CLOSE_BUTTON;
+    if (!cb || !email || !email.ticket_id || email.status === cb.name) return '';
+    const label = cb.is_closed ? t('tickets.actions.close') : cb.name;
+    return `<button class="action-btn" id="btnQuickClose" onclick="openQuickClose()" title="${escapeHtml(tf('tickets.actions.close_tip', 'Set the status to {status}', { status: cb.name }))}">
+                <span class="action-btn-icon">✔️</span>
+                <span>${escapeHtml(label)}</span>
+            </button>`;
+}
+
+/** The panel control a mandatory field is filled in with, and how it is saved; null when it has none here. */
+function quickCloseSource(key) {
+    if (key.startsWith('cf:')) {
+        const el = document.querySelector('#ticketCustomFields [data-tf-key="' + CSS.escape(key.slice(3)) + '"]');
+        return el ? { el, save: () => saveTicketCustomField(el) } : null;
+    }
+    const m = QUICK_CLOSE_CONTROLS[key];
+    const el = m ? document.getElementById(m[0]) : null;
+    return el ? { el, save: m[1] } : null;
+}
+
+async function openQuickClose() {
+    const cb = window.TICKET_CLOSE_BUTTON;
+    const tid = currentEmail && currentEmail.ticket_id;
+    if (!cb || !tid) return;
+    // Only a closed status has mandatory fields; an open one (Resolved) just applies.
+    let missing = [];
+    if (cb.is_closed) {
+        const found = await mandatoryFieldsCheck([tid]);
+        missing = found && found[0] ? found[0].missing : [];
+    }
+    if (!missing.length) return applyQuickCloseStatus();
+
+    const ref = currentEmail.ticket_number || '';
+    document.getElementById('quickCloseTitle').textContent = tf('tickets.actions.close_title', 'Close ticket {ref}', { ref });
+    document.getElementById('quickCloseIntro').textContent = tf('tickets.actions.close_intro', 'These fields must be filled in before the ticket is set to {status}.', { status: cb.name });
+    document.getElementById('quickCloseGo').textContent = cb.is_closed ? t('tickets.actions.close') : cb.name;
+    const box = document.getElementById('quickCloseFields');
+    box.innerHTML = '';
+    quickCloseItems = [];
+    missing.forEach((m, i) => {
+        const row = document.createElement('div');
+        row.className = 'form-group';
+        const label = document.createElement('label');
+        label.className = 'form-label';
+        label.textContent = m.label;
+        row.appendChild(label);
+        const src = quickCloseSource(m.key);
+        if (src && /^(SELECT|INPUT|TEXTAREA)$/.test(src.el.tagName)) {
+            // A copy, not the control itself: the panel keeps its own, and nothing is
+            // saved until Close is pressed.
+            const copy = src.el.cloneNode(true);
+            copy.removeAttribute('id');
+            copy.removeAttribute('onchange');
+            copy.removeAttribute('style');
+            copy.className = src.el.tagName === 'SELECT' ? 'form-select' : 'form-input';
+            copy.id = 'quickCloseField' + i;
+            label.htmlFor = copy.id;
+            copy.value = src.el.value;
+            row.appendChild(copy);
+            quickCloseItems.push({ label: m.label, copy, src });
+        } else {
+            // Requester, scheduled work: not a single box - filled in on the ticket.
+            const note = document.createElement('div');
+            note.className = 'qc-note';
+            note.textContent = tf('tickets.actions.close_on_ticket', 'Fill this in on the ticket');
+            row.appendChild(note);
+        }
+        box.appendChild(row);
+    });
+    document.getElementById('quickCloseModal').classList.add('active');
+    const first = quickCloseItems[0];
+    if (first) setTimeout(() => first.copy.focus(), 50);
+}
+
+function closeQuickClose() {
+    document.getElementById('quickCloseModal').classList.remove('active');
+    quickCloseItems = [];
+}
+
+/** Saves each field through its panel control, then sets the status. */
+async function submitQuickClose() {
+    const empty = quickCloseItems.find(it => String(it.copy.value || '').trim() === '');
+    if (empty) {
+        showToast(tf('tickets.actions.close_still_missing', 'Fill in {name} first.', { name: empty.label }), 'error');
+        empty.copy.focus();
+        return;
+    }
+    const btn = document.getElementById('quickCloseGo');
+    btn.disabled = true;
+    try {
+        for (const it of quickCloseItems) {
+            if (it.src.el.value === it.copy.value) continue;
+            it.src.el.value = it.copy.value;
+            await it.src.save();
+        }
+        closeQuickClose();
+        await applyQuickCloseStatus();
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+/** Sets the Close button's status through the status dropdown's own path. */
+async function applyQuickCloseStatus() {
+    const cb = window.TICKET_CLOSE_BUTTON;
+    const sel = document.getElementById('statusSelect');
+    if (!cb || !sel) return;
+    if (![...sel.options].some(o => o.value === cb.name)) {
+        showToast(tf('tickets.actions.close_unavailable', 'The status {status} cannot be set on this ticket.', { status: cb.name }), 'error');
+        return;
+    }
+    sel.value = cb.name;
+    await assignStatus();
+    // A refused or cancelled close leaves the old status; the button stays for another try.
+    const btn = document.getElementById('btnQuickClose');
+    if (btn && currentEmail && currentEmail.status === cb.name) btn.remove();
 }
 
 /**
@@ -6957,6 +7145,34 @@ async function removeTicketArticle(ev, articleId, ticketId) {
     } catch (err) { showToast('Error: ' + err.message, 'error'); }
 }
 
+/**
+ * The purchase orders linked to a ticket (7.0.0, discussion #559) as pills - number and status,
+ * with the hover preview. List only: a PO is linked from its own page, where Register is
+ * checked. Only for analysts who can open Purchase orders (TICKETS_SHOW_POS); the endpoint
+ * applies the module's own company rule, so a PO in a company they cannot reach never shows.
+ */
+async function loadTicketPurchaseOrders(ticketId) {
+    const isCurrent = ticketReadGuard(ticketId);
+    const host = document.getElementById('stripPurchaseOrderPills');
+    if (!host || !window.TICKETS_SHOW_POS) return;
+    let items = [];
+    try {
+        const res = await fetch('../api/purchase-orders/po.php?action=linked&type=ticket&entity_id=' + ticketId);
+        const data = await res.json();
+        if (!isCurrent()) return;
+        items = data.success ? (data.items || []) : [];
+    } catch (e) {
+        if (!isCurrent()) return;   // silent: the strip simply shows no PO pills
+    }
+    const live = document.getElementById('stripPurchaseOrderPills');
+    if (!live) return;
+    live.innerHTML = items.map(po => `<a class="pm-ticket-badge" href="../purchase-orders/view.php?id=${po.id}" target="_blank" title="${escapeHtml(window.tf ? window.tf('common.po_panel.pill_tip', 'Purchase order: {title}', { title: po.title }) : po.title)}">
+        🧾 <span class="pill-text">${escapeHtml(po.number)}${po.status ? ' · ' + escapeHtml(po.status) : ''}</span>
+        ${rpBadge('purchase_order', po.id)}
+    </a>`).join('');
+    syncLinksStripEmpty();
+}
+
 let domainsForTicket = [];
 let domainAcTimer = null;
 
@@ -7223,6 +7439,9 @@ async function removeCmdbObject(ev, linkId, ticketId) {
 // never below zero, recorded in the ledger and the ticket's history). The ticket's
 // Links strip then shows it, with a cross to undo it.
 const CONSUMABLES_API = '../api/assets/consumables.php';
+// #594: with several stores, the store the flyout listed - the ticket's own (its location,
+// Assets -> Settings -> Consumables) - so the issue comes from the store that was shown.
+let ctxConsumableStore = 0;
 
 /** Fills the "Use a consumable" flyout for the right-clicked ticket: the first 10 and a search. */
 async function populateContextConsumablesSubmenu() {
@@ -7245,7 +7464,10 @@ async function populateContextConsumablesSubmenu() {
         sub.innerHTML = '<div class="ticket-context-submenu-item" style="cursor:default;font-style:italic;color:var(--text-muted, #888);">' + escapeHtml(t('tickets.consumables.none')) + '</div>';
         return;
     }
-    sub.innerHTML = d.items.map(i => {
+    ctxConsumableStore = d.store || 0;
+    const storeName = (d.stores || []).length > 1 ? ((d.stores.find(s => s.id === d.store) || {}).name || '') : '';
+    sub.innerHTML = (storeName ? '<div class="ticket-context-submenu-item" style="cursor:default;color:var(--text-muted, #888);">' + escapeHtml(t('tickets.consumables.from_store', { name: storeName })) + '</div>' : '')
+      + d.items.map(i => {
         const out = i.on_hand <= 0;
         const stock = out ? t('tickets.consumables.out') : t('tickets.consumables.in_stock', { n: i.on_hand });
         return `<div class="ticket-context-submenu-item${out ? ' ctx-disabled' : ''}" ${out ? 'aria-disabled="true"' : `onclick="useConsumableFromContext(${i.id})"`}
@@ -7278,14 +7500,14 @@ function ensureSelectSearch() {
 async function useConsumableFromContext(itemId) {
     closeTicketContextMenu();
     if (!ctxTargetTicketId) return;
-    await useConsumableOnTicket(ctxTargetTicketId, itemId, 1);
+    await useConsumableOnTicket(ctxTargetTicketId, itemId, 1, ctxConsumableStore);
 }
 
 /** Issues `qty` of an item against a ticket, to its requester; says so, and refreshes its pills. */
-async function useConsumableOnTicket(ticketId, itemId, qty) {
+async function useConsumableOnTicket(ticketId, itemId, qty, storeId) {
     try {
         const d = await (await fetch(CONSUMABLES_API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'issue_to_ticket', ticket_id: ticketId, item_id: itemId, quantity: qty }) })).json();
+            body: JSON.stringify({ action: 'issue_to_ticket', ticket_id: ticketId, item_id: itemId, quantity: qty, store_id: storeId || 0 }) })).json();
         if (!d.success) { showToast(d.error || t('tickets.consumables.failed'), 'error'); return; }
         showToast(t('tickets.consumables.used', { n: qty, name: d.name, left: d.on_hand }), 'success');
         if (currentEmail && currentEmail.ticket_id == ticketId) loadTicketConsumables(ticketId);
@@ -8515,6 +8737,51 @@ function composeSubject(prefix, base, ticketNumber) {
 }
 
 /** Reply / Forward from one message in the thread (GH #306) - starts from that message's subject. */
+/**
+ * Translate one message into the analyst's language (Enterprise readiness roadmap item 3,
+ * api/tickets/ai_translate.php). The translation is shown UNDER the original, which never
+ * changes; the button then hides and shows it. A stored translation comes back at once.
+ */
+async function translateThreadMessage(ticketId, emailId, btn) {
+    const box = document.getElementById('thread-tr-' + emailId);
+    if (!box) return;
+    const label = btn ? btn.querySelector('span') : null;
+    if (box.dataset.loaded === '1') {   // already here: the button only hides and shows it
+        box.hidden = !box.hidden;
+        if (label) label.textContent = t(box.hidden ? 'tickets.thread.translate' : 'tickets.thread.show_original');
+        return;
+    }
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = t('tickets.thread.translating');
+    let d = null;
+    try {
+        const r = await fetch('../api/tickets/ai_translate.php', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket_id: ticketId, email_id: emailId }) });
+        d = await r.json();
+    } catch (e) { d = null; }
+    if (btn) btn.disabled = false;
+    box.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'thread-translation-head';
+    const body = document.createElement('div');
+    body.className = 'thread-translation-body';
+    if (d && d.success && !d.same) {
+        head.textContent = d.lang_name ? t('tickets.thread.translated_from', { lang: d.lang_name }) : t('tickets.thread.translated');
+        body.textContent = d.text || '';   // plain text, never HTML from a stranger's email
+        box.append(head, body);
+        box.dataset.loaded = '1';
+        if (label) label.textContent = t('tickets.thread.show_original');
+    } else {
+        head.textContent = d && d.success && d.same ? t('tickets.thread.translate_same')
+            : d && d.confidential ? t('tickets.thread.translate_confidential')
+            : d && d.error === 'not_configured' ? t('tickets.thread.translate_not_configured')
+            : t('tickets.thread.translate_failed');
+        box.append(head);
+        if (label) label.textContent = t('tickets.thread.translate');
+    }
+    box.hidden = false;
+}
+
 function replyFromThread(emailId, mode) {
     const e = (window.__threadEmails || []).find(x => x.id === emailId);
     if (!e) return;
@@ -10314,6 +10581,7 @@ function openNewTicketModal() {
     reqReset();
     document.getElementById('newTicketSubject').value = '';
     document.getElementById('newTicketBody').value = '';
+    if (newTicketEditor) newTicketEditor.setContent('');
     const sensEl = document.getElementById('newTicketSensitivity');
     if (sensEl) sensEl.value = 'normal';
 
@@ -10357,6 +10625,84 @@ function openNewTicketModal() {
     syncNewTicketDepartment();   // GH #218
 
     document.getElementById('newTicketModal').classList.add('active');
+    initNewTicketEditor();
+    // TRAP: do not focus the Requester box here - focusing it opens the list of
+    // people, which then covers the subject and the editor's toolbar (Ed, #595).
+}
+
+/*
+ * GH #595: the New ticket description as a rich editor that takes pasted and
+ * dropped pictures. Made once, the first time the view opens, and emptied on every
+ * opening after that. The toolbar offers only what the server keeps
+ * (includes/html_sanitise.php: paragraphs, emphasis, lists, links, tables,
+ * headings) - a colour or font picked here would vanish on save. If TinyMCE is not
+ * there the textarea stays a textarea and the form sends plain text as before.
+ */
+let newTicketEditor = null;
+const NT_IMAGE_MAX_SIDE = 1600;            // px - a full-screen screenshot stays readable
+const NT_IMAGE_MAX_BYTES = 6 * 1024 * 1024; // after scaling; the server's own limit is 10 MB
+
+function initNewTicketEditor() {
+    if (newTicketEditor || typeof tinymce === 'undefined' || initNewTicketEditor.busy) return;
+    initNewTicketEditor.busy = true;
+    const isDark = (document.documentElement.getAttribute('data-theme-mode') || 'light') === 'dark';
+    tinymce.init({
+        cache_suffix: '?v=' + tinymce.majorVersion + '.' + tinymce.minorVersion,
+        selector: '#newTicketBody',
+        license_key: 'gpl',
+        height: 360,
+        menubar: false,
+        branding: false,
+        promotion: false,
+        skin: isDark ? 'oxide-dark' : 'oxide',
+        content_css: isDark ? 'dark' : 'default',
+        plugins: ['autolink', 'lists', 'link', 'image', 'table'],
+        toolbar: 'undo redo | blocks | bold italic underline strikethrough | bullist numlist | link image table | removeformat',
+        block_formats: 'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3',
+        placeholder: document.getElementById('newTicketBody').getAttribute('placeholder') || '',
+        // Pasted, dropped and uploaded pictures all come through here and go into
+        // the HTML as data: images; the server stores them as the ticket's
+        // inline pictures (includes/ticket_inline_images.php).
+        paste_data_images: true,
+        automatic_uploads: true,
+        images_file_types: 'png,jpg,jpeg,gif,webp',
+        image_dimensions: false,
+        images_upload_handler: blobInfo => newTicketImageDataUrl(blobInfo.blob()),
+        content_style: 'body { font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif; font-size: 14px; } img { max-width: 100%; height: auto; } @media (pointer: coarse) { body { font-size: 16px; } }',
+        setup: editor => {
+            editor.on('init', () => { newTicketEditor = editor; initNewTicketEditor.busy = false; });
+        }
+    }).catch(() => { initNewTicketEditor.busy = false; });
+}
+
+/**
+ * A pasted picture as a data URL, scaled so its longest side is at most
+ * NT_IMAGE_MAX_SIDE. A PNG stays PNG (a screenshot of a window may be transparent
+ * and is sharper lossless); a photo becomes a JPEG. A GIF is kept as it is so an
+ * animation survives. The same approach as the Knowledge editor (kbEmbedImage).
+ */
+function newTicketImageDataUrl(blob) {
+    const msg = (k, fallback) => tf('tickets.new_ticket_modal.' + k, fallback);
+    const read = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(msg('picture_unreadable', 'That picture could not be read.')); r.readAsDataURL(b); });
+    const fits = url => url.length <= NT_IMAGE_MAX_BYTES * 4 / 3 ? url : Promise.reject(msg('picture_too_big', 'That picture is too large to add, even scaled down. Try a smaller one.'));
+    if (!/^image\/(png|jpe?g|gif|webp)$/.test(blob.type)) {
+        return Promise.reject(msg('picture_type', 'Choose a PNG, JPEG, GIF or WebP picture.'));
+    }
+    if (blob.type === 'image/gif') return read(blob).then(fits);
+    return read(blob).then(url => new Promise((ok, bad) => {
+        const img = new Image();
+        img.onload = () => {
+            const scale = Math.min(1, NT_IMAGE_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+            if (scale === 1) { ok(url); return; }
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.naturalWidth * scale);
+            c.height = Math.round(img.naturalHeight * scale);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            ok(blob.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => bad(msg('picture_unreadable', 'That picture could not be read.'));
+        img.src = url;
+    })).then(fits);
 }
 
 /**
@@ -10537,7 +10883,16 @@ async function createNewTicket() {
     const fromName = document.getElementById('newTicketFromName').value.trim();
     const fromEmail = document.getElementById('newTicketFromEmail').value.trim();
     const subject = document.getElementById('newTicketSubject').value.trim();
-    const body = document.getElementById('newTicketBody').value.trim();
+    // GH #595: from the editor, its HTML (pictures included) plus a plain-text copy;
+    // without one, the textarea's text as before.
+    let body = document.getElementById('newTicketBody').value.trim();
+    let bodyHtml = '';
+    if (newTicketEditor) {
+        try { await newTicketEditor.uploadImages(); } catch (e) { /* a picture that failed was already reported by the editor */ }
+        body = newTicketEditor.getContent({ format: 'text' }).trim();
+        const html = newTicketEditor.getContent();
+        bodyHtml = (body !== '' || /<img\b/i.test(html)) ? html : '';
+    }
     const departmentId = document.getElementById('newTicketDepartment').value;
     const ticketTypeId = document.getElementById('newTicketType').value;
     const priority = document.getElementById('newTicketPriority').value;
@@ -10597,6 +10952,7 @@ async function createNewTicket() {
                 from_email: reqChosenUser ? '' : fromEmail,
                 subject: subject,
                 body: body,
+                body_html: bodyHtml,
                 department_id: departmentId || null,
                 ticket_type_id: ticketTypeId || null,
                 priority: priority,
@@ -10619,6 +10975,11 @@ async function createNewTicket() {
             loadFolderCounts();
             loadEmails();
             showToast('Ticket created successfully: ' + data.ticket_number, 'success');
+            // GH #595: a picture the server could not keep is said, never lost silently.
+            const skipped = data.pictures ? Number(data.pictures.skipped || 0) : 0;
+            if (skipped > 0) {
+                showToast(tf('tickets.new_ticket_modal.pictures_skipped', 'The ticket was created, but {count} picture(s) could not be added.', { count: skipped }), 'error');
+            }
         } else {
             showToast('Error creating ticket: ' + data.error, 'error');
         }
@@ -10866,6 +11227,13 @@ function initRequesterPicker() {
 
     document.addEventListener('click', (ev) => {
         if (e.picker && !e.picker.contains(ev.target)) reqCloseList();
+    });
+    // GH #595 (Ed): the list closes when the box loses focus - Tab, or a click into
+    // the description, whose editor is an iframe, so the document click above never
+    // hears it. A click on a name does not blur the box (its mousedown is
+    // prevented above), so choosing someone still works.
+    e.input.addEventListener('blur', () => {
+        setTimeout(() => { if (!e.picker || !e.picker.contains(document.activeElement)) reqCloseList(); }, 0);
     });
 
     document.getElementById('reqChosenClear').addEventListener('click', () => {

@@ -147,15 +147,13 @@ function catalogueApprovalPolicy(array $sub): array {
  * @param array $sub  the form_submissions row (submitted_by_user_id)
  */
 function catalogueAnalystIsRequester(PDO $conn, int $analystId, array $sub): bool {
-    $userId = (int)($sub['submitted_by_user_id'] ?? 0);
-    if ($userId <= 0 || $analystId <= 0) return false;
-    $st = $conn->prepare(
-        "SELECT LOWER(TRIM(a.email)) AS ae, LOWER(TRIM(u.email)) AS ue
-           FROM analysts a, users u WHERE a.id = ? AND u.id = ?"
-    );
-    $st->execute([$analystId, $userId]);
-    $r = $st->fetch(PDO::FETCH_ASSOC);
-    return $r && (string)$r['ae'] !== '' && $r['ae'] === $r['ue'];
+    if ($analystId <= 0) return false;
+    // GH #572: access asked for somebody else - the person it is for counts as the
+    // requester here too, so nobody approves access for themselves.
+    foreach ([(int)($sub['submitted_by_user_id'] ?? 0), (int)($sub['access_recipient_user_id'] ?? 0)] as $userId) {
+        if (approvalAnalystIsUser($conn, $analystId, $userId)) return true;   // 7.0.0: shared rule
+    }
+    return false;
 }
 
 /**
@@ -167,17 +165,7 @@ function catalogueAnalystIsRequester(PDO $conn, int $analystId, array $sub): boo
  * @return int[] analysts.id
  */
 function catalogueEligibleMembers(PDO $conn, array $sub): array {
-    $teamId = (int)($sub['approval_team_id'] ?? 0);
-    if ($teamId <= 0) return [];
-    $st = $conn->prepare(
-        "SELECT a.id
-           FROM analyst_teams at
-           JOIN teams t    ON t.id = at.team_id AND t.is_active = 1
-           JOIN analysts a ON a.id = at.analyst_id AND COALESCE(a.is_active, 1) = 1
-          WHERE at.team_id = ?"
-    );
-    $st->execute([$teamId]);
-    $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $ids = approvalTeamMembers($conn, (int)($sub['approval_team_id'] ?? 0));   // 7.0.0: shared rule
     return array_values(array_filter($ids, fn($id) => !catalogueAnalystIsRequester($conn, $id, $sub)));
 }
 
@@ -229,11 +217,10 @@ function catalogueApprovalProgress(PDO $conn, array $sub): array {
     }
     $out['waiting_on'] = array_values(array_filter(catalogueEligibleMembers($conn, $sub), fn($id) => !isset($voted[$id])));
     if (($sub['approval_status'] ?? '') === 'pending') {
-        $left = count($out['waiting_on']);
-        if ($out['approvals'] + $left < $p['approvals_required'] && $out['rejections'] + $left < $p['rejections_required']) {
-            $out['stuck'] = true;
-            $out['stuck_reason'] = $left === 0 && !$out['votes'] ? 'no_members' : 'not_enough_members';
-        }
+        // 7.0.0: the shared rule (includes/approval_rules.php).
+        $why = approvalTeamStuck($out['approvals'], $out['rejections'], count($out['waiting_on']),
+                                 $p['approvals_required'], $p['rejections_required'], (bool)$out['votes']);
+        if ($why !== null) { $out['stuck'] = true; $out['stuck_reason'] = $why; }
     }
     return $out;
 }
@@ -859,7 +846,8 @@ function catalogueCreateTicketFromSubmission(PDO $conn, array $sub, array $overr
     // approval path (which configures nothing) and a form's own action list
     // (which may configure everything).
     $subject = trim((string)($overrides['subject'] ?? ''));
-    if ($subject === '') $subject = trim((string)($sub['form_title'] ?? '')) ?: 'Service request';
+    // #598: a request made through a catalogue item is named after the item ("27-inch monitor").
+    if ($subject === '') $subject = trim((string)($sub['catalogue_item_name'] ?? '')) ?: (trim((string)($sub['form_title'] ?? '')) ?: 'Service request');
     if (mb_strlen($subject) > 255) $subject = mb_substr($subject, 0, 255);
 
     // A blank body means "show me what they asked for", not "send an empty
@@ -1381,8 +1369,9 @@ function catalogueApprovalsList(PDO $conn, int $analystId, string $filter = 'min
     $peopleCols = cataloguePeopleAvailable($conn);
     if ($peopleCols) $teamCols .= ', s.approver_kind, s.approval_cost_centre_id, s.approval_step_datetime, s.requester_cost_centre_id,
                                     s.approval_decided_by_user_id, du.display_name AS decided_by_person';
+    require_once __DIR__ . '/services/catalogue_items.php';   // #598: a request is named by its catalogue item
     $base =
-        "SELECT s.id, s.form_id, f.title AS form_title, s.submitted_date, s.submitted_by_user_id,
+        "SELECT s.id, s.form_id, " . CatalogueItemsService::requestTitleSql($conn) . " AS form_title, s.submitted_date, s.submitted_by_user_id,
                 s.approval_status, s.approver_id, s.approval_decided_datetime, s.approval_comment,
                 s.ticket_id, t.ticket_number,
                 u.display_name AS requester_name, u.username AS requester_username,

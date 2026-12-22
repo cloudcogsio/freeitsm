@@ -8,6 +8,7 @@ require_once '../../config.php';
 require_once '../../includes/i18n.php';
 require_once '../../includes/timezone.php';
 require_once '../../includes/theme.php';
+require_once '../../includes/demo_data.php';   // DEMO_MODULES - which cards' Import buttons unlock with Core
 I18n::initFromSession();
 Tz::init();
 
@@ -28,7 +29,7 @@ if (!isset($_SESSION['analyst_id'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.demo.heading'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <style>
         /* System module accent (blue-grey) */
@@ -364,6 +365,16 @@ if (!isset($_SESSION['analyst_id'])) {
                 <div class="error-text" id="err-tickets" style="display:none"></div>
             </div>
 
+            <div class="module-card" data-module="problems">
+                <h4>Problems</h4>
+                <p class="module-desc">6 problems from New to Closed - with root causes, workarounds, a known error, notes and history - each linked to the incidents behind it. Import <strong>Core</strong> first; with the <strong>Tickets</strong> demo in place the incidents are linked too.</p>
+                <div class="module-footer">
+                    <span class="record-count">~31 records</span>
+                    <button class="import-btn" id="btn-problems" onclick="importModule('problems', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-problems" style="display:none"></div>
+            </div>
+
             <div class="module-card" data-module="assets">
                 <h4>Assets</h4>
                 <p class="module-desc">10 assets (laptops, desktops, monitors) with types, statuses, and user assignments.</p>
@@ -444,6 +455,16 @@ if (!isset($_SESSION['analyst_id'])) {
                 <div class="error-text" id="err-contracts" style="display:none"></div>
             </div>
 
+            <div class="module-card" data-module="purchase-orders">
+                <h4>Purchase orders</h4>
+                <p class="module-desc">10 purchase orders, received and issued, in every status - two of them overdue - with their history, numbered in your own format. Import <strong>Core</strong> first. Six are issued to the <strong>Contracts</strong> demo's suppliers and are left out without it; one is linked to a demo ticket and laptop when <strong>Tickets</strong> and <strong>Assets</strong> are there.</p>
+                <div class="module-footer">
+                    <span class="record-count">~30 records</span>
+                    <button class="import-btn" id="btn-purchase-orders" onclick="importModule('purchase-orders', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-purchase-orders" style="display:none"></div>
+            </div>
+
             <div class="module-card" data-module="domains">
                 <h4>Domains</h4>
                 <p class="module-desc">8 domains on the reserved .example ending, graded A to F, with 2 registrar accounts. Monitoring is off on them, so nothing is ever looked up.</p>
@@ -498,7 +519,7 @@ if (!isset($_SESSION['analyst_id'])) {
                 <h4>Forms</h4>
                 <p class="module-desc">2 forms with fields: a New starter request on the portal (who is joining, mailbox, private mailbox, DMS and PMS access, equipment) that opens a Starters &amp; leavers case, and an Equipment Return form - with 6 completed submissions.</p>
                 <div class="module-footer">
-                    <span class="record-count">~22 records</span>
+                    <span class="record-count">~26 records</span>
                     <button class="import-btn" id="btn-forms" onclick="importModule('forms', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
                 </div>
                 <div class="error-text" id="err-forms" style="display:none"></div>
@@ -548,7 +569,7 @@ if (!isset($_SESSION['analyst_id'])) {
                 <h4>Learning (LMS)</h4>
                 <p class="module-desc">2 authored courses &mdash; Cyber Security Essentials (with a 3-question quiz) and Service Desk Induction &mdash; with 6 lessons between them.</p>
                 <div class="module-footer">
-                    <span class="record-count">~22 records</span>
+                    <span class="record-count">~26 records</span>
                     <button class="import-btn" id="btn-lms" onclick="importModule('lms', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
                 </div>
                 <div class="error-text" id="err-lms" style="display:none"></div>
@@ -568,10 +589,30 @@ if (!isset($_SESSION['analyst_id'])) {
                 <h4>Network Mapper</h4>
                 <p class="module-desc">A <em>Core Network Topology</em> diagram &mdash; firewall, core router and switch, five servers and three workstations &mdash; built from CMDB objects. <strong>Import CMDB first:</strong> every node points at a real configuration item, so without the CMDB demo this import is refused cleanly rather than half-built.</p>
                 <div class="module-footer">
-                    <span class="record-count">~22 records</span>
+                    <span class="record-count">~26 records</span>
                     <button class="import-btn" id="btn-network-mapper" onclick="importModule('network-mapper', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
                 </div>
                 <div class="error-text" id="err-network-mapper" style="display:none"></div>
+            </div>
+
+            <div class="module-card" data-module="files">
+                <h4>Files</h4>
+                <p class="module-desc">Four folders - IT policies, network diagrams, suppliers and an office-move project - with 9 real documents (one with two versions), stored like any upload. The administrator has full control; Service Desk may download from three folders, and Suppliers is for the Escalation Team. Import <strong>Core</strong> first.</p>
+                <div class="module-footer">
+                    <span class="record-count">~26 records</span>
+                    <button class="import-btn" id="btn-files" onclick="importModule('files', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-files" style="display:none"></div>
+            </div>
+
+            <div class="module-card" data-module="war-room">
+                <h4>War Room</h4>
+                <p class="module-desc">Two rooms: a major incident about email delays, from first call to resolved, with a pinned status update and reactions - and the planning for a network upgrade weekend. Team channels and direct messages are never seeded. Import <strong>Core</strong> first.</p>
+                <div class="module-footer">
+                    <span class="record-count">~26 records</span>
+                    <button class="import-btn" id="btn-war-room" onclick="importModule('war-room', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-war-room" style="display:none"></div>
             </div>
         </div>
 
@@ -685,10 +726,11 @@ if (!isset($_SESSION['analyst_id'])) {
         }
 
         function enableModuleButtons() {
-            // TRAP: a module's Import button stays greyed out until it is on this list - being
-            // in DEMO_MODULES (includes/demo_data.php) and having a card is not enough. The
-            // Access card was added without it and could not be imported (Access-Module-Design).
-            const modules = ['tickets', 'assets', 'consumables', 'knowledge', 'changes', 'calendar', 'checks', 'checklists', 'contracts', 'domains', 'cost-centres', 'services', 'software', 'forms', 'access', 'tasks', 'starters', 'process-mapper', 'cmdb', 'lms', 'workflow', 'network-mapper'];
+            // Every importable module except Core and the bonus packs, straight from DEMO_MODULES
+            // (includes/demo_data.php). This used to be a typed list, and a new card left off it
+            // stayed greyed out for good - Access (Access-Module-Design), then Problems, Purchase
+            // orders, Files and War Room (7.0.0). Now a new pack's card unlocks with Core by itself.
+            const modules = <?php echo json_encode(array_values(array_diff(DEMO_MODULES, ['core'], DEMO_BONUS_MODULES))); ?>;
             modules.forEach(function(m) {
                 const btn = document.getElementById('btn-' + m);
                 if (btn && !btn.classList.contains('success')) {

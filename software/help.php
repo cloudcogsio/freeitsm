@@ -32,7 +32,7 @@ $translationNamespaces = ['common', 'software'];
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -298,6 +298,7 @@ $translationNamespaces = ['common', 'software'];
                     <h4 id="seats"><?php echo htmlspecialchars(t('software.help.seats_heading')); ?></h4>
                     <p><?php echo t('software.help.seats_body'); ?></p>
                     <p><?php echo t('software.help.seats_where'); ?></p>
+                    <p><?php echo t('software.help.seats_groups'); /* GH #578 */ ?></p>
                     <p class="help-note"><?php echo t('software.help.seats_manual'); ?></p>
 
                     <!-- The contract a licence is bought under (GH #577) -->

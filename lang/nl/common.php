@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Bron',
+    'task_panel' => [
+        'title' => 'Taak',
+        'open_in_tasks' => 'Openen in Taken',
+        'close' => 'Sluiten',
+        'not_loaded' => 'Deze taak kon hier niet worden geopend - misschien hebt u er geen toegang toe.',
+    ],
     'phone_dial' => [
         'call' => 'Bellen',
         'call_title' => '{number} bellen',
@@ -123,6 +129,7 @@ return [
         'api_key_optional_help' => 'Optioneel. Laat leeg als de server geen sleutel nodig heeft. Versleuteld opgeslagen.',
         'api_key_clear' => 'De opgeslagen sleutel verwijderen',
         'test_tools_supported' => 'Tool calling werkt met dit model, dus elke AI-functie kan het gebruiken.',
+        'test_thinking' => 'Dit model denkt na voordat het antwoordt. Het heeft het kleine budget van de test opgemaakt aan nadenken, dus FreeITSM vroeg het opnieuw met meer ruimte - wat elke functie vanzelf doet. Het werkt, maar elk antwoord kost meer tokens en duurt langer.',
         'test_tools_not_used' => 'Het model antwoordde maar riep de testtool niet aan. De war room-bot en de Projecten-assistent hebben tool calling nodig en werken er mogelijk niet goed mee.',
         'test_tools_unsupported' => 'Tool calling werkte niet met dit model. Al het andere kan het gebruiken, maar de war room-bot en de Projecten-assistent hebben tool calling nodig.',
         'model' => 'Model',
@@ -216,6 +223,7 @@ return [
         'type_person' => 'Persoon',
         'type_company' => 'Bedrijf',
         'type_supplier' => 'Leverancier',
+        'type_purchase_order' => 'Inkooporder',
         'type_supplier_contact' => 'Leverancierscontact',
         'type_ci' => 'Configuratie-item',
         'type_asset' => 'Asset',
@@ -231,6 +239,7 @@ return [
         'group_company' => 'Bedrijven',
         'group_supplier' => 'Leveranciers',
         'group_supplier_contact' => 'Leverancierscontacten',
+        'group_purchase_order' => 'Inkooporders',
         'group_asset' => 'Assets',
         'group_ci' => 'Configuratie-items',
         'group_document' => 'Documenten',
@@ -252,6 +261,8 @@ return [
         'tab_modules' => 'Modules',
         'form_approvals' => 'Formuliergoedkeuringen',
         'tab_recent' => 'Recent',
+        'tab_links' => 'Koppelingen',
+        'link_opens' => '{name} - opent in een nieuw tabblad',
         'trail_search' => 'Doorzoek je geschiedenis',
         'trail_loading' => 'Laden…',
         'trail_empty' => 'Records die je opent verschijnen hier, gegroepeerd per module waarin je zat.',
@@ -311,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Contracten',
             'description' => 'Beheer leveranciers, contactpersonen en contracten',
+        ],
+        'purchase-orders' => [
+            'name' => 'Inkooporders',
+            'description' => 'Registreer, volg en vind inkooporders die je ontvangt of uitgeeft, samen met hun documenten',
         ],
         'domains' => [
             'name' => 'Domeinen',
@@ -558,6 +573,8 @@ return [
     'live' => [
         'updated' => 'Zojuist door iemand anders bijgewerkt.',
         'refresh' => 'Vernieuwen',
+        'signed_out' => 'Je bent afgemeld, dus deze pagina wordt niet meer bijgewerkt.',
+        'sign_in' => 'Aanmelden',
     ],
     'notifications' => [
         'title' => 'Meldingen',
@@ -579,6 +596,8 @@ return [
         'desktop_more' => 'En nog {n} nieuwe meldingen',
         'loading' => 'Laden…',
         'load_failed' => 'Meldingen konden niet worden geladen.',
+        'jump_end' => 'Naar het einde',
+        'jump_top' => 'Terug naar boven',
         'someone' => 'Iemand',
         'actor_workflow' => 'de workflow "{name}"',
         'actor_system' => 'FreeITSM',
@@ -666,6 +685,8 @@ return [
                 'expiring' => 'Een domein van jou moet worden verlengd',
                 'ssl_expiring' => 'Een certificaat op je domein verloopt binnenkort',
                 'changed' => 'Er is iets gewijzigd bij een domein van jou',
+                'finding_review_due' => 'Een geaccepteerde bevinding op je domein moet opnieuw worden bekeken',
+                'certificate_issued' => 'Er is voor je domein een certificaat uitgegeven met een nieuwe hostnaam of uitgever',
             ],
             'api' => [
                 'security' => 'Een API-sleutel heeft je aandacht nodig',
@@ -696,22 +717,32 @@ return [
                 'low_stock' => 'Raakt op - tijd om bij te bestellen',
             ],
             'knowledge' => [
+                'review_due' => 'Kennisartikelen moeten worden beoordeeld',
                 'feedback' => 'Feedback op een artikel van jou',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Een aanvraag wacht op jouw goedkeuring',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Een inkooporder wacht op jouw goedkeuring',
+                'decided' => 'Er is een beslissing genomen over een inkooporder die je hebt verstuurd',
             ],
             'storage' => [
                 'changed' => 'De opslaglocatie van bestanden is gewijzigd',
             ],
             'access' => [
                 'change_failed' => 'Een toegangswijziging is mislukt',
+                'given' => 'Je hebt toegang gekregen',
+                'emergency_add' => 'Iemand is met spoed toegevoegd aan een dienst waarvan je eigenaar bent',
             ],
             'problem' => [
                 'resolved' => 'Een probleem dat aan je tickets is gekoppeld, is opgelost',
             ],
             'hyperv' => [
                 'collector' => 'Een Hyper-V-collector heeft je aandacht nodig',
+            ],
+            'portal' => [
+                'registration_pending' => 'Iemand wacht op toegang tot het portaal',
             ],
             'reply_template' => [
                 'suggested' => 'Er is een antwoordsjabloon voorgesteld voor iedereen',
@@ -747,6 +778,8 @@ return [
                 'expiring' => 'Een domein van mij nadert de vervaldatum',
                 'ssl_expiring' => 'Een certificaat op een domein van mij nadert de vervaldatum',
                 'changed' => 'Nameservers, registrar, vergrendelingen of mailrecords veranderen bij een domein van mij',
+                'finding_review_due' => 'Een geaccepteerde beveiligingsbevinding op een domein van mij bereikt haar herbeoordelingsdatum',
+                'certificate_issued' => 'Certificate Transparency vindt een certificaat voor een nieuwe hostnaam, of van een nieuwe uitgever, op een domein van mij (geen routinematige verlengingen)',
             ],
             'api' => [
                 'security' => 'Een API-sleutel downloadt veel documenten, bereikt zijn limiet, of wordt gebruikt vanaf een nieuw adres of op een plek of tijd waar dat niet mag (beheerders)',
@@ -777,16 +810,23 @@ return [
                 'low_stock' => 'Een verbruiksartikel bereikt zijn bestelpunt (wie dit hoort, kies je in Assets -> Instellingen -> Verbruiksartikelen)',
             ],
             'knowledge' => [
+                'review_due' => 'Kennisartikelen waarvan ik eigenaar ben, moeten worden beoordeeld of de beoordeling is te laat (als herinneringen aan staan in Kennis -> Instellingen -> Beoordelingen)',
                 'feedback' => 'Een lezer zegt dat een artikel van mij niet hielp, met een opmerking, of meldt het als verouderd',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Een aanvraag uit de catalogus bereikt een goedkeuringsstap waarover ik beslis (als goedkeurder, of als lid van het goedkeurende team)',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Een inkooporder bereikt een goedkeuringsstap waarover ik beslis',
+                'decided' => 'Een inkooporder die ik ter goedkeuring heb verstuurd of geregistreerd, is goedgekeurd, teruggestuurd voor correcties of afgewezen',
             ],
             'storage' => [
                 'changed' => 'De opslaglocatie van bestanden verandert, of een verplaatsing tussen opslaglocaties begint of eindigt (beheerders)',
             ],
             'access' => [
                 'change_failed' => 'Iemand toevoegen aan een groep, of eruit halen, mislukt voor een toegangsdienst (mensen die toegangsdiensten beheren, en wie erom vroeg)',
+                'given' => 'Iemand heeft toegang voor mij aangevraagd en die is gegeven (portaal)',
+                'emergency_add' => 'Iemand wordt met spoed toegevoegd aan een toegangsdienst waarvan ik eigenaar ben, zonder de goedgekeurde aanvraag die daarvoor nodig is (portaal)',
             ],
             'problem' => [
                 'resolved' => 'Een probleem wordt opgelost terwijl er open tickets waaraan ik werk aan gekoppeld zijn (één keer per probleem)',
@@ -794,11 +834,33 @@ return [
             'hyperv' => [
                 'collector' => 'Een Hyper-V-collector meldt niets meer, of de opslag van een cluster kan niet worden gelezen (mensen die Hyper-V-verbindingen beheren)',
             ],
+            'portal' => [
+                'registration_pending' => 'Iemand meldt zich aan voor het portaal vanaf een domein dat niemand heeft goedgekeurd en wacht op toegang (beheerders)',
+            ],
             'reply_template' => [
                 'suggested' => 'Een analist stelt een van zijn eigen antwoordsjablonen voor iedereen voor (voor wie de gedeelde antwoordsjablonen beheert)',
                 'decided' => 'Een antwoordsjabloon dat ik voor iedereen heb voorgesteld, wordt geaccepteerd of afgewezen',
             ],
         ],
+    ],
+    'company_overrides' => [
+        'add_placeholder' => 'Geef een bedrijf een eigen instelling - typ de naam',
+        'add' => 'Toevoegen',
+        'remove' => 'Verwijderen',
+        'others' => 'Elk ander bedrijf ({n}) volgt de instelling hierboven.',
+        'none' => 'Elk bedrijf volgt de instelling hierboven.',
+        'not_found' => 'Geen bedrijf met die naam, of het heeft al een eigen instelling.',
+    ],
+    'history' => [
+        'title' => 'Geschiedenis',
+        'filter' => 'Eén soort wijziging tonen',
+        'all' => 'Alle ({n})',
+        'nobody' => 'Geen persoon',
+        'none' => 'Nog niets vastgelegd.',
+        'before' => 'Voor',
+        'after' => 'Na',
+        'empty_text' => '(leeg)',
+        'as_now' => 'zoals het nu is - eerdere wijzigingen zijn niet bewaard',
     ],
     'account' => [
         'mail_check' => 'Controleren op nieuwe e-mails',
@@ -807,6 +869,28 @@ return [
         'change_password' => 'Wachtwoord wijzigen',
         'mfa' => 'Multi-factor authenticatie',
         'trusted_device' => 'Vertrouwd apparaat',
+        'devices' => 'Aangemelde apparaten',
+        'devices_title' => 'Aangemelde apparaten',
+        'devices_intro' => 'Elke browser waarop je bent aangemeld. Meld er één af en hij moet bij de volgende klik opnieuw aanmelden - waar hij ook is.',
+        'devices_meta' => '{ip} - aangemeld {signed_in} - laatst actief {last_seen}',
+        'devices_kept' => 'Aangemeld gehouden tot {until}',
+        'devices_kept_title' => 'Houd mij aangemeld was hier aangevinkt: hij meldt zich tot dan vanzelf weer aan, tenzij je hem afmeldt.',
+        'devices_sign_out' => 'Afmelden',
+        'devices_sign_out_others' => 'Afmelden op alle andere apparaten',
+        'devices_others_title' => 'Afmelden op alle andere apparaten?',
+        'devices_others_msg' => 'Elke andere browser moet bij de volgende klik opnieuw aanmelden en blijft niet meer aangemeld. Dit apparaat blijft aangemeld.',
+        'devices_done' => 'Afgemeld.',
+        'devices_none' => 'Geen andere apparaten.',
+        'admin_devices_heading' => 'Aangemelde apparaten',
+        'admin_devices_help' => 'Elke browser waarop deze analist is aangemeld. Eén afmelden betekent dat hij bij de volgende klik opnieuw moet aanmelden en dat Houd mij aangemeld eindigt.',
+        'admin_devices_sign_out_all' => 'Overal afmelden',
+        'admin_devices_none' => 'Nergens aangemeld.',
+        'admin_devices_all_title' => 'Deze analist overal afmelden?',
+        'admin_devices_all_msg' => 'Elke browser waarop deze is aangemeld moet bij de volgende klik opnieuw aanmelden en blijft niet meer aangemeld.',
+        'kept_this' => 'Dit apparaat',
+        'kept_browser_on' => '{browser} op {os}',
+        'kept_unknown' => 'Onbekende browser',
+        'kept_failed' => 'De lijst kon niet worden geladen. Probeer het opnieuw.',
         'portal' => 'Selfserviceportaal',
         'logout' => 'Afmelden',
         'logout_confirm' => 'Weet u zeker dat u zich wilt afmelden?',
@@ -919,6 +1003,13 @@ return [
         'cancel' => 'Annuleren',
         'failed' => 'Dat is niet gelukt.',
     ],
+    'po_panel' => [
+        'title' => 'Inkooporders',
+        'none' => 'Nog geen inkooporders.',
+        'spent' => 'Tot nu toe uitgegeven: {spent}',
+        'spent_of' => 'Tot nu toe uitgegeven: {spent} van {value}',
+        'pill_tip' => 'Inkooporder: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Dat record kan hier niet worden getoond.',
         'status' => 'Status',
@@ -948,6 +1039,10 @@ return [
         'registrar' => 'Registrar',
         'owner' => 'Eigenaar',
         'certificate' => 'Certificaat verloopt',
+        'po_party' => 'Van / naar',
+        'their_ref' => 'Hun nummer',
+        'po_date' => 'PO-datum',
+        'total' => 'Totaal',
         'health' => 'Gezondheid',
         'starts' => 'Begint',
         'target_end' => 'Geplande einddatum',

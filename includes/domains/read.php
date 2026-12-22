@@ -261,6 +261,27 @@ function domainDetail(PDO $conn, int $id, ?int $analystId = null): ?array
     // GH #551: the status this domain has switches its scheduled security checks off.
     require_once __DIR__ . '/status_checks.php';
     $r['checks_paused_by'] = domainChecksPausedBy($conn, $id);
+    // GH #551: registrar vs registry expiry, and the renewal grace period between them.
+    require_once __DIR__ . '/checks.php';   // domainExpiryPairReady()
+    $r['registrar_expiry_date'] = $r['registry_expiry_date'] = null;
+    $r['in_grace'] = false;
+    if (domainExpiryPairReady($conn)) {
+        $pq = $conn->prepare("SELECT registrar_expiry_date, registry_expiry_date FROM domains WHERE id = ?");
+        $pq->execute([$id]);
+        $pair = $pq->fetch(PDO::FETCH_ASSOC) ?: [];
+        $r['registrar_expiry_date'] = $pair['registrar_expiry_date'] ?? null;
+        $r['registry_expiry_date']  = $pair['registry_expiry_date'] ?? null;
+        $today = gmdate('Y-m-d');
+        $r['in_grace'] = !empty($r['registrar_expiry_date']) && $r['registrar_expiry_date'] < $today
+            && !empty($r['registry_expiry_date']) && $r['registry_expiry_date'] > $today;
+    }
+    // GH #551: may the viewer accept a finding here (Domains -> Settings -> who may accept)?
+    require_once __DIR__ . '/acceptances.php';
+    $r['can_accept_findings'] = $analystId !== null && domainAcceptancesReady($conn)
+        && domainMayAcceptFindings($conn, $analystId, $r, domainSettings($conn));
+    // The acceptances as they stand NOW, on the stored check: a check stored before #551
+    // carries no 'match', and one accepted or withdrawn since shows its current state.
+    if (domainAcceptancesReady($conn) && $r['findings']) [$r['findings']] = domainApplyAcceptances($conn, $id, $r['findings']);
     // GH #188: the cost centres this domain may be charged to - its company's
     // active ones, plus its current one if that has since been switched off.
     // A subdomain's registration is its parent's: shown on its page as such.

@@ -944,6 +944,8 @@ CREATE TABLE IF NOT EXISTS `users` (
     -- deputy may decide while the owner is away, when Forms -> Settings says the
     -- deputy is only cover. NULL = here.
     `approvals_away_until` DATE NULL,
+    -- Discussion #330 / GH #572: "Never appear in portal lookups" (People questions on the portal).
+    `portal_lookup_hidden` TINYINT(1) NOT NULL DEFAULT 0,
 
     -- What the DIRECTORY calls them, which is not the same fact as what they
     -- type into the portal. sAMAccountName is unique only within one directory,
@@ -5346,6 +5348,7 @@ CREATE TABLE IF NOT EXISTS `change_templates` (
     `current_version_id`        INT NULL,
     `retired_datetime`          DATETIME NULL,
     `risk_policy_version_id`    INT NULL,   -- #246: the risk policy its ratings were given under
+    `checklist_template_id`     INT NULL,   -- GH #558: the checklist a change raised from it gets (working draft; frozen into each version)
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_template_category` FOREIGN KEY (`category_id`) REFERENCES `change_categories` (`id`) ON DELETE SET NULL,
     CONSTRAINT `fk_template_created_by` FOREIGN KEY (`created_by_id`) REFERENCES `analysts` (`id`),
@@ -5446,6 +5449,7 @@ CREATE TABLE IF NOT EXISTS `problems` (
     `created_datetime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `closed_datetime`     DATETIME NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_problems_status_id` (`status_id`),
     KEY `ix_problems_tenant_id` (`tenant_id`),
@@ -5484,6 +5488,7 @@ CREATE TABLE IF NOT EXISTS `problem_tickets` (
     `ticket_id`        INT NOT NULL,
     `created_by_id`    INT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_problem_ticket` (`problem_id`, `ticket_id`),
     KEY `ix_ptickets_ticket` (`ticket_id`),
@@ -5520,6 +5525,7 @@ CREATE TABLE IF NOT EXISTS `problem_audit` (
     `old_value`        VARCHAR(1000) NULL,
     `new_value`        VARCHAR(1000) NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_paudit_problem` FOREIGN KEY (`problem_id`) REFERENCES `problems` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -5531,6 +5537,7 @@ CREATE TABLE IF NOT EXISTS `problem_notes` (
     `analyst_id`       INT NULL,
     `note`             LONGTEXT NOT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_pnotes_problem` (`problem_id`),
     CONSTRAINT `fk_pnotes_problem` FOREIGN KEY (`problem_id`) REFERENCES `problems` (`id`) ON DELETE CASCADE
@@ -6389,11 +6396,26 @@ CREATE TABLE IF NOT EXISTS `software_licence_assignments` (
     `assigned_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `removed_by_analyst_id`  INT NULL,
     `removed_datetime`       DATETIME NULL,
+    -- GH #578: the directory group this seat came from; NULL = given by hand (never touched by the sync).
+    `source_group_id`        INT NULL,
     PRIMARY KEY (`id`),
     KEY `ix_sla_licence` (`licence_id`, `removed_datetime`),
     KEY `ix_sla_user` (`user_id`),
     KEY `ix_sla_asset` (`asset_id`),
     CONSTRAINT `fk_sla_licence` FOREIGN KEY (`licence_id`) REFERENCES `software_licences` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #578: directory groups whose members fill a licence's seats, kept in step after every directory import.
+CREATE TABLE IF NOT EXISTS `software_licence_groups` (
+    `id`                  INT NOT NULL AUTO_INCREMENT,
+    `licence_id`          INT NOT NULL,
+    `group_id`            INT NOT NULL,
+    `added_by_analyst_id` INT NULL,
+    `created_datetime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_slg` (`licence_id`, `group_id`),
+    KEY `ix_slg_group` (`group_id`),
+    CONSTRAINT `fk_slg_licence` FOREIGN KEY (`licence_id`) REFERENCES `software_licences` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Ingest log for the software-inventory agent submissions. The submit
@@ -6580,6 +6602,56 @@ CREATE TABLE IF NOT EXISTS `api_request_log` (
     KEY `idx_api_request_log_time` (`created_datetime`),
     KEY `idx_api_request_log_key` (`api_key_id`, `created_datetime`),
     KEY `idx_api_request_log_status` (`status`, `created_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Ticket messages translated into an analyst's language (includes/ticket_ai.php,
+-- Enterprise readiness roadmap item 3): once per message per language; is_same = the
+-- message was already in that language, so it is never sent again.
+CREATE TABLE IF NOT EXISTS `ticket_message_translations` (
+    `email_id`         INT NOT NULL,
+    `lang`             VARCHAR(12) NOT NULL,
+    `source_lang`      VARCHAR(12) NULL,
+    `is_same`          TINYINT(1) NOT NULL DEFAULT 0,
+    `body`             MEDIUMTEXT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`email_id`, `lang`),
+    CONSTRAINT `fk_ticket_msg_tr_email` FOREIGN KEY (`email_id`) REFERENCES `emails` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The AI activity log (includes/ai_activity.php, Enterprise readiness roadmap item 4):
+-- one row per call to an AI provider - metadata only. System -> AI activity.
+CREATE TABLE IF NOT EXISTS `ai_activity_log` (
+    `id`               BIGINT NOT NULL AUTO_INCREMENT,
+    `feature`          VARCHAR(40) NOT NULL,                   -- the AI settings namespace, e.g. tickets_reply_cleanup
+    `kind`             VARCHAR(12) NOT NULL DEFAULT 'chat',    -- chat | tools | stream | embedding | voice
+    `provider`         VARCHAR(30) NOT NULL DEFAULT '',
+    `model`            VARCHAR(120) NOT NULL DEFAULT '',
+    `outcome`          VARCHAR(8) NOT NULL DEFAULT 'ok',       -- ok | error
+    `error`            VARCHAR(500) NULL,
+    `tokens_in`        INT NULL,
+    `tokens_out`       INT NULL,
+    `duration_ms`      INT NULL,
+    `items`            INT NULL,                               -- embeddings: how many texts
+    `actor_type`       VARCHAR(10) NOT NULL DEFAULT 'system',  -- analyst | portal | api_key | system
+    `actor_id`         INT NULL,
+    `record_type`      VARCHAR(40) NULL,
+    `record_id`        INT NULL,
+    `endpoint`         VARCHAR(190) NULL,
+    `ip_address`       VARCHAR(45) NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_ai_activity_time` (`created_datetime`),
+    KEY `idx_ai_activity_feature` (`feature`, `created_datetime`),
+    KEY `idx_ai_activity_actor` (`actor_type`, `actor_id`, `created_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Prompts and responses, kept only while "Keep prompts and responses" is on (off by default).
+CREATE TABLE IF NOT EXISTS `ai_activity_text` (
+    `log_id`   BIGINT NOT NULL,
+    `prompt`   MEDIUMTEXT NULL,
+    `response` MEDIUMTEXT NULL,
+    PRIMARY KEY (`log_id`),
+    CONSTRAINT `fk_ai_activity_text_log` FOREIGN KEY (`log_id`) REFERENCES `ai_activity_log` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `api_key_rate_limits` (
@@ -7058,6 +7130,36 @@ CREATE TABLE IF NOT EXISTS `form_audiences` (
     CONSTRAINT `fk_form_audiences_form` FOREIGN KEY (`form_id`) REFERENCES `forms` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- #598: catalogue items - several items ("27-inch monitor", "Notebook") sharing one form.
+-- includes/services/catalogue_items.php. form_id may name any version: the current one is used.
+CREATE TABLE IF NOT EXISTS `catalogue_items` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `name`             VARCHAR(150) NOT NULL,
+    `form_id`          INT NOT NULL,
+    `summary`          VARCHAR(255) NULL,
+    `price`            DECIMAL(18,2) NULL,
+    `currency`         VARCHAR(3) NULL,
+    `price_period`     VARCHAR(10) NULL,
+    `image_path`       VARCHAR(100) NULL,
+    `fill_field_label` VARCHAR(255) NULL,   -- the form field filled with the item's name, read-only (matched by label: ids change per version)
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `sort_order`       INT NOT NULL DEFAULT 0,
+    `created_by`       INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime` DATETIME NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_catalogue_items_form` (`form_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- #598: who may request an item - none = whoever may use its form; groups narrow it.
+CREATE TABLE IF NOT EXISTS `catalogue_item_audiences` (
+    `item_id`        INT NOT NULL,
+    `principal_type` VARCHAR(12) NOT NULL,   -- user_group | dir_group
+    `principal_id`   INT NOT NULL,
+    PRIMARY KEY (`item_id`, `principal_type`, `principal_id`),
+    CONSTRAINT `fk_catalogue_item_aud_item` FOREIGN KEY (`item_id`) REFERENCES `catalogue_items` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- A form somebody has started and not finished.
 --
 -- 🔴 A SEPARATE TABLE, NOT A STATUS ON form_submissions. That table is read by
@@ -7150,8 +7252,24 @@ CREATE TABLE IF NOT EXISTS `access_services` (
     `default_days`      INT NULL,                        -- stage 4: access lasts this many days unless the giver chooses an end date; NULL = until removed
     `knowledge_article_id` INT NULL,                -- stage 4: a Knowledge article on how to use it, linked on My access (no FK: an article can be deleted)
     `policy_course_id`  INT NULL,                        -- stage 4: an LMS policy (lms_courses, content_type 'policy') accepted before the access is given
+    -- GH #574: direct adds need an approved request (the access approvers); 0 = as before.
+    `changes_need_request` TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),
     KEY `idx_access_services_tenant` (`tenant_id`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #574: a service's access approvers - people (users) or people groups who authorise
+-- access to it, separately from IT and the owner. Approve only.
+CREATE TABLE IF NOT EXISTS `access_service_approvers` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `service_id`       INT NOT NULL,
+    `member_type`      VARCHAR(10) NOT NULL,   -- user | group
+    `member_id`        INT NOT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_asa_member` (`service_id`, `member_type`, `member_id`),
+    KEY `idx_asa_member` (`member_type`, `member_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- The group(s) a service gives, and how each one's membership is changed:
@@ -7336,6 +7454,8 @@ CREATE TABLE IF NOT EXISTS `forms` (
     `catalogue_currency`     VARCHAR(3) NULL,
     `catalogue_price_period` VARCHAR(10) NULL,
     `catalogue_image_path`   VARCHAR(100) NULL,
+    -- #598: once catalogue items use this form, show the form itself as a card too (0 = the items are the cards).
+    `catalogue_show_with_items` TINYINT(1) NOT NULL DEFAULT 0,
     -- GH #348 slice 3: where the ticket an approved request raises goes, and its type.
     -- NULL = as before. Checked when the ticket is raised (includes/catalogue_card.php).
     `catalogue_ticket_team_id`    INT NULL,
@@ -7344,6 +7464,8 @@ CREATE TABLE IF NOT EXISTS `forms` (
     -- GH #505: approving a request for this item gives the requester this access service.
     -- Carried to a new version by createVersion() (accessFormCopy).
     `access_service_id`           INT NULL,
+    -- GH #572: who gets it - NULL = the requester, or the label of a People question on the form.
+    `access_recipient_question`   VARCHAR(255) NULL,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
     KEY `idx_forms_approval_chain` (`approval_chain_id`),
@@ -7472,8 +7594,13 @@ CREATE TABLE IF NOT EXISTS `form_submissions` (
     `catalogue_price`        DECIMAL(18,2) NULL,
     `catalogue_currency`     VARCHAR(3) NULL,
     `catalogue_price_period` VARCHAR(10) NULL,
+    -- #598: the catalogue item asked for, and its name AS ASKED (a snapshot - the item may be renamed or deleted).
+    `catalogue_item_id`      INT NULL,
+    `catalogue_item_name`    VARCHAR(150) NULL,
     -- GH #505: the access service the item granted when it was asked for (a snapshot).
     `access_service_id`      INT NULL,
+    -- GH #572: the person the access is for, as asked (a snapshot); NULL = the requester.
+    `access_recipient_user_id` INT NULL,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
     KEY `idx_form_submissions_user` (`submitted_by_user_id`),
@@ -7561,6 +7688,7 @@ CREATE TABLE IF NOT EXISTS `wiki_scan_runs` (
     `classes_found`     INT NOT NULL DEFAULT 0,
     `error_message`     LONGTEXT NULL,
     `scanned_by`        VARCHAR(100) NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -7576,6 +7704,7 @@ CREATE TABLE IF NOT EXISTS `wiki_files` (
     `last_modified`     DATETIME NULL,
     `description`       LONGTEXT NULL,
     `created_date`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_files_scan` FOREIGN KEY (`scan_id`) REFERENCES `wiki_scan_runs` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7591,6 +7720,7 @@ CREATE TABLE IF NOT EXISTS `wiki_functions` (
     `visibility`        VARCHAR(20) NULL,
     `is_static`         TINYINT(1) NOT NULL DEFAULT 0,
     `description`       LONGTEXT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_functions_file` FOREIGN KEY (`file_id`) REFERENCES `wiki_files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7603,6 +7733,7 @@ CREATE TABLE IF NOT EXISTS `wiki_classes` (
     `extends_class`             VARCHAR(255) NULL,
     `implements_interfaces`     LONGTEXT NULL,
     `description`               LONGTEXT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_classes_file` FOREIGN KEY (`file_id`) REFERENCES `wiki_files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7614,6 +7745,7 @@ CREATE TABLE IF NOT EXISTS `wiki_dependencies` (
     `target_path`       VARCHAR(500) NOT NULL,
     `resolved_file_id`  INT NULL,
     `line_number`       INT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_deps_file` FOREIGN KEY (`file_id`) REFERENCES `wiki_files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7623,6 +7755,7 @@ CREATE TABLE IF NOT EXISTS `wiki_function_calls` (
     `file_id`       INT NOT NULL,
     `function_name` VARCHAR(255) NOT NULL,
     `line_number`   INT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_funccalls_file` FOREIGN KEY (`file_id`) REFERENCES `wiki_files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7633,6 +7766,7 @@ CREATE TABLE IF NOT EXISTS `wiki_db_references` (
     `table_name`        VARCHAR(255) NOT NULL,
     `reference_type`    VARCHAR(50) NOT NULL,
     `line_number`       INT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_wiki_dbrefs_file` FOREIGN KEY (`file_id`) REFERENCES `wiki_files` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -7680,6 +7814,7 @@ CREATE TABLE IF NOT EXISTS `suppliers` (
     `reg_number`                    VARCHAR(50) NULL,
     `vat_number`                    VARCHAR(50) NULL,
     `ticket_email`                  VARCHAR(255) NULL,   -- GH #307: the address their service desk takes tickets on
+    `customer_number`               VARCHAR(100) NULL,   -- #601: the number this supplier knows us by - shown on contracts, POs, the PO PDF and ticket emails
     `supplier_type_id`              INT NULL,
     `supplier_status_id`            INT NULL,
     `address_line_1`                VARCHAR(255) NULL,
@@ -7693,6 +7828,14 @@ CREATE TABLE IF NOT EXISTS `suppliers` (
     `comments`                      LONGTEXT NULL,
     `is_active`                     TINYINT(1) NOT NULL DEFAULT 1,
     `supplies_assets`               TINYINT(1) NOT NULL DEFAULT 0,
+    -- GH #569: data protection (includes/contracts/data_protection.php)
+    `dpa_required`       VARCHAR(12) NOT NULL DEFAULT 'not_assessed',
+    `dpa_status`         VARCHAR(12) NULL,
+    `dpa_signed_date`    DATE NULL,
+    `dpa_link`           VARCHAR(500) NULL,
+    `toms_status`        VARCHAR(16) NOT NULL DEFAULT 'not_assessed',
+    `toms_reviewed_date` DATE NULL,
+    `toms_link`          VARCHAR(500) NULL,
     `created_datetime`              DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
@@ -7778,6 +7921,17 @@ CREATE TABLE IF NOT EXISTS `contracts` (
     `dpia_required`             TINYINT(1) NULL,
     `dpia_completed_date`       DATE NULL,
     `dpia_dms_link`             VARCHAR(500) NULL,
+    -- GH #569: the contract's own DPA / TOMs (used while dpa_own / toms_own is set) and its transfers
+    `dpa_own`            TINYINT(1) NOT NULL DEFAULT 0,
+    `toms_own`           TINYINT(1) NOT NULL DEFAULT 0,
+    `dpa_required`       VARCHAR(12) NOT NULL DEFAULT 'not_assessed',
+    `dpa_status`         VARCHAR(12) NULL,
+    `dpa_signed_date`    DATE NULL,
+    `dpa_link`           VARCHAR(500) NULL,
+    `toms_status`        VARCHAR(16) NOT NULL DEFAULT 'not_assessed',
+    `toms_reviewed_date` DATE NULL,
+    `toms_link`          VARCHAR(500) NULL,
+    `transfer_state`     VARCHAR(12) NOT NULL DEFAULT 'not_assessed',
     `is_active`                 TINYINT(1) NOT NULL DEFAULT 1,
     `created_datetime`          DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
@@ -7815,6 +7969,19 @@ CREATE TABLE IF NOT EXISTS `contract_term_values` (
 -- ----------------------------------------------------------
 -- RFP Builder (feature of the Contracts module)
 -- ----------------------------------------------------------
+
+-- GH #569: a contract's third-country transfers - one row per destination country.
+CREATE TABLE IF NOT EXISTS `contract_transfers` (
+    `id`           INT NOT NULL AUTO_INCREMENT,
+    `contract_id`  INT NOT NULL,
+    `country_code` CHAR(2) NOT NULL,
+    `mechanism`    VARCHAR(12) NULL,
+    `link`         VARCHAR(500) NULL,
+    `sort_order`   INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (`id`),
+    KEY `idx_contract_transfers_contract` (`contract_id`),
+    CONSTRAINT `fk_contract_transfers_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `rfps` (
     `id`                       INT NOT NULL AUTO_INCREMENT,
@@ -9857,6 +10024,7 @@ CREATE TABLE IF NOT EXISTS `warroom_channels` (
     `created_by`        INT NULL,
     `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `archived_datetime` DATETIME NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     -- One channel per team, and one DM per pair. Both are UNIQUE over a NULLABLE
     -- column, which MySQL allows to repeat NULLs — so the other kinds are unaffected.
@@ -9877,6 +10045,7 @@ CREATE TABLE IF NOT EXISTS `warroom_channel_members` (
     `channel_id`       INT NOT NULL,
     `analyst_id`       INT NOT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_warroom_member` (`channel_id`, `analyst_id`),
     KEY `ix_warroom_member_analyst` (`analyst_id`),
@@ -9933,6 +10102,7 @@ CREATE TABLE IF NOT EXISTS `warroom_messages` (
     `fwd_author`       VARCHAR(150) NULL,
     `fwd_channel`      VARCHAR(150) NULL,
     `fwd_created`      DATETIME NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     -- (channel_id, id): every read is "this channel, newer than id N".
     KEY `ix_warroom_messages_channel` (`channel_id`, `id`),
@@ -10006,6 +10176,7 @@ CREATE TABLE IF NOT EXISTS `warroom_reactions` (
     `analyst_id`       INT NOT NULL,
     `emoji`            VARCHAR(32) COLLATE utf8mb4_bin NOT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_warroom_reaction` (`message_id`, `analyst_id`, `emoji`),
     KEY `ix_warroom_reactions_analyst` (`analyst_id`),
@@ -10067,6 +10238,7 @@ CREATE TABLE IF NOT EXISTS `warroom_pins` (
     `message_id`       INT NOT NULL,
     `pinned_by`        INT NULL,
     `pinned_datetime`  DATETIME NOT NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_warroom_pin` (`message_id`),
     KEY `ix_warroom_pins_channel` (`channel_id`, `id`),
@@ -10220,6 +10392,45 @@ CREATE TABLE IF NOT EXISTS `checklist_template_items` (
     PRIMARY KEY (`id`),
     KEY `idx_item_tpl` (`template_id`),
     CONSTRAINT `fk_chk_tpl_items_tpl` FOREIGN KEY (`template_id`) REFERENCES `checklist_templates` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Checklists on CHANGES (GH #558). The same two shapes as ticket_checklists /
+-- ticket_checklist_items, keyed on a change: attaching copies the template's steps, so
+-- editing a template never changes a change already worked. Every step on a change asks
+-- for a result - Done (pass), Failed (fail, with a note) or Not applicable (na).
+-- A standard change template names one (change_templates.checklist_template_id, frozen
+-- into its approved version); a change raised from it gets the copy.
+-- ⚠️ ChecklistsService deletes the steps itself - a table grown by Database Verification
+-- has no foreign keys, so the CASCADEs cannot be relied on everywhere.
+CREATE TABLE IF NOT EXISTS `change_checklists` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `change_id` INT NOT NULL,
+    `template_id` INT NULL,
+    `template_version` INT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `created_by_id` INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_chgchk_change` (`change_id`),
+    CONSTRAINT `fk_change_checklists_change` FOREIGN KEY (`change_id`) REFERENCES `changes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- TRAP: not change_checklist_items - that is the older simple list on a change (earlier in this file).
+CREATE TABLE IF NOT EXISTS `change_checklist_steps` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `change_checklist_id` INT NOT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `description` TEXT NULL,
+    `is_mandatory` TINYINT(1) NOT NULL DEFAULT 1,
+    `sort_order` INT NOT NULL DEFAULT 1,
+    `result` VARCHAR(10) NULL,                     -- pass (Done), fail, na; NULL = not answered
+    `exception_note` TEXT NULL,                    -- the comment; required for fail
+    `answered_by_id` INT NULL,
+    `answered_by_name` VARCHAR(150) NULL,
+    `answered_datetime` DATETIME NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_chgchk_steps` (`change_checklist_id`),
+    CONSTRAINT `fk_change_chk_steps_chk` FOREIGN KEY (`change_checklist_id`) REFERENCES `change_checklists` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `ticket_checklists` (
@@ -10537,6 +10748,9 @@ CREATE TABLE IF NOT EXISTS `domains` (
     `registry_statuses`      VARCHAR(500) NULL,
     `auth_code`              TEXT NULL,              -- encrypted at rest (encryptValue); never returned by a list
     `registrant_name`        VARCHAR(255) NULL,
+    -- GH #551: registrar vs registry expiry (renewal grace period); expiry_date follows the registrar's while it is set.
+    `registrar_expiry_date` DATE NULL,
+    `registry_expiry_date` DATE NULL,
     `owner_analyst_id`       INT NULL,
     `tech_contact_id`        INT NULL,               -- a Contracts contact (the agency, the host)
     `customer_user_id`       INT NULL,               -- the person at the customer this domain is for
@@ -10616,6 +10830,26 @@ CREATE TABLE IF NOT EXISTS `domains` (
 -- Field-level history, the same shape as task_audit. analyst_id is NULL when
 -- nobody did it: a lookup, a nightly check or change detection wrote the row,
 -- and `source` says which.
+-- GH #551: a finding on a domain accepted on purpose (a Redirect domain that still takes
+-- mail). Matched on the finding's key + identifying details (match_hash); a changed finding
+-- no longer matches. Deleted with the domain (ON DELETE CASCADE; DomainsService deletes too).
+CREATE TABLE IF NOT EXISTS `domain_finding_acceptances` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `domain_id` INT NOT NULL,
+    `finding_key` VARCHAR(80) NOT NULL,
+    `match_hash` CHAR(40) NOT NULL,
+    `finding_params` TEXT NULL,
+    `reason` TEXT NOT NULL,
+    `review_date` DATE NULL,
+    `accepted_by_id` INT NULL,
+    `accepted_by_name` VARCHAR(150) NULL,
+    `accepted_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `review_notified_datetime` DATETIME NULL,
+    PRIMARY KEY (`id`),
+    KEY `idx_dom_accept_domain` (`domain_id`),
+    CONSTRAINT `fk_dom_accept_domain` FOREIGN KEY (`domain_id`) REFERENCES `domains` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `domain_audit` (
     `id`               INT NOT NULL AUTO_INCREMENT,
     `domain_id`        INT NOT NULL,
@@ -10676,8 +10910,14 @@ CREATE TABLE IF NOT EXISTS `domain_certificates` (
     `not_after`           DATETIME NULL,
     `first_seen_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `acknowledged`        TINYINT(1) NOT NULL DEFAULT 0,
+    -- GH #551: a precertificate and its final certificate are two log entries with one
+    -- serial number - shown as one row. ct_kind: first (the first scan), renewal, new_name,
+    -- new_issuer, or same (another log entry of a certificate already seen).
+    `serial_number`       VARCHAR(100) NULL,
+    `ct_kind`             VARCHAR(12) NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_domain_certificate` (`domain_id`, `crtsh_id`),
+    KEY `idx_domain_cert_serial` (`domain_id`, `serial_number`),
     CONSTRAINT `fk_domain_certificates_domain` FOREIGN KEY (`domain_id`) REFERENCES `domains` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -11568,6 +11808,435 @@ CREATE TABLE IF NOT EXISTS `project_number_counters` (
     PRIMARY KEY (`counter_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ---- Purchase orders (6.10.0, discussion #559) - includes/services/purchase_orders.php ----
+-- Statuses carry a fixed STAGE the module acts on (like change_statuses.stage), so they can
+-- be renamed and added to without breaking anything: new | documents | approval | returned |
+-- rejected | approved | archived.
+CREATE TABLE IF NOT EXISTS `purchase_order_statuses` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
+    `stage`             VARCHAR(20) NOT NULL DEFAULT 'new',
+    `colour`            VARCHAR(7) NULL,
+    `is_default`        TINYINT(1) NOT NULL DEFAULT 0,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A purchase order: received (someone sent it to us) or issued (we sent it). The other
+-- party is a supplier, a customer company (tenant) and optionally a person there - the
+-- same party model as contracts (includes/contract_party.php) - or a one-off organisation
+-- named on the PO itself (party_type other), which @acelr22 asked for.
+CREATE TABLE IF NOT EXISTS `purchase_orders` (
+    `id`                       INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`                INT NULL,
+    `number`                   VARCHAR(80) NULL,
+    `number_issued_datetime`   DATETIME NULL,
+    `direction`                VARCHAR(10) NOT NULL DEFAULT 'received',   -- received | issued
+    `party_type`               VARCHAR(10) NOT NULL DEFAULT 'supplier',   -- supplier | customer | other
+    `supplier_id`              INT NULL,
+    `customer_tenant_id`       INT NULL,
+    `customer_user_id`         INT NULL,
+    `party_name`               VARCHAR(255) NULL,                          -- a one-off organisation (party_type other)
+    `their_reference`          VARCHAR(100) NULL,
+    `po_date`                  DATE NULL,
+    `title`                    VARCHAR(255) NOT NULL,
+    `notes`                    TEXT NULL,
+    `currency`                 VARCHAR(3) NOT NULL DEFAULT 'GBP',
+    `total`                    DECIMAL(18,2) NULL,
+    `status_id`                INT NULL,
+    `status_changed_datetime`  DATETIME NULL,                              -- when it entered its status: what Overdue counts from
+    `cost_centre_id`           INT NULL,
+    `contract_id`              INT NULL,
+    `files_folder_id`          INT NULL,
+    `original_item_id`         INT NULL,                                   -- the original PO document (files_items), locked: never replaced
+    `registered_by_analyst_id` INT NULL,
+    `requested_by_user_id`     INT NULL,   -- 7.0.0 stage 2: the person who asked for it; a manager step uses their manager
+    `category_id`              INT NULL,   -- 7.0.0 stage 2: purchase_order_categories
+    `expected_delivery_date`   DATE NULL,  -- 7.0.0 stage 2: on the Calendar when Settings -> General says so
+    `tax_rate_id`              INT NULL,            -- 7.0.0 stage 3: the rate on the total (line items off); NULL = no tax
+    `tax_percent`              DECIMAL(7,3) NULL,   -- the rate's percent, copied: a rate changed later never changes an old PO
+    `total_net`                DECIMAL(18,2) NULL,  -- net and tax, stored; `total` stays the gross (what it costs)
+    `total_tax`                DECIMAL(18,2) NULL,
+    `prices_include_tax`       TINYINT(1) NULL,     -- how its amounts were typed (Settings -> Tax rates), stamped on the PO
+    `budget_id`                INT NULL,            -- 7.0.0 stage 3: purchase_order_budgets - issued POs only, same currency
+    `actual_cost`              DECIMAL(18,2) NULL,  -- 7.0.0 stage 3 (#533): what it finally cost, gross...
+    `actual_net`               DECIMAL(18,2) NULL,  --   ...and net (split by the PO's own net/total ratio)
+    `delivered_date`           DATE NULL,           -- stamped when it reaches a Delivered status: what budgets count as spent
+    `created_datetime`         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime`         DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_demo`                  TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_purchase_orders_number` (`number`),
+    KEY `idx_purchase_orders_tenant` (`tenant_id`),
+    KEY `idx_purchase_orders_status` (`status_id`),
+    KEY `idx_purchase_orders_supplier` (`supplier_id`),
+    KEY `idx_purchase_orders_customer` (`customer_tenant_id`),
+    KEY `idx_purchase_orders_cost_centre` (`cost_centre_id`),
+    KEY `idx_purchase_orders_contract` (`contract_id`),
+    KEY `idx_purchase_orders_date` (`po_date`),
+    KEY `idx_purchase_orders_category` (`category_id`),
+    KEY `idx_purchase_orders_requested_by` (`requested_by_user_id`),
+    KEY `idx_purchase_orders_budget` (`budget_id`),
+    CONSTRAINT `fk_purchase_orders_status` FOREIGN KEY (`status_id`) REFERENCES `purchase_order_statuses` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Optional line items (Purchase orders -> Settings -> Use line items).
+CREATE TABLE IF NOT EXISTS `purchase_order_lines` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `purchase_order_id` INT NOT NULL,
+    `line_no`           INT NOT NULL DEFAULT 1,
+    `description`       VARCHAR(500) NOT NULL,
+    `quantity`          DECIMAL(12,2) NOT NULL DEFAULT 1,
+    `unit_price`        DECIMAL(18,2) NOT NULL DEFAULT 0,
+    `line_total`        DECIMAL(18,2) NOT NULL DEFAULT 0,   -- quantity x unit price, as typed (net or gross - see the PO)
+    `tax_rate_id`       INT NULL,             -- 7.0.0 stage 3
+    `tax_percent`       DECIMAL(7,3) NULL,
+    `line_net`          DECIMAL(18,2) NULL,
+    `line_tax`          DECIMAL(18,2) NULL,
+    `received_qty`      DECIMAL(12,2) NULL,   -- 7.0.0 stage 3: how many arrived (Settings -> General, "Received quantity per line")
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_po_lines_po` (`purchase_order_id`, `line_no`),
+    CONSTRAINT `fk_po_lines_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who changed what, when - the Domains audit pattern.
+CREATE TABLE IF NOT EXISTS `purchase_order_audit` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `purchase_order_id` INT NOT NULL,
+    `analyst_id`        INT NULL,
+    `field_name`        VARCHAR(100) NOT NULL,
+    `old_value`         VARCHAR(1000) NULL,
+    `new_value`         VARCHAR(1000) NULL,
+    `source`            VARCHAR(20) NOT NULL DEFAULT 'app',   -- app | api | ai
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_po_audit_po` (`purchase_order_id`, `created_datetime`),
+    CONSTRAINT `fk_po_audit_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Links to the records a PO was bought for or bought: ticket | change | project | asset |
+-- software_licence | consumable_delivery. Each side's own permissions decide what shows.
+CREATE TABLE IF NOT EXISTS `purchase_order_links` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `purchase_order_id` INT NOT NULL,
+    `entity_type`       VARCHAR(30) NOT NULL,
+    `entity_id`         INT NOT NULL,
+    `linked_by`         INT NULL,
+    `line_id`           INT NULL,             -- 7.0.0 stage 3: the line an asset or a stock delivery was made from
+    `quantity`          DECIMAL(12,2) NULL,   --   ...and how many of it (a stock delivery)
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_po_links` (`purchase_order_id`, `entity_type`, `entity_id`),
+    KEY `idx_po_links_entity` (`entity_type`, `entity_id`),
+    CONSTRAINT `fk_po_links_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- PO numbering: the shared NumberingEngine (includes/numbering_engine.php), same shape as
+-- the project_number_* tables.
+CREATE TABLE IF NOT EXISTS `purchase_order_number_lists` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_number_list_values` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `list_id`           INT NOT NULL,
+    `code`              VARCHAR(20) NOT NULL,
+    `label`             VARCHAR(100) NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (`id`),
+    KEY `idx_ponlv_list` (`list_id`),
+    CONSTRAINT `fk_ponlv_list` FOREIGN KEY (`list_id`) REFERENCES `purchase_order_number_lists` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_number_values` (
+    `purchase_order_id` INT NOT NULL,
+    `list_id`           INT NOT NULL,
+    `value_id`          INT NOT NULL,
+    PRIMARY KEY (`purchase_order_id`, `list_id`),
+    KEY `ix_ponv_value` (`value_id`),
+    CONSTRAINT `fk_ponv_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_ponv_list` FOREIGN KEY (`list_id`) REFERENCES `purchase_order_number_lists` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_ponv_value` FOREIGN KEY (`value_id`) REFERENCES `purchase_order_number_list_values` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_number_counters` (
+    `counter_key`       VARCHAR(190) NOT NULL,
+    `next_value`        BIGINT NOT NULL DEFAULT 1,
+    `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`counter_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---- PO budgets (7.0.0 stage 3, discussion #533): named pools within a budget year,
+-- each optionally tied to a cost centre (Ed, 19 Dec 2026 - wiki Purchase-Orders-Design,
+-- "Stage 3"). includes/services/purchase_order_budgets.php. The id (`code`) comes from the
+-- shared NumberingEngine with its own lists, values and counters below; for budgets the
+-- counter may be left out (BDGT-2026-SW_LIC) and a clash is then refused.
+CREATE TABLE IF NOT EXISTS `purchase_order_budgets` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`             INT NULL,
+    `code`                  VARCHAR(80) NULL,        -- issued once by the numbering builder, never changed
+    `code_issued_datetime`  DATETIME NULL,
+    `name`                  VARCHAR(150) NOT NULL,
+    `budget_year`           INT NOT NULL,            -- named by the calendar year it starts in
+    `starts_on`             DATE NOT NULL,           -- stamped from Settings -> Budgets when made: moving the
+    `ends_on`               DATE NOT NULL,           --   year's start later never moves an old budget
+    `amount`                DECIMAL(18,2) NOT NULL DEFAULT 0,   -- the approved amount
+    `currency`              VARCHAR(3) NOT NULL DEFAULT 'GBP',
+    `cost_centre_id`        INT NULL,
+    `owner_analyst_id`      INT NULL,
+    `notes`                 TEXT NULL,
+    `is_active`             TINYINT(1) NOT NULL DEFAULT 1,
+    `created_by_analyst_id` INT NULL,
+    `created_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime`      DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_demo`               TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_po_budgets_code` (`code`),
+    KEY `idx_po_budgets_tenant_year` (`tenant_id`, `budget_year`),
+    KEY `idx_po_budgets_cost_centre` (`cost_centre_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_budget_number_lists` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_budget_number_list_values` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `list_id`           INT NOT NULL,
+    `code`              VARCHAR(20) NOT NULL,
+    `label`             VARCHAR(100) NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (`id`),
+    KEY `idx_pobnlv_list` (`list_id`),
+    CONSTRAINT `fk_pobnlv_list` FOREIGN KEY (`list_id`) REFERENCES `purchase_order_budget_number_lists` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_budget_number_values` (
+    `budget_id`         INT NOT NULL,
+    `list_id`           INT NOT NULL,
+    `value_id`          INT NOT NULL,
+    PRIMARY KEY (`budget_id`, `list_id`),
+    KEY `ix_pobnv_value` (`value_id`),
+    CONSTRAINT `fk_pobnv_budget` FOREIGN KEY (`budget_id`) REFERENCES `purchase_order_budgets` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_pobnv_list` FOREIGN KEY (`list_id`) REFERENCES `purchase_order_budget_number_lists` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_pobnv_value` FOREIGN KEY (`value_id`) REFERENCES `purchase_order_budget_number_list_values` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_budget_number_counters` (
+    `counter_key`       VARCHAR(190) NOT NULL,
+    `next_value`        BIGINT NOT NULL DEFAULT 1,
+    `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`counter_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---- Approvals (7.0.0, PO stage 2): a record of their own, for any module ----
+-- Decided 19 Dec 2026 (wiki Purchase-Orders-Design, "Stage 2 - how approvals are built"):
+-- the RULES are shared with catalogue requests (includes/approval_rules.php); WHERE an
+-- approval stands lives here, keyed by what is approved (subject_type + subject_id), so
+-- the next module plugs in instead of copying. Only purchase orders use it in 7.0.0.
+-- Engine: includes/approvals.php.
+
+-- Named chains of steps a module's records can follow, chosen in order by applies_when.
+CREATE TABLE IF NOT EXISTS `approval_chains` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `subject_type`      VARCHAR(40) NOT NULL,          -- purchase_order
+    `name`              VARCHAR(100) NOT NULL,
+    `steps`             MEDIUMTEXT NOT NULL,           -- JSON list, the catalogue's step shape plus status_id
+    `applies_when`      TEXT NULL,                     -- JSON "Use this chain when"; NULL = any record
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_approval_chains_subject` (`subject_type`, `is_active`, `display_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One run of approval for one record. The current step's policy is copied into the row
+-- (as form_submissions does), the whole chain snapshotted into steps - editing a chain
+-- changes new approvals only. Votes are counted per round; passing a step or returning
+-- the record starts a new round.
+CREATE TABLE IF NOT EXISTS `approvals` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `subject_type`          VARCHAR(40) NOT NULL,
+    `subject_id`            INT NOT NULL,
+    `chain_id`              INT NULL,
+    `chain_name`            VARCHAR(100) NULL,
+    `steps`                 MEDIUMTEXT NOT NULL,       -- the snapshot, with skipped / skip_detail per step
+    `status`                VARCHAR(12) NOT NULL DEFAULT 'pending',   -- pending | returned | approved | rejected | withdrawn | reopened
+    `step_no`               INT NULL,
+    `round`                 INT NOT NULL DEFAULT 1,
+    `approver_id`           INT NULL,                  -- the current step: a named analyst...
+    `team_id`               INT NULL,                  -- ...or a team...
+    `approvals_required`    INT NULL,
+    `rejections_required`   INT NULL,
+    `exclude_requester`     TINYINT(1) NOT NULL DEFAULT 1,
+    `approver_kind`         VARCHAR(20) NULL,          -- ...or people: manager | cc_owner (decided in the portal)
+    `cost_centre_id`        INT NULL,                  -- the cost centre an owner step goes to
+    `requester_user_id`     INT NULL,                  -- the record's Requested by (users) - never decides
+    `sent_by_analyst_id`    INT NULL,                  -- who sent it for approval - never decides (unless a step allows)
+    `before_state`          VARCHAR(40) NULL,          -- the record's status before, for Withdraw
+    `step_datetime`         DATETIME NULL,             -- when the current step was reached (UTC)
+    `reminded_datetime`     DATETIME NULL,
+    `started_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `finished_datetime`     DATETIME NULL,
+    -- The signed record (slice 6): written by the SERVER when the approval is finished
+    -- (approved, or rejected when the module's setting says so) - the data it was made
+    -- from (never changed), the locked file in the record's Files folder and its SHA-256,
+    -- and the PDF copy a browser saved from the same data (Register only; the record is
+    -- the authoritative one). subject_snapshot = the fields it was approved on, for
+    -- "changed since it was approved".
+    `record_data`           MEDIUMTEXT NULL,
+    `record_item_id`        INT NULL,
+    `record_sha256`         CHAR(64) NULL,
+    `pdf_item_id`           INT NULL,
+    `subject_snapshot`      TEXT NULL,
+    `is_demo`               TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_approvals_subject` (`subject_type`, `subject_id`),
+    KEY `idx_approvals_person` (`status`, `approver_id`),
+    KEY `idx_approvals_team` (`status`, `team_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Every decision, with everything recorded at the time (decision 5): who, when (UTC),
+-- the IP address, the name they typed, the note, the round and the step. A team member's
+-- vote is a sign-off too; one per person per round.
+CREATE TABLE IF NOT EXISTS `approval_signoffs` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `approval_id`       INT NOT NULL,
+    `round`             INT NOT NULL,
+    `step_no`           INT NULL,
+    `step_name`         VARCHAR(100) NULL,
+    `analyst_id`        INT NULL,                      -- staff...
+    `user_id`           INT NULL,                      -- ...or a person in the portal
+    `decision`          VARCHAR(12) NOT NULL,          -- approved | rejected | returned
+    `typed_name`        VARCHAR(150) NOT NULL,
+    `comment`           TEXT NULL,
+    `ip_address`        VARCHAR(45) NULL,
+    `is_override`       TINYINT(1) NOT NULL DEFAULT 0, -- an administrator decided without the votes
+    `decided_datetime`  DATETIME NOT NULL,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_approval_signoffs_analyst` (`approval_id`, `round`, `analyst_id`),
+    UNIQUE KEY `uq_approval_signoffs_user` (`approval_id`, `round`, `user_id`),
+    CONSTRAINT `fk_approval_signoffs_approval` FOREIGN KEY (`approval_id`) REFERENCES `approvals` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- What happened to an approval: started, step_skipped, step_fallback, step_passed,
+-- returned, resubmitted, withdrawn, override, approved, rejected, stuck.
+CREATE TABLE IF NOT EXISTS `approval_events` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `approval_id`       INT NOT NULL,
+    `analyst_id`        INT NULL,
+    `user_id`           INT NULL,
+    `action`            VARCHAR(30) NOT NULL,
+    `detail`            VARCHAR(1000) NULL,
+    `reason`            TEXT NULL,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_approval_events_approval` (`approval_id`, `created_datetime`),
+    CONSTRAINT `fk_approval_events_approval` FOREIGN KEY (`approval_id`) REFERENCES `approvals` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A category on every PO (7.0.0 stage 2): your own list, like ticket categories; a chain
+-- can be chosen by it.
+CREATE TABLE IF NOT EXISTS `purchase_order_categories` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(80) NOT NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tax rates (7.0.0 stage 3): Purchase orders -> Settings -> Tax rates. No rows = no tax
+-- shown anywhere. A PO copies the percent, so editing a rate never changes an old PO.
+CREATE TABLE IF NOT EXISTS `purchase_order_tax_rates` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(80) NOT NULL,
+    `percent`           DECIMAL(7,3) NOT NULL DEFAULT 0,
+    `is_default`        TINYINT(1) NOT NULL DEFAULT 0,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7.0.0 stage 3 (several companies, Ed 19 Dec 2026): a tax rate kept to some companies.
+-- No rows for a rate = every company uses it (a single-company install never has any).
+CREATE TABLE IF NOT EXISTS `purchase_order_tax_rate_companies` (
+    `rate_id`           INT NOT NULL,
+    `tenant_id`         INT NOT NULL,
+    PRIMARY KEY (`rate_id`, `tenant_id`),
+    CONSTRAINT `fk_potrc_rate` FOREIGN KEY (`rate_id`) REFERENCES `purchase_order_tax_rates` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7.0.0 stage 3 (several companies): a company's own sending mailbox and terms for a PO
+-- sent to a supplier. NULL = the install's (Settings -> General).
+CREATE TABLE IF NOT EXISTS `purchase_order_company_settings` (
+    `tenant_id`         INT NOT NULL,
+    `send_mailbox_id`   INT NULL,
+    `send_terms`        TEXT NULL,
+    `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`tenant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7.0.0 stage 4: the PO assistant (Ask AI on a purchase order) - includes/services/purchase_order_assistant.php.
+-- One conversation per person per PO (analyst_id), or one the PO shares when Purchase orders ->
+-- Settings -> AI -> memory is 'po' (analyst_id NULL). The same shape as project_ai_threads /
+-- project_ai_messages, so includes/ai_conversation.php serves all three.
+CREATE TABLE IF NOT EXISTS `purchase_order_ai_threads` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `purchase_order_id`  INT NOT NULL,
+    `analyst_id`         INT NULL,                                  -- NULL = the PO's shared conversation
+    `summary`            MEDIUMTEXT NULL,                           -- what earlier turns established
+    `summary_upto_id`    INT NULL,                                  -- the last message folded into it
+    `created_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_poait_owner` (`purchase_order_id`, `analyst_id`),
+    KEY `ix_poait_analyst` (`analyst_id`),
+    CONSTRAINT `fk_poait_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_poait_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `purchase_order_ai_messages` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `thread_id`         INT NOT NULL,
+    `role`              VARCHAR(10) NOT NULL,                       -- user | assistant
+    `kind`              VARCHAR(10) NOT NULL DEFAULT 'chat',        -- chat | open (a greeting) | resume (since we last spoke)
+    `content`           MEDIUMTEXT NULL,
+    `proposals`         MEDIUMTEXT NULL,                            -- JSON: changes the assistant proposed, each with its status
+    `looked_at`         TEXT NULL,                                  -- JSON: the read tools it used
+    `analyst_id`        INT NULL,                                   -- who wrote it (a user turn), or who it answered
+    `model`             VARCHAR(120) NULL,
+    `tokens_in`         INT NULL,
+    `tokens_out`        INT NULL,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_poaim_thread` (`thread_id`, `id`),
+    CONSTRAINT `fk_poaim_thread` FOREIGN KEY (`thread_id`) REFERENCES `purchase_order_ai_threads` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_poaim_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---- Projects phase 2 (3.2.0): roles, members, scope, RACI, RAID, tolerances ----
 
 -- The project roles offered on a project's People tab. Seeded with the
@@ -11701,6 +12370,64 @@ CREATE TABLE IF NOT EXISTS `project_raid` (
 -- agreed after a decision, the mitigation for a risk, the fix for an issue. A
 -- join, so the Tasks table is untouched; deleting either side drops the link
 -- only, never the task.
+-- GH #592: strategic alignment - a scope item (the deliverable) contributes to a scope item in a
+-- project it sits inside (the objective). Many to many; both ends go with their item.
+CREATE TABLE IF NOT EXISTS `project_item_contributions` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `item_id`           INT NOT NULL,
+    `objective_item_id` INT NOT NULL,
+    `created_by`        INT NULL,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_pic_pair` (`item_id`, `objective_item_id`),
+    KEY `ix_pic_objective` (`objective_item_id`),
+    CONSTRAINT `fk_pic_item` FOREIGN KEY (`item_id`) REFERENCES `project_items` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_pic_objective` FOREIGN KEY (`objective_item_id`) REFERENCES `project_items` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7.1: observers on a cost centre - People groups (analysts or portal users) who may SEE what is
+-- charged to it (orders, requests), beside its owner and deputy, never approve or change it.
+CREATE TABLE IF NOT EXISTS `cost_centre_observers` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `cost_centre_id` INT NOT NULL,
+    `group_id`       INT NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_cco_pair` (`cost_centre_id`, `group_id`),
+    KEY `ix_cco_group` (`group_id`),
+    CONSTRAINT `fk_cco_cc` FOREIGN KEY (`cost_centre_id`) REFERENCES `cost_centres` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cco_group` FOREIGN KEY (`group_id`) REFERENCES `knowledge_user_groups` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #591: the app launcher's Links tab - the other tools a team uses (password manager, tenant
+-- portals, remote access, monitoring). Per company (tenant_id NULL = the Default company); an
+-- icon key and a colour key from includes/app_links.php - never an uploaded image.
+CREATE TABLE IF NOT EXISTS `app_links` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`        INT NULL,
+    `name`             VARCHAR(100) NOT NULL,
+    `url`              VARCHAR(500) NOT NULL,
+    `icon`             VARCHAR(30) NULL,
+    `colour`           VARCHAR(20) NOT NULL DEFAULT 'slate',
+    `position`         INT NOT NULL DEFAULT 0,
+    `created_by`       INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `ix_app_links_tenant` (`tenant_id`, `position`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #591: a link limited to certain roles (none listed = everyone with access to FreeITSM).
+CREATE TABLE IF NOT EXISTS `app_link_roles` (
+    `id`       INT NOT NULL AUTO_INCREMENT,
+    `link_id`  INT NOT NULL,
+    `role_id`  INT NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_alr_pair` (`link_id`, `role_id`),
+    KEY `ix_alr_role` (`role_id`),
+    CONSTRAINT `fk_alr_link` FOREIGN KEY (`link_id`) REFERENCES `app_links` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_alr_role` FOREIGN KEY (`role_id`) REFERENCES `rbac_roles` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `project_raid_tasks` (
     `id`                INT NOT NULL AUTO_INCREMENT,
     `raid_id`           INT NOT NULL,
@@ -12323,8 +13050,12 @@ CREATE TABLE IF NOT EXISTS `files_folders` (
     `updated_datetime`      DATETIME NULL,
     `deleted_by`            INT NULL,
     `deleted_datetime`      DATETIME NULL,                          -- set = in the recycle bin
+    `managed_module`        VARCHAR(40) NULL,                       -- 6.10.0: a module-managed folder - access comes from this module, never from shares
+    `managed_record_id`     INT NULL,                               -- the record it belongs to (NULL = the module's own top or year folder)
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_files_folders_parent` (`parent_id`, `deleted_datetime`),
+    KEY `ix_files_folders_managed` (`managed_module`, `managed_record_id`),
     KEY `ix_files_folders_deleted` (`deleted_datetime`),
     CONSTRAINT `fk_files_folders_parent` FOREIGN KEY (`parent_id`) REFERENCES `files_folders` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -12342,6 +13073,7 @@ CREATE TABLE IF NOT EXISTS `files_items` (
     `updated_datetime`      DATETIME NULL,
     `deleted_by`            INT NULL,
     `deleted_datetime`      DATETIME NULL,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_files_items_folder` (`folder_id`, `deleted_datetime`),
     KEY `ix_files_items_deleted` (`deleted_datetime`),
@@ -12363,6 +13095,7 @@ CREATE TABLE IF NOT EXISTS `files_versions` (
     `uploaded_datetime`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `note`                  VARCHAR(255) NULL,                      -- what changed, typed with Upload new version (GH #303)
     `restored_from_no`      INT NULL,                               -- set = this version is a restore of version N (shares its bytes)
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_files_versions_item` (`item_id`, `version_no`),
     KEY `ix_files_versions_path` (`storage_path`),
@@ -12380,6 +13113,7 @@ CREATE TABLE IF NOT EXISTS `files_permissions` (
     `level`                 TINYINT NOT NULL DEFAULT 1,
     `granted_by`            INT NULL,
     `granted_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_files_permission` (`folder_id`, `principal_type`, `principal_id`),
     KEY `ix_files_permissions_principal` (`principal_type`, `principal_id`),
@@ -12402,6 +13136,7 @@ CREATE TABLE IF NOT EXISTS `files_audit` (
     `ip_address`            VARCHAR(45) NULL,
     `user_agent`            VARCHAR(255) NULL,
     `created_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo` TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
     PRIMARY KEY (`id`),
     KEY `ix_files_audit_created` (`created_datetime`),
     KEY `ix_files_audit_item` (`item_id`, `id`),
@@ -12919,11 +13654,13 @@ CREATE TABLE IF NOT EXISTS `consumable_stores` (
     `id`               INT NOT NULL AUTO_INCREMENT,
     `tenant_id`        INT NULL,          -- the company; NULL = the Default company's
     `name`             VARCHAR(150) NOT NULL,
-    `location_id`      INT NULL,          -- later: a store per site (asset_locations)
+    `location_id`      INT NULL,          -- #594: the office it is at (asset_locations); one store per location
     `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
     `created_datetime` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    KEY `idx_consumable_stores_tenant` (`tenant_id`)
+    KEY `idx_consumable_stores_tenant` (`tenant_id`),
+    -- #594: a location has one store (saveStore() says so first). Comment on its own line: the index generator reads to the end of the line.
+    UNIQUE KEY `uq_consumable_stores_location` (`tenant_id`, `location_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `consumable_items` (
@@ -13030,7 +13767,7 @@ CREATE TABLE IF NOT EXISTS `consumable_movements` (
     `id`                INT NOT NULL AUTO_INCREMENT,
     `item_id`           INT NOT NULL,
     `store_id`          INT NOT NULL,
-    `kind`              VARCHAR(12) NOT NULL,    -- receive | issue | return | adjust | count | reverse
+    `kind`              VARCHAR(12) NOT NULL,    -- receive | issue | return | adjust | count | reverse | transfer (#594)
     `quantity`          INT NOT NULL,            -- signed: + into the store, - out of it
     `balance_after`     INT NOT NULL,            -- on hand straight after it
     `unit_cost`         DECIMAL(12,2) NULL,      -- valued at this, for ever
@@ -13043,6 +13780,7 @@ CREATE TABLE IF NOT EXISTS `consumable_movements` (
     `reverses_id`       INT NULL,                -- the movement this one undoes
     `count_id`          INT NULL,                -- the stock take that posted it
     `delivery_id`       INT NULL,                -- the delivery a receipt (or its undo) belongs to
+    `transfer_id`       INT NULL,                -- #594: a transfer's other half (out <-> in), both ways
     `analyst_id`        INT NULL,                -- who; NULL = FreeITSM itself
     `source`            VARCHAR(20) NOT NULL DEFAULT 'app',   -- app | ticket | api
     `created_datetime`  DATETIME NOT NULL,       -- UTC
@@ -13054,6 +13792,7 @@ CREATE TABLE IF NOT EXISTS `consumable_movements` (
     KEY `idx_consumable_movements_recipient` (`recipient_user_id`),
     KEY `idx_consumable_movements_when` (`created_datetime`),
     KEY `idx_consumable_movements_delivery` (`delivery_id`),
+    KEY `idx_consumable_movements_transfer` (`transfer_id`),
     CONSTRAINT `fk_consumable_movements_item` FOREIGN KEY (`item_id`) REFERENCES `consumable_items` (`id`),
     CONSTRAINT `fk_consumable_movements_store` FOREIGN KEY (`store_id`) REFERENCES `consumable_stores` (`id`),
     CONSTRAINT `fk_consumable_movements_reverses` FOREIGN KEY (`reverses_id`) REFERENCES `consumable_movements` (`id`),

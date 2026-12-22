@@ -11,6 +11,17 @@ return [
     // assets/js/money.js, GH #189). Published to the browser by
     // Money::scriptTag(), so a page needs no namespace for them.
     // Click-to-call (System → Integrations → 3CX): the button beside a phone number.
+    // GH #569: the ⓘ beside an unfamiliar label (includes/info_tip.php).
+    'info_tip' => [
+        'more' => 'More about this',
+    ],
+    // GH #556: the shared task side panel (assets/js/task-side-panel.js).
+    'task_panel' => [
+        'title'         => 'Task',
+        'open_in_tasks' => 'Open in Tasks',
+        'close'         => 'Close',
+        'not_loaded'    => 'This task could not be opened here - you may not have access to it.',
+    ],
     'phone_dial' => [
         'call'       => 'Call',
         'call_title' => 'Call {number}',
@@ -273,6 +284,7 @@ return [
         'type_person'    => 'Person',
         'type_company'   => 'Company',
         'type_supplier'  => 'Supplier',
+        'type_purchase_order' => 'Purchase order',
         'type_supplier_contact' => 'Supplier contact',
         'type_ci'        => 'Config item',
         'type_asset'     => 'Asset',
@@ -290,6 +302,7 @@ return [
         'group_company'   => 'Companies',
         'group_supplier'  => 'Suppliers',
         'group_supplier_contact' => 'Supplier contacts',
+        'group_purchase_order' => 'Purchase orders',
         'group_asset'     => 'Assets',
         'group_ci'        => 'Configuration items',
         'group_document'  => 'Documents',
@@ -319,6 +332,9 @@ return [
         'tab_modules'  => 'Modules',
         'form_approvals' => 'Form approvals',   // a catalogue approver without the Forms module (#180)
         'tab_recent'   => 'Recent',
+        // GH #591: the other tools a team uses, set under System -> Links
+        'tab_links'    => 'Links',
+        'link_opens'   => '{name} - opens in a new tab',
         'trail_search' => 'Search your trail',
         'trail_loading' => 'Loading…',
         // Shown before anybody has opened a record. It says what the pane WILL
@@ -345,6 +361,7 @@ return [
         'forms'          => ['name' => 'Forms',       'description' => 'Design custom forms and view submissions'],
         'access'         => ['name' => 'Access',      'description' => 'Who has access to what - access services, their owners and the directory groups behind them'],
         'contracts'      => ['name' => 'Contracts',   'description' => 'Manage suppliers, contacts and contracts'],
+        'purchase-orders' => ['name' => 'Purchase orders', 'description' => 'Register, track and find purchase orders you receive or issue, with their documents'],
         'domains'        => ['name' => 'Domains',     'description' => 'Track domain names, renewals, DNS, email security and certificates'],
         'files'          => ['name' => 'Files',       'description' => 'Share files and folders securely, with a record of who opened what and when'],
         'people'         => ['name' => 'People',      'description' => 'Everything about a person or a company, from every module, on one page'],
@@ -697,6 +714,8 @@ return [
                 'expiring'     => 'A domain you own is due for renewal',
                 'ssl_expiring' => 'A certificate on your domain is expiring',
                 'changed'      => 'Something changed on a domain you own',
+                'finding_review_due' => 'An accepted finding on your domain is due for review',
+                'certificate_issued' => 'A certificate with a new host name or issuer was issued for your domain',
             ],
             'api' => [
                 'security' => 'An API key needs your attention',
@@ -740,12 +759,18 @@ return [
                 'failed' => 'A backup, or a check of one, failed',
                 'restore' => 'A restore started or finished',
             ],
+            'purchase_order' => [   // 7.0.0 PO stage 2
+                'awaiting' => 'A purchase order is waiting for your approval',
+                'decided'  => 'A purchase order you sent has been decided',
+            ],
             // Storage series N1 - administrators only.
             'storage' => [
                 'changed' => 'Where stored files are kept has changed',
             ],
             'access' => [
                 'change_failed' => 'An access change failed',   // GH #505
+                'given'         => 'You have been given access',   // GH #572
+                'emergency_add' => 'Somebody was added to a service you own in an emergency',   // GH #574
             ],
             'problem' => [
                 'resolved' => 'A problem linked to your tickets was resolved',   // GH #513
@@ -795,6 +820,8 @@ return [
                 'expiring'     => 'A domain I own is approaching its expiry date',
                 'ssl_expiring' => 'A certificate on a domain I own is approaching expiry',
                 'changed'      => 'Name servers, registrar, locks or mail records change on a domain I own',
+                'finding_review_due' => 'A security finding accepted on a domain I own reaches its review date',
+                'certificate_issued' => 'Certificate Transparency finds a certificate for a new host name, or from a new issuer, on a domain I own (not routine renewals)',
             ],
             'api' => [
                 'security' => 'An API key downloads a lot of documents, reaches its limit, or is used from a new address or where or when it may not be (administrators)',
@@ -837,11 +864,17 @@ return [
                 'failed' => 'A backup, or a check of a backup (Verify), fails (administrators, and people with Storage and backups)',
                 'restore' => 'A backup is restored over this install: when it starts, and when it finishes or fails (administrators, and people with Storage and backups)',
             ],
+            'purchase_order' => [   // 7.0.0 PO stage 2
+                'awaiting' => 'A purchase order reaches an approval step I decide',
+                'decided'  => 'A purchase order I sent for approval, or registered, is approved, returned for corrections or rejected',
+            ],
             'storage' => [
                 'changed' => 'Where stored files are kept changes, or a move between storage locations starts or ends (administrators)',
             ],
             'access' => [
                 'change_failed' => 'Adding somebody to a group, or taking them out, fails for an access service (people who manage access services, and whoever asked)',   // GH #505
+                'given'         => 'Somebody asked for access for me and it has been given (portal)',   // GH #572
+                'emergency_add' => 'Somebody is added to an access service I own as an emergency, without the approved request it needs (portal)',   // GH #574
             ],
             'problem' => [
                 'resolved' => 'A problem is resolved while open tickets I am working are linked to it (once per problem)',   // GH #513
@@ -1048,6 +1081,15 @@ return [
 
     // At-a-glance previews of a linked record (#91). Shared, because several
     // modules and the Global Search results render them.
+    // The Purchase orders panel on other records (7.0.0) - assets/js/po-links.js.
+    'po_panel' => [
+        'title'    => 'Purchase orders',
+        'none'     => 'No purchase orders yet.',
+        'spent'    => 'Spent so far: {spent}',
+        'spent_of' => 'Spent so far: {spent} of {value}',
+        'pill_tip' => 'Purchase order: {title}',
+    ],
+
     'preview' => [
         'unavailable'        => 'That record cannot be shown here.',
         'status'             => 'Status',
@@ -1077,6 +1119,11 @@ return [
         'registrar'          => 'Registrar',
         'owner'              => 'Owner',
         'certificate'        => 'Certificate expires',
+        // Purchase orders (7.0.0)
+        'po_party'           => 'From / to',
+        'their_ref'          => 'Their number',
+        'po_date'            => 'PO date',
+        'total'              => 'Total',
         // Global Search's previews (project, document)
         'health'             => 'Health',
         'starts'             => 'Starts',

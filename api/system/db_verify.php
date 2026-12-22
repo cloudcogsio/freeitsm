@@ -79,9 +79,15 @@ $primaryKeys = [
     'ticket_number_counters'    => 'counter_key',
     'asset_tag_counters'        => 'counter_key',   // the same design, for asset tags (PR #164)
     'project_number_counters'   => 'counter_key',   // and for project numbers (6.4.0)
+    'purchase_order_number_counters' => 'counter_key',   // and for purchase order numbers (7.0.0)
+    'purchase_order_budget_number_counters' => 'counter_key',   // and PO budget ids (7.0.0 stage 3)
+    'purchase_order_company_settings' => 'tenant_id',   // 7.0.0 stage 3: one row per company
     'job_schedules'             => 'job_key',       // one row per job, claimed by one atomic UPDATE (#233)
     'attachment_text'           => 'attachment_id',
     'document_text'             => 'document_id',
+    'ai_activity_text'          => 'log_id',        // the AI activity log's optional prompt store
+    'ticket_message_translations' => ['email_id', 'lang'],   // one translation per message per language
+    'catalogue_item_audiences' => ['item_id', 'principal_type', 'principal_id'],   // #598
     'system_settings'           => 'setting_key',
     'morningChecks_Checks'      => 'CheckID',
     'morningChecks_Results'     => 'ResultID',
@@ -100,6 +106,9 @@ $primaryKeys = [
     'task_tag_map'              => ['task_id', 'tag_id'],
     'storage_object_hashes'     => ['store', 'object_key'],   // #284: one checksum per object of a store (fork-only)
     'project_number_values'     => ['project_id', 'list_id'],   // 6.4.0: one value per list per project
+    'purchase_order_number_values' => ['purchase_order_id', 'list_id'],   // 7.0.0: one value per list per PO
+    'purchase_order_budget_number_values' => ['budget_id', 'list_id'],    // 7.0.0 stage 3: per budget
+    'purchase_order_tax_rate_companies' => ['rate_id', 'tenant_id'],      // 7.0.0 stage 3: a rate's companies
     // 3.3.0: one row per project, day and status - the cumulative flow diagram.
     'project_task_flow'         => ['project_id', 'day', 'status_id'],
     // Microsoft Teams alerts: one workflow per channel and alert.
@@ -1001,6 +1010,47 @@ try {
                 ('Team member', 'Does the work', 8),
                 ('Stakeholder', 'Needs to be kept informed', 9)");
             $results[] = ['table' => 'project_roles', 'status' => 'seeded', 'details' => ['Inserted 9 default project roles']];
+        }
+    }
+
+    // Purchase order statuses (7.0.0, discussion #559): @acelr22's nine, each with the
+    // fixed STAGE the module acts on - so a team can rename them or add its own without
+    // breaking anything. Into an empty table only, like the others.
+    if ($tableExists('purchase_order_statuses')) {
+        $cnt = (int) $conn->query("SELECT COUNT(*) FROM purchase_order_statuses")->fetchColumn();
+        if ($cnt === 0) {
+            $conn->exec("INSERT INTO purchase_order_statuses (name, stage, colour, is_default, display_order) VALUES
+                ('Received',                    'new',       '#64748b', 1, 10),
+                ('Registered',                  'new',       '#2563eb', 0, 20),
+                ('Awaiting documentation',      'documents', '#d97706', 0, 30),
+                ('Awaiting supervisor approval','approval',  '#7c3aed', 0, 40),
+                ('Awaiting manager approval',   'approval',  '#9333ea', 0, 50),
+                ('Returned for corrections',    'returned',  '#ea580c', 0, 60),
+                ('Rejected',                    'rejected',  '#dc2626', 0, 70),
+                ('Fully approved',              'approved',  '#16a34a', 0, 80),
+                ('Archived',                    'archived',  '#475569', 0, 90)");
+            $results[] = ['table' => 'purchase_order_statuses', 'status' => 'seeded', 'details' => ['Inserted 9 default purchase order statuses']];
+        }
+        // 7.0.0 stage 3 (#533): Ordered and Delivered. A status for each meaning the list does
+        // not have yet, at the end - a team that already made its own (or renamed ours) is
+        // left alone, because this looks for the MEANING, not the name.
+        foreach ([['ordered', 'Ordered', '#0891b2'], ['delivered', 'Delivered', '#0d9488']] as [$stage, $name, $colour]) {
+            $has = $conn->prepare("SELECT 1 FROM purchase_order_statuses WHERE stage = ? LIMIT 1");
+            $has->execute([$stage]);
+            if ($has->fetchColumn()) continue;
+            $pos = (int)$conn->query("SELECT COALESCE(MAX(display_order), 0) + 10 FROM purchase_order_statuses")->fetchColumn();
+            $conn->prepare("INSERT INTO purchase_order_statuses (name, stage, colour, is_default, display_order) VALUES (?, ?, ?, 0, ?)")->execute([$name, $stage, $colour, $pos]);
+            $results[] = ['table' => 'purchase_order_statuses', 'status' => 'seeded', 'details' => ["Added the status $name"]];
+        }
+    }
+
+    // PO categories (7.0.0 stage 2): a short starter list, renamed or added to in
+    // Purchase orders -> Settings. Into an empty table only, like the statuses.
+    if ($tableExists('purchase_order_categories')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM purchase_order_categories")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO purchase_order_categories (name, display_order) VALUES
+                ('Hardware', 10), ('Software', 20), ('Services', 30), ('Other', 40)");
+            $results[] = ['table' => 'purchase_order_categories', 'status' => 'seeded', 'details' => ['Inserted 4 default purchase order categories']];
         }
     }
 
@@ -3464,6 +3514,30 @@ try {
         ['domains',                   'fk_domains_contract',        "ALTER TABLE domains ADD CONSTRAINT fk_domains_contract FOREIGN KEY (contract_id) REFERENCES contracts (id) ON DELETE SET NULL"],
         ['domains',                   'fk_domains_cost_centre',     "ALTER TABLE domains ADD CONSTRAINT fk_domains_cost_centre FOREIGN KEY (cost_centre_id) REFERENCES cost_centres (id) ON DELETE SET NULL"],   // GH #188
         ['domain_audit',              'fk_domain_audit_domain',     "ALTER TABLE domain_audit ADD CONSTRAINT fk_domain_audit_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
+        // Purchase orders (7.0.0, discussion #559)
+        ['purchase_orders',              'fk_purchase_orders_status', "ALTER TABLE purchase_orders ADD CONSTRAINT fk_purchase_orders_status FOREIGN KEY (status_id) REFERENCES purchase_order_statuses (id) ON DELETE SET NULL"],
+        ['purchase_order_lines',         'fk_po_lines_po',            "ALTER TABLE purchase_order_lines ADD CONSTRAINT fk_po_lines_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        ['purchase_order_audit',         'fk_po_audit_po',            "ALTER TABLE purchase_order_audit ADD CONSTRAINT fk_po_audit_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        ['purchase_order_links',         'fk_po_links_po',            "ALTER TABLE purchase_order_links ADD CONSTRAINT fk_po_links_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        // Approvals (7.0.0, PO stage 2): sign-offs and history go with their approval.
+        ['approval_signoffs',            'fk_approval_signoffs_approval', "ALTER TABLE approval_signoffs ADD CONSTRAINT fk_approval_signoffs_approval FOREIGN KEY (approval_id) REFERENCES approvals (id) ON DELETE CASCADE"],
+        ['approval_events',              'fk_approval_events_approval',   "ALTER TABLE approval_events ADD CONSTRAINT fk_approval_events_approval FOREIGN KEY (approval_id) REFERENCES approvals (id) ON DELETE CASCADE"],
+        ['purchase_order_number_list_values', 'fk_ponlv_list',        "ALTER TABLE purchase_order_number_list_values ADD CONSTRAINT fk_ponlv_list FOREIGN KEY (list_id) REFERENCES purchase_order_number_lists (id) ON DELETE CASCADE"],
+        ['purchase_order_number_values', 'fk_ponv_po',                "ALTER TABLE purchase_order_number_values ADD CONSTRAINT fk_ponv_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        ['purchase_order_number_values', 'fk_ponv_list',              "ALTER TABLE purchase_order_number_values ADD CONSTRAINT fk_ponv_list FOREIGN KEY (list_id) REFERENCES purchase_order_number_lists (id) ON DELETE CASCADE"],
+        ['purchase_order_number_values', 'fk_ponv_value',             "ALTER TABLE purchase_order_number_values ADD CONSTRAINT fk_ponv_value FOREIGN KEY (value_id) REFERENCES purchase_order_number_list_values (id)"],
+        // 7.0.0 stage 3: a tax rate's companies
+        ['purchase_order_tax_rate_companies', 'fk_potrc_rate', "ALTER TABLE purchase_order_tax_rate_companies ADD CONSTRAINT fk_potrc_rate FOREIGN KEY (rate_id) REFERENCES purchase_order_tax_rates (id) ON DELETE CASCADE"],
+        // 7.0.0 stage 3: PO budget ids
+        ['purchase_order_budget_number_list_values', 'fk_pobnlv_list', "ALTER TABLE purchase_order_budget_number_list_values ADD CONSTRAINT fk_pobnlv_list FOREIGN KEY (list_id) REFERENCES purchase_order_budget_number_lists (id) ON DELETE CASCADE"],
+        ['purchase_order_budget_number_values', 'fk_pobnv_budget',     "ALTER TABLE purchase_order_budget_number_values ADD CONSTRAINT fk_pobnv_budget FOREIGN KEY (budget_id) REFERENCES purchase_order_budgets (id) ON DELETE CASCADE"],
+        ['purchase_order_budget_number_values', 'fk_pobnv_list',       "ALTER TABLE purchase_order_budget_number_values ADD CONSTRAINT fk_pobnv_list FOREIGN KEY (list_id) REFERENCES purchase_order_budget_number_lists (id) ON DELETE CASCADE"],
+        ['purchase_order_budget_number_values', 'fk_pobnv_value',      "ALTER TABLE purchase_order_budget_number_values ADD CONSTRAINT fk_pobnv_value FOREIGN KEY (value_id) REFERENCES purchase_order_budget_number_list_values (id)"],
+        // 7.0.0 stage 4: the PO assistant's conversations
+        ['purchase_order_ai_threads',  'fk_poait_po',      "ALTER TABLE purchase_order_ai_threads ADD CONSTRAINT fk_poait_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        ['purchase_order_ai_threads',  'fk_poait_analyst', "ALTER TABLE purchase_order_ai_threads ADD CONSTRAINT fk_poait_analyst FOREIGN KEY (analyst_id) REFERENCES analysts (id) ON DELETE CASCADE"],
+        ['purchase_order_ai_messages', 'fk_poaim_thread',  "ALTER TABLE purchase_order_ai_messages ADD CONSTRAINT fk_poaim_thread FOREIGN KEY (thread_id) REFERENCES purchase_order_ai_threads (id) ON DELETE CASCADE"],
+        ['purchase_order_ai_messages', 'fk_poaim_analyst', "ALTER TABLE purchase_order_ai_messages ADD CONSTRAINT fk_poaim_analyst FOREIGN KEY (analyst_id) REFERENCES analysts (id) ON DELETE SET NULL"],
         ['domain_alerts_sent',        'fk_domain_alerts_domain',    "ALTER TABLE domain_alerts_sent ADD CONSTRAINT fk_domain_alerts_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
         ['domain_lookalikes',         'fk_domain_lookalikes_domain', "ALTER TABLE domain_lookalikes ADD CONSTRAINT fk_domain_lookalikes_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
         ['domain_certificates',       'fk_domain_certificates_domain', "ALTER TABLE domain_certificates ADD CONSTRAINT fk_domain_certificates_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
@@ -3526,6 +3600,19 @@ try {
         ['project_raid', 'fk_praid_raised_by', "ALTER TABLE project_raid ADD CONSTRAINT fk_praid_raised_by FOREIGN KEY (raised_by_id) REFERENCES analysts (id) ON DELETE SET NULL"],
         ['project_raid', 'fk_praid_article', "ALTER TABLE project_raid ADD CONSTRAINT fk_praid_article FOREIGN KEY (knowledge_article_id) REFERENCES knowledge_articles (id) ON DELETE SET NULL"],
         ['project_raid', 'fk_praid_escalated_by', "ALTER TABLE project_raid ADD CONSTRAINT fk_praid_escalated_by FOREIGN KEY (escalated_by_id) REFERENCES analysts (id) ON DELETE SET NULL"],
+        ['change_checklists', 'fk_change_checklists_change', "ALTER TABLE change_checklists ADD CONSTRAINT fk_change_checklists_change FOREIGN KEY (change_id) REFERENCES changes (id) ON DELETE CASCADE"],   // GH #558
+        ['catalogue_item_audiences', 'fk_catalogue_item_aud_item', "ALTER TABLE catalogue_item_audiences ADD CONSTRAINT fk_catalogue_item_aud_item FOREIGN KEY (item_id) REFERENCES catalogue_items (id) ON DELETE CASCADE"],   // #598
+        ['ticket_message_translations', 'fk_ticket_msg_tr_email', "ALTER TABLE ticket_message_translations ADD CONSTRAINT fk_ticket_msg_tr_email FOREIGN KEY (email_id) REFERENCES emails (id) ON DELETE CASCADE"],   // translate a message
+        ['ai_activity_text', 'fk_ai_activity_text_log', "ALTER TABLE ai_activity_text ADD CONSTRAINT fk_ai_activity_text_log FOREIGN KEY (log_id) REFERENCES ai_activity_log (id) ON DELETE CASCADE"],   // AI activity log
+        ['contract_transfers', 'fk_contract_transfers_contract', "ALTER TABLE contract_transfers ADD CONSTRAINT fk_contract_transfers_contract FOREIGN KEY (contract_id) REFERENCES contracts (id) ON DELETE CASCADE"],
+        ['domain_finding_acceptances', 'fk_dom_accept_domain', "ALTER TABLE domain_finding_acceptances ADD CONSTRAINT fk_dom_accept_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
+        ['change_checklist_steps', 'fk_change_chk_steps_chk', "ALTER TABLE change_checklist_steps ADD CONSTRAINT fk_change_chk_steps_chk FOREIGN KEY (change_checklist_id) REFERENCES change_checklists (id) ON DELETE CASCADE"],
+        ['cost_centre_observers', 'fk_cco_cc', "ALTER TABLE cost_centre_observers ADD CONSTRAINT fk_cco_cc FOREIGN KEY (cost_centre_id) REFERENCES cost_centres (id) ON DELETE CASCADE"],   // 7.1
+        ['cost_centre_observers', 'fk_cco_group', "ALTER TABLE cost_centre_observers ADD CONSTRAINT fk_cco_group FOREIGN KEY (group_id) REFERENCES knowledge_user_groups (id) ON DELETE CASCADE"],
+        ['app_link_roles', 'fk_alr_link', "ALTER TABLE app_link_roles ADD CONSTRAINT fk_alr_link FOREIGN KEY (link_id) REFERENCES app_links (id) ON DELETE CASCADE"],   // GH #591
+        ['app_link_roles', 'fk_alr_role', "ALTER TABLE app_link_roles ADD CONSTRAINT fk_alr_role FOREIGN KEY (role_id) REFERENCES rbac_roles (id) ON DELETE CASCADE"],
+        ['project_item_contributions', 'fk_pic_item', "ALTER TABLE project_item_contributions ADD CONSTRAINT fk_pic_item FOREIGN KEY (item_id) REFERENCES project_items (id) ON DELETE CASCADE"],   // GH #592
+        ['project_item_contributions', 'fk_pic_objective', "ALTER TABLE project_item_contributions ADD CONSTRAINT fk_pic_objective FOREIGN KEY (objective_item_id) REFERENCES project_items (id) ON DELETE CASCADE"],
         ['project_raid_tasks', 'fk_prt_raid', "ALTER TABLE project_raid_tasks ADD CONSTRAINT fk_prt_raid FOREIGN KEY (raid_id) REFERENCES project_raid (id) ON DELETE CASCADE"],
         ['project_raid_tasks', 'fk_prt_task', "ALTER TABLE project_raid_tasks ADD CONSTRAINT fk_prt_task FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE"],
         ['project_tolerances', 'fk_ptol_project', "ALTER TABLE project_tolerances ADD CONSTRAINT fk_ptol_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE"],

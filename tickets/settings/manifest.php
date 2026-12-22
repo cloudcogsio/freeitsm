@@ -88,6 +88,7 @@ return [
                 'ticket_closure_category_enabled',
                 'ticket_resolution_code_enabled',
                 'workflow_category_match',   // GH #298: does a workflow category condition match subcategories
+                'ticket_category_picker',    // GH #549: one list, or a dropdown per level
             ],
         ],
         [
@@ -267,6 +268,7 @@ return [
                                 'ticket_location_from_requester', // GH #311: a new ticket takes its requester's location
                                 'ticket_reply_drafts',   // GH #563: keep unsent replies as drafts
                                 'tickets_reply_takes_ownership', 'tickets_send_and_wait_status_id',   // GH #560
+                                'tickets_close_button_status_id',   // GH #596: the status the ticket's Close button sets
                                 'tickets_portal_origin_id',   // discussion #568: the origin portal tickets get
                                 'ticket_watch_events',   // GH #277: what watchers are told about
                                 'ticket_watch_inactive', // ...and what happens to a deactivated analyst's watches
@@ -284,7 +286,7 @@ return [
                                 // they are the only settings here that spend money.
                                 'ticket_ai_summary_enabled', 'ticket_ai_summary_auto_after',
                                 'ticket_ai_summary_max_messages', 'ticket_ai_summary_include_notes',
-                                'ticket_ai_read_enabled',
+                                'ticket_ai_read_enabled', 'ticket_ai_translate_enabled',
                                 // Whether a confidential ticket may go to AI at all (#62).
                                 'ticket_ai_confidential'],
         ],

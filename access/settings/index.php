@@ -41,9 +41,9 @@ $S = fn(string $k, array $p = []) => htmlspecialchars(t('access.settings.' . $k,
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('access', t('access.nav.settings'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../../assets/css/forms-access-services.css?v=2">
+    <link rel="stylesheet" href="../../assets/css/forms-access-services.css?v=4">
     <link rel="stylesheet" href="../../assets/css/access.css?v=18">
     <link rel="stylesheet" href="../../assets/css/mobile.css?v=196">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -57,7 +57,7 @@ $S = fn(string $k, array $p = []) => htmlspecialchars(t('access.settings.' . $k,
     <?php include '../includes/header.php'; ?>
 
     <div class="container access-container">
-        <div class="tab-content active" id="tab-reviews">
+        <div class="acc-settings-page"><?php /* TRAP: a plain wrapper, never a .tab-content - "One page" draws a heading per .tab-content, and this one made "Reviews" appear twice. */ ?>
             <div class="section-header"><h2><?php echo htmlspecialchars(t('access.nav.settings')); ?></h2></div>
             <div class="asv-unavailable" id="arsUnavailable" hidden><?php echo $S('not_ready'); ?></div>
 

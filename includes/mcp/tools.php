@@ -147,6 +147,63 @@ function mcpTools(): array
             'schema' => ['type' => 'object', 'properties' => new stdClass(), 'required' => []],
             'module' => 'access', 'company_safe' => true, 'capability' => 'access.services', 'sensitive' => false, 'handler' => 'mcpToolAccessOverview',
         ],
+        // Purchase orders (7.0.0, discussion #559): read only. Every answer goes through
+        // PurchaseOrdersService with the key's own company list, so the AI sees exactly the
+        // POs its person would on the Purchase orders screens.
+        'search_purchase_orders' => [
+            'description' => 'Find purchase orders (received or issued): their number, title, the other party, status, how long they have been waiting and the total. '
+                           . 'Use it for "have we got any open purchase orders", "which POs are waiting for approval", "what is overdue", "POs with Dell this year", "the PO for the new starter\'s laptop".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'q'         => ['type' => 'string', 'description' => 'Words in the number, their number, title, notes, the other party or the lines.'],
+                'status'    => ['type' => 'string', 'enum' => ['open', 'waiting', 'overdue', 'new', 'documents', 'approval', 'returned', 'rejected', 'approved', 'ordered', 'delivered', 'archived', 'all'],
+                                'description' => 'open (not archived or rejected - the default), waiting (in a waiting stage), overdue, a stage, or all.'],
+                'direction' => ['type' => 'string', 'enum' => ['received', 'issued'], 'description' => 'received (sent to us) or issued (we sent it).'],
+                'from'      => ['type' => 'string', 'description' => 'PO date on or after, YYYY-MM-DD.'],
+                'to'        => ['type' => 'string', 'description' => 'PO date on or before, YYYY-MM-DD.'],
+                'limit'     => ['type' => 'integer', 'description' => 'How many (default 15, max 50).'],
+            ], 'required' => []],
+            'module' => 'purchase-orders', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolSearchPurchaseOrders',
+        ],
+        'get_purchase_order' => [
+            'description' => 'One purchase order in full: who it is from or to, status and how long it has waited, total (net, tax and gross when taxed), its budget and what is left of it, '
+                           . 'what it finally cost and when it arrived, cost centre and contract, its lines (with what arrived and the assets or stock made from them), '
+                           . 'the tickets, changes, projects and assets it is linked to, its documents (names only; which one is the original), and its approval - '
+                           . 'the chain, each step, who it is waiting on and every sign-off. Use after search_purchase_orders, or when someone names a PO number.',
+            'schema' => ['type' => 'object', 'properties' => [
+                'po' => ['type' => 'string', 'description' => 'The PO number (e.g. PO-2026-0042), or its id.'],
+            ], 'required' => ['po']],
+            'module' => 'purchase-orders', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolGetPurchaseOrder',
+        ],
+        // 7.0.0 PO stage 2: read only - deciding stays on the screens, the portal and REST.
+        'purchase_orders_waiting_for_me' => [
+            'description' => 'The purchase orders waiting for the person asking to approve them (their step of the approval is waiting on them), oldest first. '
+                           . 'Use it for "what do I need to approve", "anything waiting for my sign-off", "my PO approvals". It does not approve anything.',
+            'schema' => ['type' => 'object', 'properties' => [], 'required' => []],
+            'module' => 'purchase-orders', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolPurchaseOrdersWaitingForMe',
+        ],
+        // 7.0.0 stage 3 (#533): read only - budgets are set on the screens.
+        'purchase_order_budgets' => [
+            'description' => 'Budgets for issued purchase orders: each named pool of money for a budget year (Software licences, Hardware refresh), its approved amount, '
+                           . 'what is committed (approved or ordered, not yet delivered), spent (delivered, at the actual cost) and left - which can be below zero. '
+                           . 'Use it for "how much is left in the software budget", "which budgets are overspent", "budget position this year".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'year' => ['type' => 'integer', 'description' => 'A budget year, named by the year it starts in (default: every year).'],
+                'q'    => ['type' => 'string', 'description' => 'Words in the budget id or name.'],
+            ], 'required' => []],
+            'module' => 'purchase-orders', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolPurchaseOrderBudgets',
+        ],
+        'purchase_order_spend' => [
+            'description' => 'What purchase orders add up to, grouped by supplier, cost centre, contract, month or status - one figure per currency, rejected POs left out. '
+                           . 'Use it for "what did we spend with Dell this year", "spend by cost centre", "how much is on the Microsoft contract so far".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'by'        => ['type' => 'string', 'enum' => ['supplier', 'cost_centre', 'contract', 'month', 'status'], 'description' => 'How to group (default supplier).'],
+                'q'         => ['type' => 'string', 'description' => 'Only POs with these words (e.g. a supplier name).'],
+                'direction' => ['type' => 'string', 'enum' => ['received', 'issued']],
+                'from'      => ['type' => 'string', 'description' => 'PO date on or after, YYYY-MM-DD.'],
+                'to'        => ['type' => 'string', 'description' => 'PO date on or before, YYYY-MM-DD.'],
+            ], 'required' => []],
+            'module' => 'purchase-orders', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolPurchaseOrderSpend',
+        ],
         'list_projects' => [
             'description' => 'List projects with their health (green / amber / red, worked out from the plan), status, progress, target finish, project manager and any tolerance exceptions. '
                            . 'Use it for "which projects are off track", "what is Sam running", "what finishes this month".',
@@ -1390,6 +1447,140 @@ function mcpToolReviewsDue(PDO $conn, array $args, int $analystId, array $apiKey
     if ($r['no_date']) $out[] = $r['no_date'] . " published article(s) $whose have no review date set.";
     return implode("
 ", $out);
+}
+
+/**
+ * The reader of a purchase order tool: the key's analyst, narrowed to the key's companies -
+ * PurchaseOrdersService then applies the module's own rule (readerCompanySql).
+ */
+function mcpPurchaseOrderReader(int $analystId, array $apiKey): ActorContext
+{
+    require_once __DIR__ . '/../services/purchase_orders.php';
+    return new ActorContext($analystId, $apiKey['company_scope'] ?? null, 'api', 'en', (string)($apiKey['analyst_name'] ?? ''));
+}
+
+/** One PO as a line of text: number, title, party, status (waiting / overdue), total, date. */
+function mcpPurchaseOrderLine(array $p): string
+{
+    require_once __DIR__ . '/../money.php';
+    $wait = $p['waiting_days'] !== null ? ' (' . $p['waiting_days'] . ' working day' . ($p['waiting_days'] === 1 ? '' : 's') . ($p['overdue'] ? ', overdue' : '') . ')' : '';
+    return sprintf('- %s "%s" - %s %s, %s%s%s%s', $p['number'], $p['title'], $p['direction'] === 'issued' ? 'issued to' : 'from', $p['party'] ?: '(no one named)',
+        $p['status'] ?: 'no status', $wait, $p['total'] !== null ? ', ' . Money::format($p['total'], $p['currency']) : '',
+        $p['po_date'] ? ', dated ' . date('j M Y', strtotime($p['po_date'])) : '');
+}
+
+/**
+ * MCP tool: find purchase orders (7.0.0).
+ *
+ * @param array $args  q, status, direction, from, to, limit - untrusted, each checked here
+ */
+function mcpToolSearchPurchaseOrders(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpPurchaseOrderReader($analystId, $apiKey);
+    if (!PurchaseOrdersService::ready($conn)) return 'Purchase orders are not set up on this install yet.';
+    $f = ['limit' => 500];
+    foreach (['q', 'from', 'to'] as $k) if (isset($args[$k]) && is_string($args[$k]) && trim($args[$k]) !== '') $f[$k] = trim($args[$k]);
+    if (in_array($args['direction'] ?? '', PurchaseOrdersService::DIRECTIONS, true)) $f['direction'] = $args['direction'];
+    $status = (string)($args['status'] ?? 'open');
+    if (in_array($status, PurchaseOrdersService::STAGES, true)) $f['stage'] = $status;
+    if ($status === 'overdue') $f['overdue'] = 1;
+    $rows = PurchaseOrdersService::list($conn, $ctx, $f);
+    if ($status === 'open') $rows = array_values(array_filter($rows, fn($p) => !in_array($p['stage'], ['archived', 'rejected'], true)));
+    if ($status === 'waiting') $rows = array_values(array_filter($rows, fn($p) => in_array($p['stage'], PurchaseOrdersService::WAITING_STAGES, true)));
+    $limit = max(1, min(50, (int)($args['limit'] ?? 15)));
+    $label = ['open' => 'open', 'waiting' => 'waiting', 'overdue' => 'overdue', 'all' => ''][$status] ?? "in the $status stage";
+    if (!$rows) return 'No ' . trim($label . ' purchase orders') . (($f['q'] ?? '') !== '' ? ' match "' . $f['q'] . '"' : '') . ' that you can see.';
+    $out = [count($rows) . ' ' . trim($label . ' purchase order(s)') . (count($rows) > $limit ? ", the newest $limit:" : ':')];
+    foreach (array_slice($rows, 0, $limit) as $p) $out[] = mcpPurchaseOrderLine($p);
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: one purchase order in full (7.0.0).
+ *
+ * @param array $args  po - a PO number or id, untrusted
+ */
+function mcpToolGetPurchaseOrder(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpPurchaseOrderReader($analystId, $apiKey);
+    if (!PurchaseOrdersService::ready($conn)) return 'Purchase orders are not set up on this install yet.';
+    $ref = trim((string)($args['po'] ?? ''));
+    if ($ref === '') return 'Say which purchase order - its number, e.g. PO-2026-0042.';
+    // By its number (exactly, ignoring capitals), else by id - both through the scoped list.
+    $match = array_values(array_filter(PurchaseOrdersService::list($conn, $ctx, ['q' => $ref, 'limit' => 50]),
+        fn($p) => strcasecmp($p['number'], $ref) === 0 || strcasecmp((string)$p['their_reference'], $ref) === 0));
+    $id = $match ? $match[0]['id'] : (ctype_digit($ref) ? (int)$ref : 0);
+    // 7.0.0 stage 4: the text is PurchaseOrderAssistant::facts() - the PO assistant reads a PO
+    // exactly the same way (one read, one fix).
+    require_once __DIR__ . '/../services/purchase_order_assistant.php';
+    try {
+        return PurchaseOrderAssistant::facts($conn, $ctx, $id);
+    } catch (ServiceError $e) {
+        return "No purchase order \"$ref\" that you can see.";
+    }
+}
+
+/**
+ * MCP tool: the POs waiting on the person asking to approve them (7.0.0 stage 2). Read only.
+ */
+function mcpToolPurchaseOrdersWaitingForMe(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpPurchaseOrderReader($analystId, $apiKey);
+    if (!PurchaseOrdersService::ready($conn) || !PurchaseOrdersService::stage2Ready($conn)) return 'Purchase order approvals are not set up on this install yet.';
+    $rows = PurchaseOrdersService::list($conn, $ctx, ['tile' => 'mine', 'limit' => 500]);
+    if (!$rows) return 'No purchase orders are waiting for you to approve.';
+    $out = [count($rows) . ' purchase order(s) waiting for you to approve:'];
+    foreach ($rows as $p) $out[] = mcpPurchaseOrderLine($p);
+    $out[] = 'Approve, return or reject them on each PO in FreeITSM.';
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: purchase order budgets (7.0.0 stage 3, #533) - read only, through
+ * PurchaseOrderBudgets with the key's own company list.
+ *
+ * @param array $args  year, q - untrusted, each checked here
+ */
+function mcpToolPurchaseOrderBudgets(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpPurchaseOrderReader($analystId, $apiKey);
+    if (!PurchaseOrderBudgets::ready($conn)) return 'Budgets are not set up on this install yet.';
+    require_once __DIR__ . '/../money.php';
+    $f = [];
+    if (isset($args['year']) && (int)$args['year'] >= 2000 && (int)$args['year'] <= 2200) $f['year'] = (int)$args['year'];
+    if (isset($args['q']) && is_string($args['q'])) $f['q'] = mb_substr($args['q'], 0, 100);
+    $rows = PurchaseOrderBudgets::list($conn, $ctx, $f);
+    if (!$rows) return 'No budgets' . (isset($f['year']) ? ' for budget year ' . $f['year'] : '') . ' that you can see.';
+    $out = [count($rows) . ' budget(s):'];
+    foreach (array_slice($rows, 0, 50) as $b) {
+        $out[] = sprintf('- %s "%s" (budget year %d%s): %s approved, %s committed, %s spent, %s left%s', $b['code'] ?: '(no id)', $b['name'], $b['budget_year'],
+            $b['cost_centre'] ? ', cost centre ' . $b['cost_centre'] : '', Money::format($b['amount'], $b['currency']), Money::format($b['committed'], $b['currency']),
+            Money::format($b['spent'], $b['currency']), Money::format($b['remaining'], $b['currency']), $b['over'] ? ' - OVER BUDGET' : '') . ($b['is_active'] ? '' : ' (closed)');
+    }
+    return implode("
+", $out);
+}
+
+/**
+ * MCP tool: what purchase orders add up to (7.0.0).
+ *
+ * @param array $args  by, q, direction, from, to - untrusted, each checked here
+ */
+function mcpToolPurchaseOrderSpend(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpPurchaseOrderReader($analystId, $apiKey);
+    if (!PurchaseOrdersService::ready($conn)) return 'Purchase orders are not set up on this install yet.';
+    require_once __DIR__ . '/../money.php';
+    $by = in_array($args['by'] ?? '', ['supplier', 'cost_centre', 'contract', 'month', 'status'], true) ? $args['by'] : 'supplier';
+    $f = [];
+    foreach (['q', 'from', 'to'] as $k) if (isset($args[$k]) && is_string($args[$k]) && trim($args[$k]) !== '') $f[$k] = trim($args[$k]);
+    if (in_array($args['direction'] ?? '', PurchaseOrdersService::DIRECTIONS, true)) $f['direction'] = $args['direction'];
+    $groups = PurchaseOrdersService::spend($conn, $ctx, $by, $f);
+    if (!$groups) return 'No purchase orders that you can see match that, so nothing to add up.';
+    $out = ['Purchase order totals by ' . str_replace('_', ' ', $by) . ' (rejected POs left out; currencies never added together):'];
+    foreach (array_slice($groups, 0, 25) as $g) $out[] = sprintf('- %s: %s across %d PO(s)', $g['group'], Money::format($g['total'], $g['currency']), $g['count']);
+    if (count($groups) > 25) $out[] = '...and ' . (count($groups) - 25) . ' smaller group(s).';
+    return implode("\n", $out);
 }
 
 /**

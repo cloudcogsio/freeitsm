@@ -102,7 +102,13 @@ function domainRunChecks(array $d, array $settings): array
     $today = gmdate('Y-m-d');
     if (!empty($d['expiry_date'])) {
         $days = (int)floor((strtotime($d['expiry_date'] . ' 00:00:00 UTC') - strtotime($today . ' 00:00:00 UTC')) / 86400);
-        if ($days < 0)        $add('reg_expired', 'registration', 'fail', 40, ['date' => $d['expiry_date'], 'days' => -$days]);
+        // GH #551: expired at the registrar while the registry already shows a later date -
+        // the registry's automatic renewal in the grace period. Still an F (it IS expired
+        // where it has to be renewed), but said as what it is.
+        $graceUntil = (!empty($d['registrar_expiry_date']) && !empty($d['registry_expiry_date']) && $d['registry_expiry_date'] > $today)
+            ? (string)$d['registry_expiry_date'] : null;
+        if ($days < 0 && $graceUntil !== null) $add('reg_grace', 'registration', 'fail', 40, ['date' => $d['expiry_date'], 'days' => -$days, 'registry' => $graceUntil]);
+        elseif ($days < 0)    $add('reg_expired', 'registration', 'fail', 40, ['date' => $d['expiry_date'], 'days' => -$days]);
         elseif ($days <= 30)  $add('reg_expiring', 'registration', 'warn', 8, ['date' => $d['expiry_date'], 'days' => $days]);
         else                  $add('reg_expiry_ok', 'registration', 'pass', 0, ['date' => $d['expiry_date'], 'days' => $days]);
     } else {
@@ -270,11 +276,24 @@ function domainRunChecks(array $d, array $settings): array
         $configured = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string)($d['dkim_selectors'] ?? '')))));
         if ($configured) {
             foreach ($configured as $sel) {
-                $key = $txt(strtolower($sel) . '._domainkey.' . $name, '');
+                // GH #551: "selector@subdomain" checks a sending subdomain's key -
+                // s1@mail is s1._domainkey.mail.<domain>.
+                $host = domainDkimHost($sel, $name);
+                if ($host === null) continue;   // not a selector at all - nothing to ask
+                $key = $txt($host, '');
                 if ($key === null) continue;   // could not look it up - said once, below
                 $key = array_filter($key, fn($t) => preg_match('/^\s*(v=DKIM1|k=|p=)/i', $t));
-                if ($key) $add('dkim_found', 'email', 'pass', 0, ['selector' => $sel]);
-                else      $add('dkim_selector_missing', 'email', 'warn', 5, ['selector' => $sel]);
+                if ($key) { $add('dkim_found', 'email', 'pass', 0, ['selector' => $sel]); continue; }
+                // GH #551: no key - but is the selector published? A CNAME whose target has
+                // no key yet is the provider's key lifecycle (Microsoft 365 publishes it only
+                // once DKIM is on, or after a rotation), not a configuration mistake: told,
+                // with what to do, and no deduction. No CNAME either: the old warning.
+                $cname = $ask($host, 'CNAME');
+                if ($cname['ok'] && $cname['records']) {
+                    $add('dkim_key_pending', 'email', 'info', 0, ['selector' => $sel, 'target' => (string)$cname['records'][0]]);
+                } else {
+                    $add('dkim_selector_missing', 'email', 'warn', 5, ['selector' => $sel]);
+                }
             }
         } elseif ($mxHosts || $spfs) {
             $found = null;
@@ -394,7 +413,7 @@ function domainGrade(array $findings): array
     $fatal = false;
     foreach ($findings as $x) {
         $score -= (int)$x['weight'];
-        if (in_array($x['key'], ['reg_expired', 'reg_redemption', 'dns_nxdomain'], true)) $fatal = true;
+        if (in_array($x['key'], ['reg_expired', 'reg_grace', 'reg_redemption', 'dns_nxdomain'], true)) $fatal = true;
     }
     $score = max(0, min(100, $score));
     if ($fatal)            $grade = 'F';
@@ -454,4 +473,31 @@ function domainSpfLookupCount(string $spf, string $resolver, int $depth, array &
         }
     }
     return $count;
+}
+
+/**
+ * The DNS name a DKIM selector on a domain is published at (GH #551). "s1" is
+ * s1._domainkey.<domain>; "s1@mail" - a selector on a sending subdomain - is
+ * s1._domainkey.mail.<domain>. Null for anything that is not a selector, so a
+ * stray word in the field never turns into a DNS question.
+ */
+function domainDkimHost(string $selector, string $domain): ?string
+{
+    $label = '[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?';
+    $parts = explode('@', strtolower(trim($selector)), 2);
+    if (!preg_match('/^' . $label . '$/', $parts[0])) return null;
+    $sub = $parts[1] ?? '';
+    if ($sub !== '' && !preg_match('/^' . $label . '(\.' . $label . ')*$/', $sub)) return null;
+    return $parts[0] . '._domainkey.' . ($sub !== '' ? $sub . '.' : '') . strtolower($domain);
+}
+
+/** True once Database Verification has added the registrar / registry expiry columns (GH #551). */
+function domainExpiryPairReady(PDO $conn): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        try { $conn->query("SELECT registrar_expiry_date, registry_expiry_date FROM domains LIMIT 0"); $ready = true; }
+        catch (Throwable $e) { $ready = false; }
+    }
+    return $ready;
 }

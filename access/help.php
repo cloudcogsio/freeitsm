@@ -27,11 +27,11 @@ $translationNamespaces = ['common', 'access'];
 $sections = [
     'overview'    => 2,
     'moved'       => 2,
-    'services'    => 4,
+    'services'    => 6,   // p5: access for somebody else (GH #572); p6: access approvers (GH #574)
     'members'     => 3,
     'directory'   => 2,
     'portal'      => 2,
-    'permissions' => 2,
+    'permissions' => 3,   // p3: the four narrower permissions (GH #566)
     'reviews'         => 4,   // Access reviews (stage 2)
     'reviewing'       => 3,
     'review_settings' => 4,
@@ -58,7 +58,7 @@ $para = fn(string $k) => preg_replace(['/\*\*([^*]+)\*\*/', '/`([^`]+)`/'], ['<s
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>

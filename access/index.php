@@ -23,7 +23,11 @@ Tz::init();
 
 requireModuleAccess('access');
 
-if (!analystHasCapability(connectToDatabase(), (int)$_SESSION['analyst_id'], Cap::ACCESS_SERVICES)) {
+// GH #566: any of the five access grants opens it; what each may change is decided per
+// service by api/forms/access_services.php (accessRights()), and the page hides the rest.
+require_once __DIR__ . '/../includes/access_module.php';
+$accessPageRights = accessRights(connectToDatabase(), (int)$_SESSION['analyst_id']);
+if (!$accessPageRights['any']) {
     header('Location: help.php');
     exit;
 }
@@ -47,21 +51,24 @@ $translationNamespaces = ['common', 'access', 'forms'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('access')); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/access.css?v=18">
-    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=2">
+    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=4">
     <!-- Mobile layer: linked AFTER this page's own CSS so its @media rules win on ties. -->
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <script>window.ACCESS_SERVICES_API = '../api/forms/access_services.php'; window.ACCESS_ROOT = '../';</script>
-    <script src="../assets/js/forms-access-services.js?v=17"></script>
+    <script>window.ACCESS_SERVICES_API = '../api/forms/access_services.php'; window.ACCESS_ROOT = '../'; window.ACCESS_RIGHTS = <?php echo json_encode($accessPageRights); ?>;</script>
+    <script src="../assets/js/forms-access-services.js?v=19"></script>
 </head>
 <body class="access-page" data-mobile-module="access">
     <?php include 'includes/header.php'; ?>
+    <?php /* The action row (UI-Style-Guide section 2) - New only for someone who may configure (GH #566). */
+          require_once __DIR__ . '/../includes/action_row.php';
+          renderActionRow(t('forms.svc.heading'), $accessPageRights['configure'] ? [actionRowNew('service.php?new=1', t('forms.svc.new_title'), true)] : []); ?>
 
     <div class="container access-container">
         <!-- Access services (GH #505): something people can have access to, its owner,
@@ -69,9 +76,6 @@ $translationNamespaces = ['common', 'access', 'forms'];
              gives a service adds the requester to its groups. Moved here, unchanged, from
              Forms -> Settings (Access-Module-Design). -->
         <div class="tab-content active" id="access_services-tab">
-            <div class="section-header">
-                <h2><?php echo htmlspecialchars(t('forms.svc.heading')); ?></h2>
-            </div>
             <p class="asv-intro"><?php echo htmlspecialchars(t('forms.svc.intro')); ?></p>
             <div class="asv-unavailable" id="asUnavailable" style="display:none">
                 <strong><?php echo htmlspecialchars(t('forms.collections.unavailable')); ?></strong><br>
@@ -79,7 +83,6 @@ $translationNamespaces = ['common', 'access', 'forms'];
             </div>
             <div id="asBody" style="display:none">
                 <div class="asv-toolbar">
-                    <a class="btn btn-primary" href="service.php?new=1"><?php echo htmlspecialchars(t('forms.svc.new')); ?></a>
                     <input type="search" id="asSearch" placeholder="<?php echo htmlspecialchars(t('forms.svc.search')); ?>" aria-label="<?php echo htmlspecialchars(t('forms.svc.search')); ?>">
                 </div>
                 <table class="settings-table" id="asTable">

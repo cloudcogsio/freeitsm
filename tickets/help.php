@@ -38,7 +38,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('tickets', t('tickets.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -291,6 +291,8 @@ try {
                         <div class="help-flow-arrow">&rarr;</div>
                         <div class="help-flow-step"><?php echo t('tickets.help.working.flow_closed'); ?></div>
                     </div>
+                    <?php /* GH #596 */ ?>
+                    <p style="margin-top: var(--space-4, 16px);"><?php echo t('tickets.help.working.close_button'); ?></p>
 
                     <p style="margin-top: var(--space-6, 24px);"><?php echo t('tickets.help.working.triage_heading'); ?></p>
                     <p><?php echo t('tickets.help.working.triage_body'); ?></p>
@@ -598,6 +600,15 @@ try {
                         <div><?php echo t('tickets.help.ai.ask_context'); ?></div>
                         <div><?php echo t('tickets.help.ai.ask_linked'); ?></div>
                         <div><?php echo t('tickets.help.ai.ask_shared'); ?></div>
+                    </div>
+
+                    <?php /* Translate a message (Enterprise readiness roadmap item 3). */ ?>
+                    <p id="translate" style="margin-top: var(--space-5, 20px);"><?php echo t('tickets.help.ai.translate_heading'); ?></p>
+                    <p><?php echo t('tickets.help.ai.translate_body'); ?></p>
+                    <div class="help-list">
+                        <div><?php echo t('tickets.help.ai.translate_original'); ?></div>
+                        <div><?php echo t('tickets.help.ai.translate_kept'); ?></div>
+                        <div><?php echo t('tickets.help.ai.translate_setup'); ?></div>
                     </div>
                 </div>
 
@@ -999,6 +1010,7 @@ try {
                     <div class="help-list">
                         <div><?php echo t('tickets.help.settings.cat_rule_off'); ?></div>
                         <div><?php echo t('tickets.help.settings.cat_rule_levels'); ?></div>
+                        <div><?php echo t('tickets.help.settings.cat_rule_picker'); /* GH #549 */ ?></div>
                         <div><?php echo t('tickets.help.settings.cat_rule_type'); ?></div>
                         <div><?php echo t('tickets.help.settings.cat_rule_typechange'); ?></div>
                         <div><?php echo t('tickets.help.settings.cat_rule_portal'); ?></div>

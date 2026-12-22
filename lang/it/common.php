@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Origine',
+    'task_panel' => [
+        'title' => 'Attività',
+        'open_in_tasks' => 'Apri in Attività',
+        'close' => 'Chiudi',
+        'not_loaded' => 'Impossibile aprire qui questa attività - potresti non avervi accesso.',
+    ],
     'phone_dial' => [
         'call' => 'Chiama',
         'call_title' => 'Chiama {number}',
@@ -123,6 +129,7 @@ return [
         'api_key_optional_help' => 'Facoltativa. Lasciala vuota se il server non richiede una chiave. Memorizzata in forma crittografata.',
         'api_key_clear' => 'Rimuovi la chiave salvata',
         'test_tools_supported' => 'La chiamata agli strumenti funziona con questo modello, quindi tutte le funzioni IA possono usarlo.',
+        'test_thinking' => 'Questo modello ragiona prima di rispondere. Ha esaurito il piccolo budget della prova ragionando, quindi FreeITSM ha chiesto di nuovo con più margine - cosa che ogni funzione fa da sola. Funziona, ma ogni risposta costa più token e richiede più tempo.',
         'test_tools_not_used' => 'Il modello ha risposto ma non ha chiamato lo strumento di prova. Il bot della war room e l\'assistente Progetti richiedono la chiamata agli strumenti e potrebbero non funzionare bene.',
         'test_tools_unsupported' => 'La chiamata agli strumenti non ha funzionato con questo modello. Tutto il resto può usarlo, ma il bot della war room e l\'assistente Progetti richiedono la chiamata agli strumenti.',
         'model' => 'Modello',
@@ -216,6 +223,7 @@ return [
         'type_person' => 'Persona',
         'type_company' => 'Azienda',
         'type_supplier' => 'Fornitore',
+        'type_purchase_order' => 'Ordine d\'acquisto',
         'type_supplier_contact' => 'Contatto fornitore',
         'type_ci' => 'Elemento di configurazione',
         'type_asset' => 'Asset',
@@ -231,6 +239,7 @@ return [
         'group_company' => 'Aziende',
         'group_supplier' => 'Fornitori',
         'group_supplier_contact' => 'Contatti dei fornitori',
+        'group_purchase_order' => 'Ordini d\'acquisto',
         'group_asset' => 'Asset',
         'group_ci' => 'Elementi di configurazione',
         'group_document' => 'Documenti',
@@ -252,6 +261,8 @@ return [
         'tab_modules' => 'Moduli',
         'form_approvals' => 'Approvazioni dei moduli',
         'tab_recent' => 'Recenti',
+        'tab_links' => 'Collegamenti',
+        'link_opens' => '{name} - si apre in una nuova scheda',
         'trail_search' => 'Cerca nel tuo percorso',
         'trail_loading' => 'Caricamento…',
         'trail_empty' => 'I record che apri compariranno qui, raggruppati per il modulo in cui ti trovavi.',
@@ -311,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Contratti',
             'description' => 'Gestisci fornitori, contatti e contratti',
+        ],
+        'purchase-orders' => [
+            'name' => 'Ordini d\'acquisto',
+            'description' => 'Registra, monitora e trova gli ordini d\'acquisto che ricevi o emetti, con i loro documenti',
         ],
         'domains' => [
             'name' => 'Domini',
@@ -558,6 +573,8 @@ return [
     'live' => [
         'updated' => 'Aggiornato da qualcun altro proprio ora.',
         'refresh' => 'Aggiorna',
+        'signed_out' => 'Sei uscito, quindi questa pagina ha smesso di aggiornarsi.',
+        'sign_in' => 'Accedi',
     ],
     'notifications' => [
         'title' => 'Notifiche',
@@ -579,6 +596,8 @@ return [
         'desktop_more' => 'E altre {n} nuove notifiche',
         'loading' => 'Caricamento…',
         'load_failed' => 'Impossibile caricare le notifiche.',
+        'jump_end' => 'Vai alla fine',
+        'jump_top' => 'Torna all\'inizio',
         'someone' => 'Qualcuno',
         'actor_workflow' => 'il workflow "{name}"',
         'actor_system' => 'FreeITSM',
@@ -666,6 +685,8 @@ return [
                 'expiring' => 'Un dominio di cui sei proprietario è in scadenza per il rinnovo',
                 'ssl_expiring' => 'Un certificato sul tuo dominio sta per scadere',
                 'changed' => 'Qualcosa è cambiato su un dominio di cui sei proprietario',
+                'finding_review_due' => 'Un risultato accettato sul tuo dominio deve essere riesaminato',
+                'certificate_issued' => 'È stato emesso per il tuo dominio un certificato con un nuovo nome host o un nuovo emittente',
             ],
             'api' => [
                 'security' => 'Una API key richiede la tua attenzione',
@@ -696,22 +717,32 @@ return [
                 'low_stock' => 'Scorte in esaurimento: è ora di riordinare',
             ],
             'knowledge' => [
+                'review_due' => 'Articoli della knowledge base da rivedere',
                 'feedback' => 'Feedback su un articolo di cui sei proprietario',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Una richiesta attende la tua approvazione',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Un ordine d\'acquisto attende la tua approvazione',
+                'decided' => 'Un ordine d\'acquisto che hai inviato è stato deciso',
             ],
             'storage' => [
                 'changed' => 'Il luogo in cui sono conservati i file archiviati è cambiato',
             ],
             'access' => [
                 'change_failed' => 'Una modifica di accesso non è riuscita',
+                'given' => 'Ti è stato concesso un accesso',
+                'emergency_add' => 'Qualcuno è stato aggiunto d\'emergenza a un servizio di cui sei proprietario',
             ],
             'problem' => [
                 'resolved' => 'Un problema collegato ai tuoi ticket è stato risolto',
             ],
             'hyperv' => [
                 'collector' => 'Un collettore Hyper-V richiede la tua attenzione',
+            ],
+            'portal' => [
+                'registration_pending' => 'Qualcuno è in attesa di essere ammesso al portale',
             ],
             'reply_template' => [
                 'suggested' => 'È stato proposto un modello di risposta per tutti',
@@ -747,6 +778,8 @@ return [
                 'expiring' => 'Un dominio di cui sono proprietario si avvicina alla scadenza',
                 'ssl_expiring' => 'Un certificato su un dominio di cui sono proprietario si avvicina alla scadenza',
                 'changed' => 'Cambiano name server, registrar, blocchi o record di posta di un dominio di cui sono proprietario',
+                'finding_review_due' => 'Un risultato di sicurezza accettato su un dominio di cui sono proprietario raggiunge la data di revisione',
+                'certificate_issued' => 'Certificate Transparency trova un certificato per un nuovo nome host, o da un nuovo emittente, su un dominio di cui sono proprietario (esclusi i rinnovi ordinari)',
             ],
             'api' => [
                 'security' => 'Una API key scarica molti documenti, raggiunge il suo limite, oppure viene usata da un nuovo indirizzo o da dove o quando non è consentito (amministratori)',
@@ -777,16 +810,23 @@ return [
                 'low_stock' => 'Un consumabile scende al suo punto di riordino (chi viene avvisato si sceglie in Asset -> Impostazioni -> Consumabili)',
             ],
             'knowledge' => [
+                'review_due' => 'Gli articoli della knowledge base di cui sono proprietario sono da rivedere o in ritardo (quando i promemoria sono attivi in Knowledge -> Impostazioni -> Revisioni)',
                 'feedback' => 'Un lettore dice che un articolo di cui sono proprietario non lo ha aiutato, con un commento, o lo segnala come obsoleto',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Una richiesta del catalogo raggiunge un passaggio di approvazione che decido io (come approvatore, o come membro del team che approva)',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Un ordine d\'acquisto arriva a un passaggio di approvazione che decido io',
+                'decided' => 'Un ordine d\'acquisto che ho inviato in approvazione, o registrato, viene approvato, restituito per correzioni o rifiutato',
             ],
             'storage' => [
                 'changed' => 'Il luogo in cui sono conservati i file archiviati cambia, o uno spostamento tra posizioni di archiviazione inizia o finisce (amministratori)',
             ],
             'access' => [
                 'change_failed' => 'Aggiungere qualcuno a un gruppo, o toglierlo, non riesce per un servizio di accesso (chi gestisce i servizi di accesso e chi ha fatto la richiesta)',
+                'given' => 'Qualcuno ha chiesto un accesso per me ed è stato concesso (portale)',
+                'emergency_add' => 'Qualcuno viene aggiunto d\'emergenza a un servizio di accesso di cui sono proprietario, senza la richiesta approvata necessaria (portale)',
             ],
             'problem' => [
                 'resolved' => 'Un problema viene risolto mentre vi sono collegati ticket aperti su cui lavoro (una volta per problema)',
@@ -794,11 +834,33 @@ return [
             'hyperv' => [
                 'collector' => 'Un collettore Hyper-V smette di inviare dati, oppure lo storage di un cluster non può essere letto (chi gestisce le connessioni Hyper-V)',
             ],
+            'portal' => [
+                'registration_pending' => 'Qualcuno si registra al portale da un dominio non approvato e attende di essere ammesso (amministratori)',
+            ],
             'reply_template' => [
                 'suggested' => 'Un analista propone uno dei suoi modelli di risposta per tutti (chi gestisce i modelli di risposta condivisi)',
                 'decided' => 'Un modello di risposta che ho proposto per tutti viene accettato o rifiutato',
             ],
         ],
+    ],
+    'company_overrides' => [
+        'add_placeholder' => 'Dai a un\'azienda una sua impostazione - digita il nome',
+        'add' => 'Aggiungi',
+        'remove' => 'Rimuovi',
+        'others' => 'Ogni altra azienda ({n}) segue l\'impostazione qui sopra.',
+        'none' => 'Ogni azienda segue l\'impostazione qui sopra.',
+        'not_found' => 'Nessuna azienda con questo nome, oppure ha già una sua impostazione.',
+    ],
+    'history' => [
+        'title' => 'Cronologia',
+        'filter' => 'Mostra un solo tipo di modifica',
+        'all' => 'Tutti ({n})',
+        'nobody' => 'Non è una persona',
+        'none' => 'Ancora nulla di registrato.',
+        'before' => 'Prima',
+        'after' => 'Dopo',
+        'empty_text' => '(vuoto)',
+        'as_now' => 'com\'è adesso - le modifiche precedenti non sono state conservate',
     ],
     'account' => [
         'mail_check' => 'Controlla nuove email',
@@ -807,6 +869,28 @@ return [
         'change_password' => 'Cambia password',
         'mfa' => 'Autenticazione multifattore',
         'trusted_device' => 'Dispositivo attendibile',
+        'devices' => 'Dispositivi connessi',
+        'devices_title' => 'Dispositivi connessi',
+        'devices_intro' => 'Ogni browser su cui hai effettuato l\'accesso. Disconnettine uno e gli verrà chiesto di accedere di nuovo al prossimo clic - ovunque si trovi.',
+        'devices_meta' => '{ip} - accesso {signed_in} - ultima attività {last_seen}',
+        'devices_kept' => 'Resta connesso fino al {until}',
+        'devices_kept_title' => '"Resta connesso" era selezionato qui: accede di nuovo da solo fino a quella data, a meno che tu non lo disconnetta.',
+        'devices_sign_out' => 'Esci',
+        'devices_sign_out_others' => 'Esci da tutti gli altri dispositivi',
+        'devices_others_title' => 'Uscire da tutti gli altri dispositivi?',
+        'devices_others_msg' => 'A ogni altro browser verrà chiesto di accedere di nuovo al prossimo clic e nessuno resterà connesso. Questo resta connesso.',
+        'devices_done' => 'Disconnesso.',
+        'devices_none' => 'Nessun altro dispositivo.',
+        'admin_devices_heading' => 'Dispositivi connessi',
+        'admin_devices_help' => 'Ogni browser su cui questo analista ha effettuato l\'accesso. Disconnetterne uno gli chiede di accedere di nuovo al prossimo clic e termina il suo "Resta connesso".',
+        'admin_devices_sign_out_all' => 'Disconnetti ovunque',
+        'admin_devices_none' => 'Non connesso da nessuna parte.',
+        'admin_devices_all_title' => 'Disconnettere questo analista ovunque?',
+        'admin_devices_all_msg' => 'A ogni browser su cui ha effettuato l\'accesso verrà chiesto di accedere di nuovo al prossimo clic e nessuno resterà connesso.',
+        'kept_this' => 'Questo dispositivo',
+        'kept_browser_on' => '{browser} su {os}',
+        'kept_unknown' => 'Browser sconosciuto',
+        'kept_failed' => 'Impossibile caricare l\'elenco. Riprova.',
         'portal' => 'Portale self-service',
         'logout' => 'Esci',
         'logout_confirm' => 'Sei sicuro di voler uscire?',
@@ -919,6 +1003,13 @@ return [
         'cancel' => 'Annulla',
         'failed' => 'Non ha funzionato.',
     ],
+    'po_panel' => [
+        'title' => 'Ordini d\'acquisto',
+        'none' => 'Ancora nessun ordine d\'acquisto.',
+        'spent' => 'Speso finora: {spent}',
+        'spent_of' => 'Speso finora: {spent} su {value}',
+        'pill_tip' => 'Ordine d\'acquisto: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Quel record non può essere mostrato qui.',
         'status' => 'Stato',
@@ -948,6 +1039,10 @@ return [
         'registrar' => 'Registrar',
         'owner' => 'Proprietario',
         'certificate' => 'Il certificato scade',
+        'po_party' => 'Da / a',
+        'their_ref' => 'Loro numero',
+        'po_date' => 'Data dell\'ordine',
+        'total' => 'Totale',
         'health' => 'Stato di salute',
         'starts' => 'Inizio',
         'target_end' => 'Fine prevista',

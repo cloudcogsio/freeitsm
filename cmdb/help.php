@@ -46,7 +46,7 @@ $translationNamespaces = ['common', 'cmdb'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('cmdb', t('cmdb.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -431,6 +431,8 @@ $translationNamespaces = ['common', 'cmdb'];
 
                     <p><?php echo t('cmdb.help.relationships_body2'); ?></p>
                     <p><?php echo t('cmdb.help.relationships_redundancy'); ?></p>
+                    <p><?php echo t('cmdb.help.relationships_supply'); /* GH #523 */ ?></p>
+                    <p><?php echo t('cmdb.help.relationships_these_failed'); /* GH #523 */ ?></p>
 
                     <div class="help-note">
                         <?php echo t('cmdb.help.relationships_tip'); ?>

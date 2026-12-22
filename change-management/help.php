@@ -28,7 +28,7 @@ $translationNamespaces = ['common', 'change-management'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('changes', t('change-management.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=93">
     <link rel="stylesheet" href="../assets/css/change-management.css?v=20">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
@@ -89,6 +89,10 @@ $translationNamespaces = ['common', 'change-management'];
             <a href="#evidence" class="help-nav-link" data-section="evidence">
                 <span class="help-nav-num">9</span>
                 <?php echo htmlspecialchars(t('change-management.help.nav_evidence')); ?>
+            </a>
+            <a href="#checklists" class="help-nav-link" data-section="checklists">
+                <span class="help-nav-num">10</span>
+                <?php echo htmlspecialchars(t('change-management.help.nav_checklists')); ?>
             </a>
         </div>
 
@@ -440,6 +444,22 @@ $translationNamespaces = ['common', 'change-management'];
                         <?php foreach (['record', 'rounds', 'history', 'export', 'templates', 'access'] as $ev): ?>
                         <div class="help-card row">
                             <div><strong><?php echo htmlspecialchars(t('change-management.help.ev_' . $ev)); ?></strong><br><?php echo htmlspecialchars(t('change-management.help.ev_' . $ev . '_desc')); ?></div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <!-- Section 10: Checklists (GH #558) -->
+                <div class="help-section" id="checklists">
+                    <div class="help-section-header">
+                        <span class="help-section-num">10</span>
+                        <h3><?php echo htmlspecialchars(t('change-management.help.chk_heading')); ?></h3>
+                    </div>
+                    <p><?php echo htmlspecialchars(t('change-management.help.chk_intro')); ?></p>
+                    <div class="help-cards">
+                        <?php foreach (['attach', 'answer', 'template', 'complete', 'record'] as $ck): ?>
+                        <div class="help-card row">
+                            <div><strong><?php echo htmlspecialchars(t('change-management.help.chk_' . $ck)); ?></strong><br><?php echo htmlspecialchars(t('change-management.help.chk_' . $ck . '_desc')); ?></div>
                         </div>
                         <?php endforeach; ?>
                     </div>

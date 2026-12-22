@@ -768,6 +768,8 @@ function renderChangeDetail() {
 
     // Projects (3.2.0): the projects this change is part of.
     if (window.CHG_SHOW_PROJECTS) html += '<div id="changeProjects" class="chg-projects"></div>';
+    // Purchase orders (7.0.0): the POs bought for this change, linked from the PO's own page.
+    if (window.CHG_SHOW_POS) html += '<div id="changePurchaseOrders" class="chg-projects"></div>';
 
     // Detail sections — only include visible fields
     let sections = '';
@@ -789,6 +791,10 @@ function renderChangeDetail() {
     if (v('pir') && c.status_stage === 'done' && (c.pir_was_successful !== null || c.pir_actual_start || c.pir_lessons_learned)) {
         html += renderPirDetail(c);
     }
+
+    // GH #558: checklists on the change - filled by ChangeChecklists.mount() below;
+    // it stays hidden until the tables exist (Database Verification).
+    if (window.ChangeChecklists) html += '<div class="detail-section chg-chk-section" id="chgChecklists" hidden></div>';
 
     // Attachments
     if (v('attachments') && c.attachments && c.attachments.length) {
@@ -817,6 +823,8 @@ function renderChangeDetail() {
     html += renderLinkedIncidents(c);
     // GH #509: the CIs it touches - filled in by loadChangeCis() once the view is drawn.
     if (window.CHG_SHOW_CMDB) html += '<div class="linked-incidents-section" id="cmCisSection"></div>';
+    // GH #556: the tasks linked to the change - drawn by loadChangeTasks(), hidden when there are none.
+    if (window.CHG_SHOW_TASKS) html += '<div class="linked-incidents-section" id="chgTasks" hidden></div>';
     html += renderChangeAnnouncements(c);
 
     // Activity section (comments + audit trail)
@@ -837,7 +845,10 @@ function renderChangeDetail() {
 
     document.getElementById('changeDetailContent').innerHTML = html;
     if (window.CHG_SHOW_PROJECTS && window.ProjectLinks) ProjectLinks.mount(document.getElementById('changeProjects'), { kind: 'change', id: c.id, base: window.CHG_BASE });
+    if (window.CHG_SHOW_POS && window.PoLinks) PoLinks.mount(document.getElementById('changePurchaseOrders'), { kind: 'change', id: c.id, base: window.CHG_BASE, hideEmpty: true });
     if (window.CHG_SHOW_CMDB) loadChangeCis();   // GH #509
+    if (window.CHG_SHOW_TASKS) loadChangeTasks(c.id);   // GH #556
+    if (window.ChangeChecklists) ChangeChecklists.mount(document.getElementById('chgChecklists'), { changeId: c.id });   // GH #558
 
     // Attached documents (discussion #76). Mounted, not re-pointed: this content
     // is rebuilt for every change, so the previous element is already gone.
@@ -897,6 +908,42 @@ function renderLinkedIncidents(c) {
             </table>
         </div>
     `;
+}
+
+/* ---------- Tasks linked to the change (GH #556) ---------- */
+
+/**
+ * The tasks linked to the change (tasks.change_id) - each opens in the shared task
+ * panel (assets/js/task-side-panel.js), on this page; a save there redraws this list,
+ * so a task's status and its subtask progress move without a reload. Hidden when the
+ * change has no tasks; only for analysts with Tasks (CHG_SHOW_TASKS).
+ */
+async function loadChangeTasks(changeId) {
+    const box = document.getElementById('chgTasks');
+    if (!box) return;
+    let tasks = [];
+    try {
+        const d = await fetch(window.CHG_BASE + 'api/tasks/list.php?filter=change&change_id=' + encodeURIComponent(changeId) + '&archived=include').then(r => r.json());
+        tasks = d.success ? (d.tasks || []) : [];
+    } catch (e) { tasks = []; }
+    if (!currentChange || currentChange.id !== changeId || !document.getElementById('chgTasks')) return;   // moved on meanwhile
+    box.hidden = !tasks.length;
+    if (!tasks.length) { box.innerHTML = ''; return; }
+    const rows = tasks.map(t => {
+        const sub = t.subtasks && t.subtasks.total ? window.t('change-management.detail.task_progress', { done: t.subtasks.done, total: t.subtasks.total }) : '';
+        return `<tr class="${Number(t.status_is_closed) ? 'chg-task-done' : ''}">
+            <td><a href="${escapeHtml(window.CHG_BASE + 'tasks/?task=' + t.id)}">${escapeHtml(t.title)}</a></td>
+            <td>${t.status ? `<span class="chg-task-status"${t.status_colour ? ` style="border-color:${escapeHtml(t.status_colour)}"` : ''}>${escapeHtml(t.status)}</span>` : ''}</td>
+            <td>${escapeHtml(sub)}</td>
+            <td>${escapeHtml(t.analyst_name || t.team_name || '')}</td>
+        </tr>`;
+    }).join('');
+    box.innerHTML = `<div class="linked-incidents-head"><h3>${escapeHtml(window.t('change-management.detail.tasks_heading', { count: tasks.length }))}</h3></div>
+        <table class="linked-incidents-table"><tbody>${rows}</tbody></table>`;
+    if (window.TaskSidePanel) {
+        const reload = () => loadChangeTasks(changeId);
+        TaskSidePanel.attach(box, { onChanged: reload, onClosed: (id, changed) => { if (changed) reload(); } });
+    }
 }
 
 /* ---------- Configuration items (GH #509) ---------- */
@@ -1226,6 +1273,8 @@ function renderPirDetail(c) {
     if (c.pir_follow_up) {
         html += `<div class="pir-text-block"><strong>${window.t('change-management.pir.follow_up')}</strong><p>${escapeHtml(c.pir_follow_up)}</p></div>`;
     }
+    // GH #558: the checklists' summary - filled by change-checklists.js once they load.
+    html += '<div class="pir-text-block" id="pirChecklistSummary" hidden></div>';
 
     html += '</div>';
     return html;
@@ -1323,6 +1372,18 @@ function renderActivityTimeline(timeline, container) {
                     });
                 if (field && revId && currentChange) {
                     description += ` <button type="button" class="timeline-view-link" onclick="openRevisionViewer(${currentChange.id}, '${field}', ${revId})">${escapeHtml(window.t('change-management.revisions.view'))}</button>`;
+                }
+            } else if (entry.action_type === 'checklist') {
+                // GH #558: field_name is the checklist's title; new_value the step's answer.
+                const title = `<strong>${escapeHtml(entry.field_name || '')}</strong>`;
+                if (entry.new_value && entry.new_value.indexOf('Checklist attached') === 0) {
+                    description = window.t('change-management.checklists.timeline_attached', { title });
+                } else if (!entry.new_value && entry.old_value === 'Checklist') {
+                    description = window.t('change-management.checklists.timeline_removed', { title });
+                } else {
+                    description = window.t('change-management.checklists.timeline_answer', {
+                        title, answer: `<span class="new-val">${escapeHtml(entry.new_value || '')}</span>`
+                    });
                 }
             } else if (entry.action_type === 'evidence_export') {
                 description = escapeHtml(window.t('change-management.timeline.exported_evidence'));
@@ -3237,6 +3298,12 @@ function buildPdfContent() {
     if (c.attachments && c.attachments.length) {
         html += `<h3 style="color: #00897b; border-bottom: 1px solid #ddd; padding-bottom: 5px; margin-top: var(--space-5, 20px);">${escapeHtml(window.t('change-management.detail.attachments', { count: c.attachments.length }))}</h3>`
             + `<ul style="margin: 6px 0 0 18px; padding: 0;">${c.attachments.map(a => `<li>${escapeHtml(a.file_name || a.filename || a.name || '')}</li>`).join('')}</ul>`;
+    }
+    // GH #558: the checklists as they are on screen - every answer, comment and who answered
+    // (the buttons and the attach picker go with the cleanup below).
+    const chk = document.getElementById('chgChecklists');
+    if (chk && !chk.hidden && chk.querySelector('.chg-chk')) {
+        html += `<div class="chg-chk-section" style="margin-top: var(--space-5, 20px);">${chk.innerHTML}</div>`;
     }
     // The activity history as it is on screen (loaded with the change).
     const timeline = document.getElementById('activityTimeline');

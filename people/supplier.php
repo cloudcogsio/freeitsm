@@ -77,6 +77,7 @@ $sections = $data['sections'] ?? [];
                         $f('status', $sup['status']);
                         $f('reg_number', $sup['reg_number']);
                         $f('vat_number', $sup['vat_number']);
+                        $f('customer_number', $sup['customer_number'] ?? null);   // #601: the number they know us by
                         $f('address', $sup['address'] ? implode('', array_map(fn($l) => '<div>' . pplE($l) . '</div>', $sup['address'])) : null, true);
                         ?>
                     </dl>
@@ -113,6 +114,7 @@ $sections = $data['sections'] ?? [];
                 if (isset($sections['assets']))    echo pplSectionAssets($sections['assets'], false, t('people.supplier.assets'));
                 if (isset($sections['domains']))   echo pplSectionDomains($sections['domains'], false, t('people.supplier.domains'));
                 if (isset($sections['tasks']))     echo pplSectionContractorTasks($sections['tasks'], false);
+                if (isset($sections['purchase_orders'])) echo pplSectionPurchaseOrders($sections['purchase_orders']);
                 ?>
             </div>
         </div>

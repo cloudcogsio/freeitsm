@@ -92,6 +92,11 @@ return [
         'report_packs'     => 'report packs',
         'training_due'     => 'training due',
         'access_overview'  => 'access reviews and leavers',
+        'search_purchase_orders' => 'purchase orders',
+        'get_purchase_order'     => 'the purchase order',
+        'purchase_order_spend'   => 'purchase order spend',
+        'purchase_orders_waiting_for_me' => 'purchase orders waiting for your approval',   // 7.0.0
+        'purchase_order_budgets' => 'purchase order budgets',   // 7.0.0 stage 3
         'find_file'        => 'Files',
         'search_wiki'      => 'the Engineering wiki',
         'job_run'          => 'background job runs',

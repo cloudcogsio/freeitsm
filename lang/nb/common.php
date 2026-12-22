@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Kilde',
+    'task_panel' => [
+        'title' => 'Oppgave',
+        'open_in_tasks' => 'Åpne i Oppgaver',
+        'close' => 'Lukk',
+        'not_loaded' => 'Oppgaven kunne ikke åpnes her - du har kanskje ikke tilgang til den.',
+    ],
     'phone_dial' => [
         'call' => 'Ring',
         'call_title' => 'Ring {number}',
@@ -123,6 +129,7 @@ return [
         'api_key_optional_help' => 'Valgfritt. La stå tomt hvis serveren ikke trenger noen nøkkel. Lagres kryptert.',
         'api_key_clear' => 'Fjern den lagrede nøkkelen',
         'test_tools_supported' => 'Verktøykall fungerer med denne modellen, så alle AI-funksjoner kan bruke den.',
+        'test_thinking' => 'Denne modellen tenker før den svarer. Den brukte opp testens lille budsjett på tenking, så FreeITSM spurte på nytt med mer plass - noe alle funksjoner gjør av seg selv. Det fungerer, men hvert svar koster flere tokens og tar lengre tid.',
         'test_tools_not_used' => 'Modellen svarte, men kalte ikke testverktøyet. War room-boten og Prosjekt-assistenten trenger verktøykall og fungerer kanskje dårlig med den.',
         'test_tools_unsupported' => 'Verktøykall fungerte ikke med denne modellen. Alt annet kan bruke den, men war room-boten og Prosjekt-assistenten trenger verktøykall.',
         'model' => 'Modell',
@@ -216,6 +223,7 @@ return [
         'type_person' => 'Person',
         'type_company' => 'Selskap',
         'type_supplier' => 'Leverandør',
+        'type_purchase_order' => 'Innkjøpsordre',
         'type_supplier_contact' => 'Leverandørkontakt',
         'type_ci' => 'Konfig.element',
         'type_asset' => 'Ressurs',
@@ -231,6 +239,7 @@ return [
         'group_company' => 'Selskaper',
         'group_supplier' => 'Leverandører',
         'group_supplier_contact' => 'Leverandørkontakter',
+        'group_purchase_order' => 'Innkjøpsordrer',
         'group_asset' => 'Ressurser',
         'group_ci' => 'Konfigurasjonselementer',
         'group_document' => 'Dokumenter',
@@ -252,6 +261,8 @@ return [
         'tab_modules' => 'Moduler',
         'form_approvals' => 'Skjemagodkjenninger',
         'tab_recent' => 'Nylige',
+        'tab_links' => 'Lenker',
+        'link_opens' => '{name} - åpnes i en ny fane',
         'trail_search' => 'Søk i sporet ditt',
         'trail_loading' => 'Laster…',
         'trail_empty' => 'Poster du åpner vises her, gruppert etter modulen du var i.',
@@ -311,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Kontrakter',
             'description' => 'Håndter leverandører, kontakter og kontrakter',
+        ],
+        'purchase-orders' => [
+            'name' => 'Innkjøpsordrer',
+            'description' => 'Registrer, følg opp og finn innkjøpsordrer du mottar eller utsteder, med tilhørende dokumenter',
         ],
         'domains' => [
             'name' => 'Domener',
@@ -558,6 +573,8 @@ return [
     'live' => [
         'updated' => 'Oppdatert av noen andre akkurat nå.',
         'refresh' => 'Oppdater',
+        'signed_out' => 'Du er logget ut, så denne siden har sluttet å oppdatere seg.',
+        'sign_in' => 'Logg inn',
     ],
     'notifications' => [
         'title' => 'Varsler',
@@ -579,6 +596,8 @@ return [
         'desktop_more' => 'Og {n} nye varsler til',
         'loading' => 'Laster…',
         'load_failed' => 'Kunne ikke laste varsler.',
+        'jump_end' => 'Gå til slutten',
+        'jump_top' => 'Tilbake til toppen',
         'someone' => 'Noen',
         'actor_workflow' => 'arbeidsflyten «{name}»',
         'actor_system' => 'FreeITSM',
@@ -666,6 +685,8 @@ return [
                 'expiring' => 'Et domene du eier, skal fornyes',
                 'ssl_expiring' => 'Et sertifikat på domenet ditt utløper snart',
                 'changed' => 'Noe er endret på et domene du eier',
+                'finding_review_due' => 'Et godtatt funn på domenet ditt skal gjennomgås',
+                'certificate_issued' => 'Det er utstedt et sertifikat med et nytt vertsnavn eller en ny utsteder for domenet ditt',
             ],
             'api' => [
                 'security' => 'En API-nøkkel trenger oppmerksomheten din',
@@ -696,22 +717,32 @@ return [
                 'low_stock' => 'Snart tomt - på tide å bestille på nytt',
             ],
             'knowledge' => [
+                'review_due' => 'Kunnskapsartikler skal gjennomgås',
                 'feedback' => 'Tilbakemelding på en artikkel du eier',
             ],
             'catalogue_request' => [
                 'awaiting' => 'En bestilling venter på din godkjenning',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'En innkjøpsordre venter på godkjenningen din',
+                'decided' => 'En innkjøpsordre du sendte er avgjort',
             ],
             'storage' => [
                 'changed' => 'Hvor lagrede filer oppbevares, er endret',
             ],
             'access' => [
                 'change_failed' => 'En tilgangsendring mislyktes',
+                'given' => 'Du har fått tilgang',
+                'emergency_add' => 'Noen ble lagt til i en tjeneste du eier, som et nødtillegg',
             ],
             'problem' => [
                 'resolved' => 'Et problem knyttet til sakene dine ble løst',
             ],
             'hyperv' => [
                 'collector' => 'En Hyper-V-innsamler trenger oppmerksomheten din',
+            ],
+            'portal' => [
+                'registration_pending' => 'Noen venter på å bli sluppet inn i portalen',
             ],
             'reply_template' => [
                 'suggested' => 'En svarmal er foreslått for alle',
@@ -747,6 +778,8 @@ return [
                 'expiring' => 'Et domene jeg eier, nærmer seg utløpsdatoen',
                 'ssl_expiring' => 'Et sertifikat på et domene jeg eier, nærmer seg utløp',
                 'changed' => 'Navneservere, registrar, låser eller e-postoppføringer endres på et domene jeg eier',
+                'finding_review_due' => 'Et godtatt sikkerhetsfunn på et domene jeg eier, når gjennomgangsdatoen',
+                'certificate_issued' => 'Certificate Transparency finner et sertifikat for et nytt vertsnavn, eller fra en ny utsteder, på et domene jeg eier (ikke vanlige fornyelser)',
             ],
             'api' => [
                 'security' => 'En API-nøkkel laster ned mange dokumenter, når grensen sin, eller brukes fra en ny adresse eller et sted eller tidspunkt den ikke skal (administratorer)',
@@ -777,16 +810,23 @@ return [
                 'low_stock' => 'Et forbruksmateriell faller til bestillingspunktet (hvem som varsles, velges i Ressurser -> Innstillinger -> Forbruksmateriell)',
             ],
             'knowledge' => [
+                'review_due' => 'Kunnskapsartikler jeg eier skal gjennomgås eller er forfalt til gjennomgang (når påminnelser er slått på under Kunnskap -> Innstillinger -> Gjennomganger)',
                 'feedback' => 'En leser sier at en artikkel jeg eier ikke hjalp, med en kommentar, eller melder den som utdatert',
             ],
             'catalogue_request' => [
                 'awaiting' => 'En katalogbestilling når et godkjenningstrinn jeg avgjør (som godkjenner, eller som medlem av godkjenningsteamet)',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'En innkjøpsordre når et godkjenningstrinn jeg avgjør',
+                'decided' => 'En innkjøpsordre jeg sendte til godkjenning, eller registrerte, er godkjent, sendt tilbake for rettinger eller avvist',
             ],
             'storage' => [
                 'changed' => 'Hvor lagrede filer oppbevares endres, eller en flytting mellom lagringssteder starter eller slutter (administratorer)',
             ],
             'access' => [
                 'change_failed' => 'Å legge noen til i en gruppe, eller ta dem ut, mislykkes for en tilgangstjeneste (de som administrerer tilgangstjenester, og den som ba om det)',
+                'given' => 'Noen ba om tilgang for meg, og den er gitt (portal)',
+                'emergency_add' => 'Noen legges til i en tilgangstjeneste jeg eier som et nødtillegg, uten den godkjente bestillingen som kreves (portal)',
             ],
             'problem' => [
                 'resolved' => 'Et problem blir løst mens åpne saker jeg jobber med er knyttet til det (én gang per problem)',
@@ -794,11 +834,33 @@ return [
             'hyperv' => [
                 'collector' => 'En Hyper-V-innsamler slutter å rapportere, eller lagringen i en klynge kan ikke leses (de som administrerer Hyper-V-tilkoblinger)',
             ],
+            'portal' => [
+                'registration_pending' => 'Noen registrerer seg i portalen fra et domene ingen har godkjent og venter på å bli sluppet inn (administratorer)',
+            ],
             'reply_template' => [
                 'suggested' => 'En analytiker foreslår en av sine egne svarmaler for alle (de som administrerer de delte svarmalene)',
                 'decided' => 'En svarmal jeg har foreslått for alle, blir godtatt eller avslått',
             ],
         ],
+    ],
+    'company_overrides' => [
+        'add_placeholder' => 'Gi et selskap sin egen innstilling - skriv navnet',
+        'add' => 'Legg til',
+        'remove' => 'Fjern',
+        'others' => 'Alle andre selskaper ({n}) følger innstillingen ovenfor.',
+        'none' => 'Alle selskaper følger innstillingen ovenfor.',
+        'not_found' => 'Ingen selskap med det navnet, eller det har allerede sin egen innstilling.',
+    ],
+    'history' => [
+        'title' => 'Historikk',
+        'filter' => 'Vis én type endring',
+        'all' => 'Alle ({n})',
+        'nobody' => 'Ikke en person',
+        'none' => 'Ingenting registrert ennå.',
+        'before' => 'Før',
+        'after' => 'Etter',
+        'empty_text' => '(tom)',
+        'as_now' => 'slik det er nå - tidligere endringer ble ikke bevart',
     ],
     'account' => [
         'mail_check' => 'Se etter ny e-post',
@@ -807,6 +869,28 @@ return [
         'change_password' => 'Bytt passord',
         'mfa' => 'Tofaktorpålogging',
         'trusted_device' => 'Klarert enhet',
+        'devices' => 'Påloggede enheter',
+        'devices_title' => 'Påloggede enheter',
+        'devices_intro' => 'Hver nettleser du er pålogget på. Logg ut én, så blir den bedt om å logge inn igjen ved neste klikk - uansett hvor den er.',
+        'devices_meta' => '{ip} - pålogget {signed_in} - sist aktiv {last_seen}',
+        'devices_kept' => 'Holdes pålogget til {until}',
+        'devices_kept_title' => 'Hold meg pålogget var avkrysset her: den logger seg inn igjen av seg selv til da, med mindre du logger den ut.',
+        'devices_sign_out' => 'Logg ut',
+        'devices_sign_out_others' => 'Logg ut av alle andre enheter',
+        'devices_others_title' => 'Logge ut av alle andre enheter?',
+        'devices_others_msg' => 'Alle andre nettlesere blir bedt om å logge inn igjen ved neste klikk, og ingen av dem holdes lenger pålogget. Denne forblir pålogget.',
+        'devices_done' => 'Utlogget.',
+        'devices_none' => 'Ingen andre enheter.',
+        'admin_devices_heading' => 'Påloggede enheter',
+        'admin_devices_help' => 'Hver nettleser denne analytikeren er pålogget på. Hvis du logger ut én, blir den bedt om å logge inn igjen ved neste klikk, og Hold meg pålogget avsluttes.',
+        'admin_devices_sign_out_all' => 'Logg ut overalt',
+        'admin_devices_none' => 'Ikke pålogget noe sted.',
+        'admin_devices_all_title' => 'Logge denne analytikeren ut overalt?',
+        'admin_devices_all_msg' => 'Alle nettlesere de er pålogget på blir bedt om å logge inn igjen ved neste klikk, og ingen av dem holdes lenger pålogget.',
+        'kept_this' => 'Denne enheten',
+        'kept_browser_on' => '{browser} på {os}',
+        'kept_unknown' => 'Ukjent nettleser',
+        'kept_failed' => 'Kunne ikke laste listen. Prøv igjen.',
         'portal' => 'Selvbetjeningsportal',
         'logout' => 'Logg ut',
         'logout_confirm' => 'Er du sikker på at du vil logge ut?',
@@ -919,6 +1003,13 @@ return [
         'cancel' => 'Avbryt',
         'failed' => 'Det fungerte ikke.',
     ],
+    'po_panel' => [
+        'title' => 'Innkjøpsordrer',
+        'none' => 'Ingen innkjøpsordrer ennå.',
+        'spent' => 'Brukt så langt: {spent}',
+        'spent_of' => 'Brukt så langt: {spent} av {value}',
+        'pill_tip' => 'Innkjøpsordre: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Den posten kan ikke vises her.',
         'status' => 'Status',
@@ -948,6 +1039,10 @@ return [
         'registrar' => 'Registrar',
         'owner' => 'Eier',
         'certificate' => 'Sertifikatet utløper',
+        'po_party' => 'Fra / til',
+        'their_ref' => 'Deres nummer',
+        'po_date' => 'Ordredato',
+        'total' => 'Totalt',
         'health' => 'Tilstand',
         'starts' => 'Starter',
         'target_end' => 'Planlagt slutt',

@@ -36,9 +36,9 @@ $L = fn(string $k, array $p = []) => htmlspecialchars(t('access.leavers.' . $k, 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('access', t('access.nav.leavers'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=2">
+    <link rel="stylesheet" href="../assets/css/forms-access-services.css?v=4">
     <link rel="stylesheet" href="../assets/css/access.css?v=18">
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -50,10 +50,12 @@ $L = fn(string $k, array $p = []) => htmlspecialchars(t('access.leavers.' . $k, 
 </head>
 <body class="access-page" data-mobile-module="access">
     <?php include 'includes/header.php'; ?>
+    <?php /* The action row carries the title; nothing is created here, so no New (UI-Style-Guide section 2). */
+          require_once __DIR__ . '/../includes/action_row.php';
+          renderActionRow(t('access.leavers.heading')); ?>
 
     <div class="container access-container">
         <div class="tab-content active" id="access_leavers-page">
-            <div class="section-header"><h2><?php echo $L('heading'); ?></h2></div>
             <p class="asv-intro"><?php echo $L('intro'); ?></p>
             <table class="settings-table" id="alvTable" hidden>
                 <thead><tr>

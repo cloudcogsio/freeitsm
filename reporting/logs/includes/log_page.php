@@ -51,7 +51,7 @@ $translationNamespaces = ['common', 'reporting'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('reporting', $logTitle)); ?></title>
-    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/theme.css?v=32">
     <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="<?php echo $path_prefix; ?>assets/css/action-row.css?v=6">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -187,7 +187,9 @@ $translationNamespaces = ['common', 'reporting'];
         }
 
         /* A portal sign-in in the login history (includes/portal_login_guard.php). */
-        .log-portal { margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-size: var(--font-size-xs, 11px); font-weight: 600;
+        /* GH #586: why a sign-in was refused, under its status. */
+        .log-reason { margin-top: var(--space-1, 4px); font-size: var(--font-size-sm, 12px); color: var(--text-muted, #666); }
+        .log-portal { white-space: nowrap; display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 3px; font-size: var(--font-size-xs, 11px); font-weight: 600;
                       background: var(--info-bg, #e8f0fe); color: var(--info-text, #1e3a8a); }
 
         .log-status {
@@ -682,11 +684,12 @@ $translationNamespaces = ['common', 'reporting'];
                         ${logs.map((log, index) => `
                             <tr onclick="showLogJson(${index})" title="${escapeHtml(t('reporting.logs.row_title'))}">
                                 <td class="log-datetime">${formatDateTime(log.created_datetime)}</td>
-                                <td><strong>${escapeHtml(log.details?.username || t('reporting.logs.unknown'))}</strong>${log.details?.portal ? ' <span class="log-portal">' + escapeHtml(t('reporting.logs.portal_tag')) + '</span>' : ''}</td>
+                                <td><strong>${escapeHtml(log.details?.username || t('reporting.logs.unknown'))}</strong>${log.details?.portal ? ' <span class="log-portal">' + escapeHtml(t('reporting.logs.portal_tag')) + '</span>' : ''}${log.details?.method === 'sso' ? ' <span class="log-portal">' + escapeHtml(log.details?.provider ? t('reporting.logs.sso_tag_provider', { provider: log.details.provider }) : t('reporting.logs.sso_tag')) + '</span>' : ''}</td>
                                 <td>
                                     <span class="log-status ${log.details?.success ? 'success' : 'failed'}">
                                         ${log.details?.success ? escapeHtml(t('reporting.logs.status_success')) : escapeHtml(t('reporting.logs.status_failed'))}
                                     </span>
+                                    ${log.details?.reason ? '<div class="log-reason">' + escapeHtml(log.details.reason) + '</div>' : ''}
                                 </td>
                                 <td class="log-details"><code>${escapeHtml(log.details?.ip_address || '-')}</code></td>
                                 <td class="log-details" style="word-break: break-word;">${escapeHtml(log.details?.user_agent || '-')}</td>

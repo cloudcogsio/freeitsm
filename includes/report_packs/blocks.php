@@ -34,6 +34,7 @@ require_once __DIR__ . '/../money.php';   // GH #189: licence costs in the reade
 require_once __DIR__ . '/blocks_tickets.php';
 require_once __DIR__ . '/blocks_status.php';
 require_once __DIR__ . '/blocks_software.php';
+require_once __DIR__ . '/blocks_purchase_orders.php';   // 7.0.0 PO stage 2
 require_once __DIR__ . '/blocks_assets.php';
 require_once __DIR__ . '/blocks_projects.php';
 require_once __DIR__ . '/blocks_changes.php';   // Change Management
@@ -90,6 +91,18 @@ function rpOptBool(string $label, bool $default): array
 function rpOptMulti(string $label, string $source): array
 {
     return ['type' => 'multi', 'label' => $label, 'source' => $source, 'default' => []];
+}
+/**
+ * 7.1: the two cost centre options every Purchase orders block has - which POs (every one, the
+ * ticked cost centres and those beneath them, or only those with no cost centre) and the ticks.
+ * rpPoCostCentreClause() (blocks_purchase_orders.php) applies them.
+ */
+function rpPoCostCentreOpts(): array
+{
+    return [
+        'cc_mode'      => rpOptSelect(t('reporting.packs.po.opt_cc_mode'), ['all' => t('reporting.packs.po.cc_all'), 'chosen' => t('reporting.packs.po.cc_chosen'), 'none' => t('reporting.packs.po.cc_none')], 'all'),
+        'cost_centres' => rpOptMulti(t('reporting.packs.po.opt_cost_centres'), 'cost_centres'),
+    ];
 }
 /**
  * The chart-type option for a block, offering every chart type with $default selected.
@@ -234,6 +247,28 @@ function rpHandlers(): array
             'opts' => [
                 'renewing' => rpOptBool(t('reporting.packs.opt.renewing_only'), false),
             ],
+        ],
+
+        // ── Purchase orders (7.0.0) ─────────────────────────────────────
+        'po.kpis' => [
+            'module' => 'purchase-orders', 'kind' => 'kpi', 'fn' => 'rpPoKpis', 'opts' => rpPoCostCentreOpts(),
+        ],
+        'po.spend' => [
+            'module' => 'purchase-orders', 'kind' => 'chart', 'fn' => 'rpPoSpend',
+            'opts' => [
+                'by'       => rpOptSelect(t('reporting.packs.opt.by'), ['supplier' => t('reporting.packs.po.by_supplier'), 'cost_centre' => t('reporting.packs.po.by_cost_centre'),
+                                                                        'category' => t('reporting.packs.po.by_category'), 'month' => t('reporting.packs.po.by_month')], 'supplier'),
+                // One currency per chart: amounts are never added across currencies.
+                'currency' => rpOptSelect(t('reporting.packs.po.opt_currency'), array_combine(Money::favourites(), Money::favourites()), Money::defaultCurrency()),
+                'chart'    => rpChartOpt('hbar'),
+                'limit'    => rpOptInt(t('reporting.packs.opt.limit'), 3, 50, 12),
+            ] + rpPoCostCentreOpts(),
+        ],
+        'po.approval_times' => [
+            'module' => 'purchase-orders', 'kind' => 'table', 'fn' => 'rpPoApprovalTimes', 'opts' => rpPoCostCentreOpts(),
+        ],
+        'po.list' => [
+            'module' => 'purchase-orders', 'kind' => 'table', 'fn' => 'rpPoList', 'opts' => rpPoCostCentreOpts(),
         ],
 
         // ── Assets and Intune ───────────────────────────────────────────
@@ -595,6 +630,14 @@ function rpToolboxItems(): array
         'status_incident_log'     => ['handler' => 'status.incident_log',     'area' => 'status', 'span' => 12, 'opts' => [], 'kw' => 'incidents updates log timeline incidencias'],
         'status_incident_summary' => ['handler' => 'status.incident_summary', 'area' => 'status', 'span' => 12, 'opts' => [], 'kw' => 'incidents list affected services status'],
 
+        // Purchase orders (7.0.0)
+        'po_kpis'           => ['handler' => 'po.kpis',           'area' => 'purchase_orders', 'span' => 12, 'opts' => [], 'kw' => 'purchase orders summary spend approved rejected approval time'],
+        'po_spend_supplier' => ['handler' => 'po.spend',          'area' => 'purchase_orders', 'span' => 12, 'opts' => ['by' => 'supplier', 'chart' => 'hbar'], 'kw' => 'spend supplier vendor money cost'],
+        'po_spend_cc'       => ['handler' => 'po.spend',          'area' => 'purchase_orders', 'span' => 12, 'opts' => ['by' => 'cost_centre', 'chart' => 'hbar'], 'kw' => 'spend cost centre budget money'],
+        'po_spend_month'    => ['handler' => 'po.spend',          'area' => 'purchase_orders', 'span' => 12, 'opts' => ['by' => 'month', 'chart' => 'bar'], 'kw' => 'spend per month trend money'],
+        'po_approval_times' => ['handler' => 'po.approval_times', 'area' => 'purchase_orders', 'span' => 12, 'opts' => [], 'kw' => 'approval how long days sign off'],
+        'po_list'           => ['handler' => 'po.list',           'area' => 'purchase_orders', 'span' => 12, 'opts' => [], 'kw' => 'purchase orders list table'],
+
         // Software
         'software_kpis'         => ['handler' => 'software.kpis',         'area' => 'software', 'span' => 12, 'opts' => [], 'kw' => 'summary applications machines installs'],
         'software_by_publisher' => ['handler' => 'software.by_publisher', 'area' => 'software', 'span' => 6,  'opts' => [], 'kw' => 'publisher vendor doughnut'],
@@ -758,6 +801,21 @@ function rpOptionSource(PDO $conn, string $source, int $analystId = 0): array
 {
     if ($source === 'projects') {
         return rpProjectChoices($conn, $analystId);
+    }
+    // 7.1: the cost centres a Purchase orders block may be limited to - the active ones of every
+    // company this analyst can reach, "CODE Name" (with the company when there is more than one).
+    if ($source === 'cost_centres') {
+        $out = [];
+        $ids = getAccessibleTenantIds($conn, $analystId);
+        if (!$ids) return [];
+        $multi = isMultiTenant($conn);
+        $st = $conn->prepare("SELECT c.id, c.code, c.name, t.name AS company FROM cost_centres c LEFT JOIN tenants t ON t.id = c.tenant_id
+                               WHERE c.is_active = 1 AND c.tenant_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ") ORDER BY t.name, c.code");
+        $st->execute(array_map('intval', $ids));
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[] = ['id' => (int)$r['id'], 'name' => trim($r['code'] . ' ' . $r['name']) . ($multi && $r['company'] ? ' (' . $r['company'] . ')' : '')];
+        }
+        return $out;
     }
     if ($source === 'status_services') {
         $out = [];

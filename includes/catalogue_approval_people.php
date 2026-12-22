@@ -40,6 +40,7 @@
 
 // t() for the approver's email and the ticket body - a portal endpoint may not have loaded it.
 require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/approval_rules.php';   // 7.0.0: the shared rules
 
 /**
  * Are the C2 columns there? Before Database Verification they are not, and the two
@@ -167,21 +168,49 @@ function catalogueCostCentreLabel(PDO $conn, ?int $id): string {
 function catalogueStepPeople(PDO $conn, array $sub): array {
     $kind = (string)($sub['approver_kind'] ?? '');
     $requester = (int)($sub['submitted_by_user_id'] ?? 0);
+    // GH #572: access asked for SOMEBODY ELSE - they never decide a step either.
+    $recipient = (int)($sub['access_recipient_user_id'] ?? 0);
     $out = ['kind' => $kind, 'decide' => [], 'owners' => [], 'deputy' => null, 'deputy_decides' => false,
             'manager' => null, 'cost_centre' => null, 'reason' => null];
-    $active = function (?int $id) use ($conn, $requester): bool {
-        if (!$id || $id === $requester) return false;   // never the requester
+    $active = function (?int $id) use ($conn, $requester, $recipient): bool {
+        if (!$id || $id === $requester || $id === $recipient) return false;   // never the requester, never the recipient
         $st = $conn->prepare('SELECT 1 FROM users WHERE id = ? AND is_active = 1');
         $st->execute([$id]);
         return (bool)$st->fetchColumn();
     };
 
-    if ($kind === 'manager') {
+    // GH #572: 'manager_rcpt' is a manager step set to "the recipient's manager" - for a
+    // request with no separate recipient that is simply the requester's (decision 4). It
+    // reads as a manager step everywhere else ('kind' => 'manager', 'of' says whose).
+    // When the recipient's manager IS the requester, nobody is left: the step's fallback,
+    // else Stuck - never the requester (@Dr4inder's note on #572).
+    if ($kind === 'manager' || $kind === 'manager_rcpt') {
+        $ofRecipient = $kind === 'manager_rcpt' && $recipient > 0;
+        $out['kind'] = 'manager';
+        $out['of'] = $ofRecipient ? 'recipient' : 'requester';
         $st = $conn->prepare('SELECT manager_id FROM users WHERE id = ?');
-        $st->execute([$requester]);
+        $st->execute([$ofRecipient ? $recipient : $requester]);
         $m = (int)$st->fetchColumn();
         if ($active($m)) { $out['manager'] = $m; $out['decide'] = [$m]; }
         else $out['reason'] = 'no_manager';
+        return $out;
+    }
+    // GH #574: the service's access approvers - any one of them decides; never the requester
+    // or the person it is for. With none who can, the service's deputy covers; with no
+    // deputy either, the step's fallback, else Stuck - never approved by itself.
+    if ($kind === 'svc_approvers') {
+        require_once __DIR__ . '/services/access_services.php';
+        $sid = (int)($sub['access_service_id'] ?? 0);
+        $svc = AccessServicesService::ownersOf($conn, $sid);
+        $out['service'] = $svc ? ['id' => (int)$svc['id'], 'name' => (string)$svc['name']] : null;
+        if (!$svc) { $out['reason'] = 'no_service'; return $out; }
+        $out['owners'] = AccessServicesService::approverPeople($conn, $sid, [$requester, $recipient]);
+        $out['decide'] = $out['owners'];
+        if (!$out['decide']) {
+            $dep = (int)($svc['deputy_user_id'] ?? 0);
+            if ($active($dep)) { $out['deputy'] = $dep; $out['deputy_decides'] = true; $out['decide'] = [$dep]; }
+            else $out['reason'] = 'no_approver';
+        }
         return $out;
     }
     if ($kind === 'svc_owner') {
@@ -216,59 +245,14 @@ function catalogueStepPeople(PDO $conn, array $sub): array {
  * @param array $row  owner_user_id, owner_group_id, deputy_user_id
  */
 function catalogueOwnerPeople(PDO $conn, array $sub, array $out, array $row): array {
-    $requester = (int)($sub['submitted_by_user_id'] ?? 0);
-    $active = function (?int $id) use ($conn, $requester): bool {
-        if (!$id || $id === $requester) return false;   // never the requester
-        $st = $conn->prepare('SELECT 1 FROM users WHERE id = ? AND is_active = 1');
-        $st->execute([$id]);
-        return (bool)$st->fetchColumn();
-    };
-    $cc = $row;
-
-    $owners = [];
-    if (!empty($cc['owner_user_id'])) {
-        if ($active((int)$cc['owner_user_id'])) $owners[] = (int)$cc['owner_user_id'];
-    } elseif (!empty($cc['owner_group_id'])) {
-        // A people group: any current member who is a person decides for it. Staff
-        // members of the group decide with their person record, if they have one.
-        $st = $conn->prepare(
-            "SELECT m.member_id FROM knowledge_user_group_members m
-               JOIN knowledge_user_groups g ON g.id = m.group_id AND g.is_active = 1
-               JOIN users u ON u.id = m.member_id AND u.is_active = 1
-              WHERE m.group_id = ? AND m.member_type = 'user'
-                AND (m.expires_at IS NULL OR m.expires_at > UTC_TIMESTAMP())"
-        );
-        $st->execute([(int)$cc['owner_group_id']]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) {
-            if ((int)$id !== $requester) $owners[] = (int)$id;
-        }
-    }
-    $owners = array_values(array_unique($owners));
-    $deputy = (int)($cc['deputy_user_id'] ?? 0);
-    $deputy = ($active($deputy) && !in_array($deputy, $owners, true)) ? $deputy : null;
-
-    $deputyDecides = false;
-    if ($deputy !== null) {
-        $opt = catalogueApprovalOptions($conn);
-        if ($opt['deputy_mode'] === 'any' || !$owners) {
-            $deputyDecides = true;   // equals - or cover, and nobody else can (incl. the owner made the request)
-        } else {
-            // Cover: every owner who could decide is away...
-            $in = implode(',', array_map('intval', $owners));
-            $here = (int)$conn->query("SELECT COUNT(*) FROM users WHERE id IN ($in)
-                                         AND (approvals_away_until IS NULL OR approvals_away_until < CURDATE())")->fetchColumn();
-            if ($here === 0) $deputyDecides = true;
-            // ...or the step has waited the chosen number of days.
-            if (!$deputyDecides && $opt['deputy_days'] > 0) {
-                $since = (string)($sub['approval_step_datetime'] ?? '') ?: (string)($sub['submitted_date'] ?? '');
-                if ($since !== '' && strtotime($since . ' UTC') <= time() - $opt['deputy_days'] * 86400) $deputyDecides = true;
-            }
-        }
-    }
-    $out['owners'] = $owners;
-    $out['deputy'] = $deputy;
-    $out['deputy_decides'] = $deputyDecides;
-    $out['decide'] = array_values(array_unique(array_merge($owners, $deputyDecides ? [$deputy] : [])));
+    // 7.0.0: the owner rules are shared with purchase orders (includes/approval_rules.php).
+    // Never the requester, never the person access is for (GH #572).
+    $since = (string)($sub['approval_step_datetime'] ?? '') ?: (string)($sub['submitted_date'] ?? '');
+    $r = approvalOwnerPeople($conn, [(int)($sub['submitted_by_user_id'] ?? 0), (int)($sub['access_recipient_user_id'] ?? 0)], $row, $since);
+    $out['owners'] = $r['owners'];
+    $out['deputy'] = $r['deputy'];
+    $out['deputy_decides'] = $r['deputy_decides'];
+    $out['decide'] = $r['decide'];
     if (!$out['decide']) $out['reason'] = 'no_owner';
     return $out;
 }
@@ -307,7 +291,10 @@ function cataloguePeopleRoutingLabel(PDO $conn, array $sub): string {
     $names = catalogueUserNames($conn, array_merge($p['decide'], $p['deputy'] ? [$p['deputy']] : []));
     $who = implode(', ', array_map(fn($id) => $names[$id] ?? ('#' . $id), $p['decide']));
     if ($p['kind'] === 'manager') {
-        return "The requester's manager" . ($who !== '' ? ': ' . $who : ' (none)');
+        return (($p['of'] ?? '') === 'recipient' ? "The recipient's manager" : "The requester's manager") . ($who !== '' ? ': ' . $who : ' (none)');
+    }
+    if ($p['kind'] === 'svc_approvers') {   // GH #574
+        return 'Access approvers of ' . (!empty($p['service']) ? $p['service']['name'] : '(none)') . ($who !== '' ? ': ' . $who : ' (none)');
     }
     if ($p['kind'] === 'svc_owner') {   // GH #505
         return 'Owner of the access service ' . (!empty($p['service']) ? $p['service']['name'] : '(none)') . ($who !== '' ? ': ' . $who : ' (none)');
@@ -378,6 +365,18 @@ function catalogueUserIsApprover(PDO $conn, int $userId): bool {
              LIMIT 1"
         );
         $st->execute([$userId, $userId, $userId]);
+        if ($st->fetchColumn()) return true;
+        // GH #574: an access approver of a service (a person, or in an approver group).
+        if (!AccessServicesService::approversReady($conn)) return false;
+        $st = $conn->prepare(
+            "SELECT 1 FROM access_service_approvers a JOIN access_services s ON s.id = a.service_id AND s.is_active = 1
+              WHERE a.member_type = 'user' AND a.member_id = ?
+             UNION SELECT 1 FROM access_service_approvers a JOIN access_services s ON s.id = a.service_id AND s.is_active = 1
+                     JOIN knowledge_user_group_members m ON m.group_id = a.member_id AND m.member_type = 'user' AND m.member_id = ?
+              WHERE a.member_type = 'group'
+             LIMIT 1"
+        );
+        $st->execute([$userId, $userId]);
         return (bool)$st->fetchColumn();
     } catch (Throwable $e) {
         return false;
@@ -393,7 +392,8 @@ function catalogueUserIsApprover(PDO $conn, int $userId): bool {
  * @return array{items:array, counts:array{mine:int, decided:int}}
  */
 function catalogueUserApprovalsList(PDO $conn, int $userId, string $filter = 'mine'): array {
-    $base = "SELECT s.*, f.title AS form_title, u.display_name AS requester_name, u.username AS requester_username,
+    require_once __DIR__ . '/services/catalogue_items.php';   // #598: a request is named by its catalogue item
+    $base = "SELECT s.*, " . CatalogueItemsService::requestTitleSql($conn) . " AS form_title, u.display_name AS requester_name, u.username AS requester_username,
                     u.email AS requester_email, t.ticket_number
                FROM form_submissions s
                JOIN forms f ON f.id = s.form_id
@@ -435,7 +435,8 @@ function catalogueUserApprovalsList(PDO $conn, int $userId, string $filter = 'mi
             'step'           => $p ? ['position' => $p['position'], 'count' => $p['count'], 'name' => $p['name']] : null,
             // Why it is with me: "as the requester's manager" / "as owner of 0010" / "as deputy".
             'as'             => $people ? ($people['kind'] === 'manager' ? 'manager'
-                                    : (in_array($userId, $people['owners'], true) ? 'owner' : 'deputy')) : null,
+                                    : ($people['kind'] === 'svc_approvers' && in_array($userId, $people['owners'], true) ? 'approver'   // GH #574
+                                    : (in_array($userId, $people['owners'], true) ? 'owner' : 'deputy'))) : null,
             'step_cost_centre' => $people && $people['cost_centre'] ? $people['cost_centre']['code'] . ' - ' . $people['cost_centre']['name'] : '',
             'step_service'   => $people && !empty($people['service']) ? $people['service']['name'] : '',   // GH #505
             'can_decide'     => $filter !== 'decided' || catalogueUserMayDecide($conn, $r, $userId),

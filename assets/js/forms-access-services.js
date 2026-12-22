@@ -22,6 +22,12 @@ const AccessServices = (function () {
     const NEW_PAGE = !!window.ACCESS_NEW;
     const ON_PAGE = !!(SERVICE_PAGE || NEW_PAGE);
     const pageOf = id => ROOT + 'access/service.php?id=' + encodeURIComponent(id);
+    // GH #566: what this analyst may change (accessRights() on the page). Buttons they cannot
+    // use are left out; the server refuses them anyway. No flags = the old pages: everything.
+    const RIGHTS = window.ACCESS_RIGHTS || { configure: true, configure_high: true, members: true, members_high: true, full: true };
+    const canCfg = s => (s && s.sensitivity === 'high') ? !!RIGHTS.configure_high : !!RIGHTS.configure;
+    const canMem = s => (s && s.sensitivity === 'high') ? !!RIGHTS.members_high : !!RIGHTS.members;
+    const svcById = id => ((data && data.services) || []).find(x => x.id === id) || null;
     const T = (k, p) => window.t('forms.svc.' + k, p);
     const $ = id => document.getElementById(id);
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,6 +41,9 @@ const AccessServices = (function () {
     let membersOf = 0;        // the service whose members window is open
     let removing = 0;         // the grant being removed
     let ownerPick, deputyPick, addPick;
+    let approverPick = null;   // GH #574: adds a person to the access approvers
+    let approvers = [];        // GH #574: [{type: 'user'|'group', id, name}]
+    let approversShown = false;
 
     const when = v => v ? (window.fmtDateTime ? window.fmtDateTime(v) : String(v).slice(0, 16)) : '';
     const day = v => v ? (window.fmtDate ? window.fmtDate(v) : String(v).slice(0, 10)) : '';   // a bare date (an end date)
@@ -114,10 +123,26 @@ const AccessServices = (function () {
                 + '<td>' + (s.forms.length ? s.forms.map(f => '<div><a href="' + ROOT + 'forms/edit/?id=' + f.id + '">' + esc(f.title) + '</a></div>').join('') : '<span class="asv-small">' + esc(T('no_items')) + '</span>') + '</td>'
                 + '<td class="coll-actions">'
                 + '<button class="action-btn" title="' + esc(T('members_title')) + '" onclick="AccessServices.openMembers(' + s.id + ')">' + ICON_PEOPLE + '</button>'
-                + '<button class="action-btn" title="' + esc(T('edit_title_short')) + '" onclick="location.href=\'' + pageOf(s.id) + '#details\'">' + ICON_EDIT + '</button>'
-                + '<button class="action-btn delete" title="' + esc(T('delete')) + '" onclick="AccessServices.remove(' + s.id + ')">' + ICON_DELETE + '</button>'
+                + (canCfg(s) ? '<button class="action-btn" title="' + esc(T('edit_title_short')) + '" onclick="location.href=\'' + pageOf(s.id) + '#details\'">' + ICON_EDIT + '</button>'
+                  + '<button class="action-btn delete" title="' + esc(T('delete')) + '" onclick="AccessServices.remove(' + s.id + ')">' + ICON_DELETE + '</button>' : '')
                 + '</td></tr>';
         }).join('');
+    }
+
+    // GH #574: the access approvers as chips, each with a remove button.
+    function paintApprovers() {
+        const host = $('asApproverChips');
+        if (!host) return;
+        host.innerHTML = approvers.length
+            ? approvers.map((a, n) => '<span class="asv-chip">' + esc(a.name) + (a.type === 'group' ? ' <small>' + esc(window.t('access.service.approvers_is_group')) + '</small>' : '')
+                + '<button type="button" data-n="' + n + '" aria-label="' + esc(T('clear')) + '" title="' + esc(T('clear')) + '">&times;</button></span>').join('')
+            : '<span class="asv-small">' + esc(window.t('access.service.approvers_none')) + '</span>';
+        host.querySelectorAll('button[data-n]').forEach(b => b.addEventListener('click', () => { approvers.splice(+b.dataset.n, 1); paintApprovers(); }));
+    }
+    function addApprover(type, id, name) {
+        if (!id || approvers.some(a => a.type === type && String(a.id) === String(id))) return;
+        approvers.push({ type, id: +id, name });
+        paintApprovers();
     }
 
     // ── The person picker (the cost centres one) ──────────────────────────
@@ -226,6 +251,19 @@ const AccessServices = (function () {
         $('asRemovalForm').hidden = $('asRemoval').value !== 'form';
         $('asMinMembers').value = editing && editing.min_members ? editing.min_members : '';
         $('asOwnerChange').value = editing ? (editing.owner_change_mode || 'immediate') : 'immediate';
+        // GH #574: access approvers and "Changes need an approved request" - hidden before Verification.
+        approversShown = !!data.approvers_ready && !!$('asApproversRow');
+        if ($('asApproversRow')) {
+            $('asApproversRow').hidden = !approversShown;
+            $('asNeedsRequestRow').hidden = !approversShown;
+            const a = editing && editing.approvers ? editing.approvers : { users: [], groups: [] };
+            approvers = a.users.map(u => ({ type: 'user', id: u.id, name: u.name + (u.left ? ' (' + T('left') + ')' : '') }))
+                .concat(a.groups.map(g => ({ type: 'group', id: g.id, name: g.name })));
+            $('asNeedsRequest').checked = !!(editing && editing.changes_need_request);
+            $('asApproverGroup').innerHTML = '<option value="">' + esc(window.t('access.service.approvers_group')) + '</option>'
+                + (data.people_groups || []).map(g => '<option value="' + g.id + '">' + esc(g.name) + '</option>').join('');
+            paintApprovers();
+        }
         // Access reviews: how often. Null from the list = the column is not there yet - hide it.
         if ($('asReviewRow')) {
             const rm = editing ? editing.review_months : 3;
@@ -370,6 +408,7 @@ const AccessServices = (function () {
             removal_form_id: $('asRemoval').value === 'form' ? ($('asRemovalForm').value || null) : null,
             min_members: $('asMinMembers').value === '' ? null : Math.max(0, parseInt($('asMinMembers').value, 10) || 0),
             owner_change_mode: $('asOwnerChange').value,
+            ...(approversShown ? { approvers: approvers.map(a => ({ type: a.type, id: a.id })), changes_need_request: $('asNeedsRequest').checked ? 1 : 0 } : {}),   // GH #574
             ...($('asReviewRow') && !$('asReviewRow').hidden ? { review_months: +$('asReviewMonths').value } : {}),
             ...($('asSensRow') && !$('asSensRow').hidden ? { sensitivity: $('asSensitivity').value } : {}),
             ...($('asKbRow') && !$('asKbRow').hidden && kbPick ? { knowledge_article_id: +kbPick.value || 0 } : {}),
@@ -459,6 +498,16 @@ const AccessServices = (function () {
             + '<div><span class="acc-fact-label">' + esc(T('col_items')) + '</span>' + (s.forms.length ? s.forms.map(f => '<div><a href="' + ROOT + 'forms/edit/?id=' + f.id + '">' + esc(f.title) + '</a></div>').join('') : '<span class="asv-small">' + esc(T('no_items')) + '</span>') + '</div>'
             + '</div>';
         $('asAddBtn').disabled = !s.is_active;
+        $('asAddBtn').hidden = !canMem(s);   // GH #566
+        // GH #574: adds need an approved request - only an emergency add here, by a full Access administrator.
+        const needs = !!s.changes_need_request;
+        if ($('asAddReason')) $('asAddReason').hidden = !(needs && RIGHTS.emergency && canMem(s));
+        if (needs && !RIGHTS.emergency) $('asAddBtn').hidden = true;
+        if ($('asNeedsRequestNote')) {
+            $('asNeedsRequestNote').hidden = !needs;
+            $('asNeedsRequestNote').textContent = needs ? window.t(RIGHTS.emergency ? 'access.service.needs_request_note_emergency' : 'access.service.needs_request_note') : '';
+        }
+        if ($('asSaveBtn')) $('asSaveBtn').hidden = !canCfg(s);   // GH #566: Details read only
     }
 
     /** Tabs on the service page: Members, Changes, Who had it before, Details, Audit trail. */
@@ -482,6 +531,7 @@ const AccessServices = (function () {
         min_members: () => T('f_min_members'), owner_change_mode: () => T('f_owner_change'), is_active: () => T('f_active'),
         grant_without_approval: () => T('f_no_approval'), review_months: () => AT('review_every'), sensitivity: () => AT('sensitivity'),
         knowledge_article: () => AT('article'), default_days: () => AT('lasts'), access_ends: () => AT('audit_access_ends'), policy: () => AT('policy'),
+        emergency_add: () => AT('audit_emergency_add'),   // GH #574
     };
     /** A stored value as the editor words it: modes by their option label, ticks as On / Off. */
     function auditValue(field, v) {
@@ -553,11 +603,11 @@ const AccessServices = (function () {
                     + '<td>' + whyHtml(g) + '</td>'
                     + '<td>' + statePill(g.state, lc ? lc.action : '')
                         + (g.ends ? '<span class="asv-small">' + esc(window.t('access.service.ends_on', { date: day(g.ends) })) + '</span>' : '') + '</td>'
-                    + '<td class="asv-act">' + (g.state === 'active' || g.state === 'adding'
+                    + '<td class="asv-act">' + (!canMem(svcById(membersOf)) ? '' : (g.state === 'active' || g.state === 'adding'
                         ? '<button class="btn btn-secondary btn-sm" onclick="AccessServices.openEnd(' + g.id + ')">' + esc(A('ends_btn')) + '</button> ' : '')
                         // 'policy' too (stage 4): someone still waiting for the policy can be taken off - it just closes.
                         + (g.state === 'active' || g.state === 'failed' || g.state === 'policy'
-                        ? '<button class="btn btn-secondary btn-sm" onclick="AccessServices.openRemove(' + g.id + ')">' + esc(T('m_remove')) + '</button>' : '') + '</td></tr>';
+                        ? '<button class="btn btn-secondary btn-sm" onclick="AccessServices.openRemove(' + g.id + ')">' + esc(T('m_remove')) + '</button>' : '')) + '</td></tr>';
             }).join('') + '</tbody></table>'
             : '<p class="asv-small">' + esc(current.length ? A('no_match') : T('m_none')) + '</p>';
 
@@ -568,7 +618,7 @@ const AccessServices = (function () {
                 const verb = T(c.action === 'add' ? 'ch_add' : 'ch_remove', { person: c.person || '?', group: c.group || '?' });
                 const how = T(METHOD_LABEL[c.method] || 'method_manual');
                 let acts = '';
-                if (c.state === 'failed') acts += '<button class="btn btn-primary btn-sm" onclick="AccessServices.changeAct(' + c.id + ',\'retry\')">' + esc(T('retry')) + '</button>';
+                if (!canMem(svcById(membersOf))) { /* GH #566: read only */ } else if (c.state === 'failed') acts += '<button class="btn btn-primary btn-sm" onclick="AccessServices.changeAct(' + c.id + ',\'retry\')">' + esc(T('retry')) + '</button>';
                 if (c.state === 'failed' || c.state === 'waiting') {
                     acts += '<button class="btn btn-secondary btn-sm" onclick="AccessServices.changeAct(' + c.id + ',\'done\')" title="' + esc(T('mark_done_title')) + '">' + esc(T('mark_done')) + '</button>';
                     acts += '<button class="btn btn-secondary btn-sm" onclick="AccessServices.changeAct(' + c.id + ',\'cancel\')">' + esc(T('cancel_change')) + '</button>';
@@ -601,11 +651,16 @@ const AccessServices = (function () {
         btn.disabled = true;
         try {
             const until = $('asAddUntil') ? $('asAddUntil').value : '';
-            const d = await post({ action: 'grant', service_id: membersOf, user_id: +addPick.value, until });
+            // GH #574: an emergency add needs its reason.
+            const emergency = $('asAddReason') && !$('asAddReason').hidden;
+            if (emergency && !$('asAddReason').value.trim()) { showToast(window.t('access.service.emergency_reason_needed'), 'error'); $('asAddReason').focus(); return; }
+            const d = await post({ action: 'grant', service_id: membersOf, user_id: +addPick.value, until,
+                                   ...(emergency ? { emergency: 1, reason: $('asAddReason').value.trim() } : {}) });
             if (!d.success) { showToast(d.error, 'error'); return; }
             showToast(d.already ? T('already') : (d.ok ? (d.state === 'active' ? T('added') : (d.state === 'policy' ? window.t('access.service.add_policy') : T('add_waiting'))) : T('add_failed')), d.ok ? 'success' : 'error');
             addPick.set(null);
             if ($('asAddUntil')) $('asAddUntil').value = '';
+            if ($('asAddReason')) $('asAddReason').value = '';
             await refreshMembers();
         } finally {
             btn.disabled = false;
@@ -678,6 +733,16 @@ const AccessServices = (function () {
         if ($('asOwnerPick')) {   // the editor - on a service's page and the New page, not the list
             ownerPick = personPicker($('asOwnerPick'), editCompany);
             deputyPick = personPicker($('asDeputyPick'), editCompany);
+            if ($('asApproverPick')) {   // GH #574: a picked person joins the chips, and the box empties again
+                approverPick = personPicker($('asApproverPick'), editCompany);
+                const reset = approverPick.set;
+                approverPick.set = p => { if (p) addApprover('user', p.id, p.name); reset(null); };
+                $('asApproverGroup').addEventListener('change', e => {
+                    const o = e.target.selectedOptions[0];
+                    if (e.target.value) addApprover('group', e.target.value, o ? o.textContent : '');
+                    e.target.value = '';
+                });
+            }
         }
         document.querySelectorAll('input[name="asOwnerKind"]').forEach(r => r.addEventListener('change', paintOwnerKind));
         if (ON_PAGE) {

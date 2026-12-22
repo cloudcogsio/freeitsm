@@ -887,8 +887,9 @@ function peopleForms(PDO $conn, int $analystId, array $who): array
     // A submission linked to a ticket in a company the reader cannot see still
     // shows (forms have no company), but without the ticket link.
     try {
+        require_once __DIR__ . '/services/catalogue_items.php';   // #598: a request is named by its catalogue item
         $st = $conn->prepare(
-            "SELECT s.id, s.form_id, f.title AS form_title, s.submitted_date, s.approval_status, s.ticket_id,
+            "SELECT s.id, s.form_id, " . CatalogueItemsService::requestTitleSql($conn) . " AS form_title, s.submitted_date, s.approval_status, s.ticket_id,
                     t.ticket_number, COALESCE(NULLIF(u.display_name, ''), u.email) AS submitter
                FROM form_submissions s
                JOIN forms f ON f.id = s.form_id
@@ -1013,6 +1014,7 @@ function supplierDetail(PDO $conn, int $analystId, int $supplierId): ?array
         'id' => (int)$s['id'], 'name' => peopleSupplierName($s),
         'legal_name' => $s['legal_name'], 'trading_name' => $s['trading_name'],
         'reg_number' => $s['reg_number'], 'vat_number' => $s['vat_number'],
+        'customer_number' => $s['customer_number'] ?? null,   // #601
         'type' => $s['type_name'], 'status' => $s['status_name'], 'is_active' => (int)$s['is_active'] === 1,
         'address' => array_values(array_filter([$s['address_line_1'], $s['address_line_2'], $s['city'], $s['county'], $s['postcode'], $s['country']])),
         'supplies_assets' => (int)$s['supplies_assets'] === 1,
@@ -1031,6 +1033,7 @@ function supplierDetail(PDO $conn, int $analystId, int $supplierId): ?array
     if ($can('assets'))  $sections['assets']  = peopleSupplierAssets($conn, $analystId, $supplierId);
     if ($can('domains')) $sections['domains'] = peopleSupplierDomains($conn, $analystId, ['supplier' => $supplierId]);
     if ($can('tasks'))   $sections['tasks']   = peopleContractorTasks($conn, $analystId, ['supplier' => $supplierId]);
+    if ($can('purchase-orders')) $sections['purchase_orders'] = peopleSupplierPurchaseOrders($conn, $analystId, $supplierId);
     return ['supplier' => $supplier, 'sections' => $sections];
 }
 
@@ -1134,6 +1137,24 @@ function peopleSupplierContracts(PDO $conn, int $analystId, int $supplierId): ar
         'party' => null, 'url' => entityLink('contract', (int)$r['id']),
     ], $st->fetchAll(PDO::FETCH_ASSOC));
     return ['total' => count($rows), 'rows' => $rows];
+}
+
+/**
+ * Purchase orders with the supplier (7.0.0, discussion #559), through the PO service so the
+ * PO module's own visibility applies, and what they add up to by year (rejected ones left out).
+ *
+ * @param int $supplierId  the suppliers id, matched on purchase_orders.supplier_id
+ */
+function peopleSupplierPurchaseOrders(PDO $conn, int $analystId, int $supplierId): array
+{
+    require_once __DIR__ . '/services/purchase_orders.php';
+    $all = PurchaseOrdersService::linkedTo($conn, $analystId, 'supplier', $supplierId);
+    $rows = array_map(fn($p) => [
+        'id' => $p['id'], 'number' => $p['number'], 'title' => $p['title'], 'status' => $p['status'],
+        'status_colour' => $p['status_colour'], 'date' => $p['po_date'], 'total' => $p['total'], 'currency' => $p['currency'],
+        'direction' => $p['direction'], 'url' => entityLink('purchase_order', $p['id']),
+    ], array_slice($all, 0, PEOPLE_SECTION_LIMIT));
+    return ['total' => count($all), 'rows' => $rows, 'by_year' => PurchaseOrdersService::totals($all, true)];
 }
 
 /**
