@@ -55,7 +55,7 @@ if (empty($_GET['id']) && !empty($_GET['sub'])) {
          implementation of what a record looks like, so the two pages cannot
          disagree the first time a field type changes. -->
     <script src="../assets/js/form-pdf.js?v=5"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <!-- The detail panel draws a table QUESTION as a real table, and .form-table
          lives in the shared sheet. Without this the markup is right and the
@@ -625,6 +625,10 @@ if (empty($_GET['id']) && !empty($_GET['sub'])) {
             html += '<th>' + esc(window.t('forms.subs.col_num')) + '</th>';
             html += '<th>' + esc(window.t('forms.subs.col_submitted_by')) + '</th>';
             html += '<th>' + esc(window.t('forms.subs.col_date')) + '</th>';
+            // #598: an Item column only for a form that catalogue items open, so other
+            // forms' lists look exactly as before.
+            const showItems = allSubmissions.some(s => s.catalogue_item_name);
+            if (showItems) html += '<th>' + esc(window.t('forms.subs.col_item')) + '</th>';
 
             // Retired questions keep their column. The answers people gave them are
             // still here, and a heading that just disappeared would make those answers
@@ -646,6 +650,7 @@ if (empty($_GET['id']) && !empty($_GET['sub'])) {
                 html += `<td>${count - idx}</td>`;
                 html += `<td>${esc(sub.submitted_by || window.t('forms.subs.unknown_user'))}</td>`;
                 html += `<td>${esc(formatDate(sub.submitted_date))}</td>`;
+                if (showItems) html += `<td>${esc(sub.catalogue_item_name || '') || '<span style="color:var(--text-faint, #ccc)">—</span>'}</td>`;
 
                 formData.fields.forEach(f => {
                     const val = sub.data[f.id] ?? '';

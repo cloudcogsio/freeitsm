@@ -106,6 +106,10 @@ function entityLink(string $type, int $id): ?string {
         case 'project':
             return 'projects/view.php?id=' . $id;
 
+        // Purchase orders (7.0.0, discussion #559).
+        case 'purchase_order':
+            return 'purchase-orders/view.php?id=' . $id;
+
         // People (#153): a person is a row in `users`, a company a row in `tenants`.
         case 'person':
             return 'people/person.php?id=' . $id;
@@ -177,7 +181,7 @@ function entityLink(string $type, int $id): ?string {
 function entityLinkTypes(): array {
     return [
         'ticket', 'task', 'problem', 'change',
-        'asset', 'cmdb_object', 'knowledge_article', 'contract', 'domain', 'project',
+        'asset', 'cmdb_object', 'knowledge_article', 'contract', 'domain', 'project', 'purchase_order',
         'person', 'company', 'supplier', 'supplier_contact', 'jml_case', 'help_unanswered', 'virt_connection', 'consumable',
         'catalogue_request', 'portal_registration', 'access_service', 'backup',
         'storage', 'files_storage', 'reply_template_suggestion', 'reply_template',

@@ -33,12 +33,12 @@ $sections = [
     'adding'     => 5,
     'subdomains' => 5,
     'internal'   => 9,   // GH #203 (slice 2: endpoints and their limits; slice 3: expected records, #243; split DNS, #249)
-    'grade'      => 5,
-    'email'      => 5,
-    'certs'      => 7,
+    'grade'      => 6,   // p6: accepting a finding on purpose (GH #551)
+    'email'      => 6,   // p6: DKIM - not published vs waiting for its key; selector@subdomain (GH #551)
+    'certs'      => 8,   // p8: renewal / new name / new issuer, one row per certificate (GH #551)
     'lookalikes' => 3,
     'changes'    => 3,
-    'alerts'     => 8,
+    'alerts'     => 9,   // p9: registrar vs registry expiry, the grace period (GH #551)
     'connections'=> 3,
     'status'     => 4,
     'rightclick' => 1,
@@ -64,7 +64,7 @@ $para = fn(string $k) => preg_replace(['/\*\*([^*]+)\*\*/', '/`([^`]+)`/'], ['<s
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>

@@ -61,6 +61,7 @@ class DomainsService
             'registrar_name'        => ['type' => 'string', 'max' => 255],
             'registration_date'     => ['type' => 'date'],
             'expiry_date'           => ['type' => 'date'],
+            'registrar_expiry_date' => ['type' => 'date'],   // GH #551 - typed, never overwritten by a lookup
             'last_renewed_date'     => ['type' => 'date'],
             'registry_updated_date' => ['type' => 'date'],
             'renewal_mode'          => ['type' => 'enum',   'values' => domainRenewalModes()],
@@ -577,6 +578,25 @@ class DomainsService
             $changes[] = [$field, $cur[$field], $v];
         }
 
+        // GH #551: while a registrar expiry date is set, the expiry date every reminder uses
+        // follows it; cleared, it goes back to the registry's date from the last lookup.
+        if (domainExpiryPairReady($conn) && array_key_exists('registrar_expiry_date', $in)) {
+            $pending = function (string $f) use (&$sets, &$args, $cur) {
+                $i = array_search("$f = ?", $sets, true);
+                return $i === false ? $cur[$f] : $args[$i];
+            };
+            $registrar = $pending('registrar_expiry_date');
+            $target = ($registrar !== null && $registrar !== '') ? $registrar
+                : (((string)($cur['registrar_expiry_date'] ?? '') !== '' && !empty($cur['registry_expiry_date'])) ? $cur['registry_expiry_date'] : null);
+            if ($target !== null && !self::same($pending('expiry_date'), $target)) {
+                $i = array_search('expiry_date = ?', $sets, true);
+                if ($i !== false) { $args[$i] = $target; }
+                else { $sets[] = 'expiry_date = ?'; $args[] = $target; }
+                $changes = array_values(array_filter($changes, fn($c) => $c[0] !== 'expiry_date'));
+                if (!self::same($cur['expiry_date'], $target)) $changes[] = ['expiry_date', $cur['expiry_date'], $target];
+            }
+        }
+
         if (array_key_exists('auth_code', $in)) {
             // Only reachable when the adapter has already checked Cap::DOMAINS_AUTH_CODES.
             $new = trim((string)$in['auth_code']);
@@ -622,7 +642,7 @@ class DomainsService
             // The 3.0.0 links, by the same rule - each on its own, because before
             // Database Verification the tables are not there, and a missing table
             // must never stop a domain being deleted.
-            foreach (['domain_cmdb_objects', 'domain_status_services', 'ticket_domains', 'domain_knowledge_articles', 'domain_status_incidents', 'domain_manual_certificates', 'domain_endpoints', 'domain_expected_records'] as $t) {
+            foreach (['domain_cmdb_objects', 'domain_status_services', 'ticket_domains', 'domain_knowledge_articles', 'domain_status_incidents', 'domain_manual_certificates', 'domain_endpoints', 'domain_expected_records', 'domain_finding_acceptances'] as $t) {
                 try { $conn->prepare("DELETE FROM `$t` WHERE domain_id = ?")->execute([$id]); } catch (Throwable) { /* not created yet */ }
             }
             // Its subdomains stay, standing on their own: deleting a parent
@@ -766,6 +786,12 @@ class DomainsService
             'transfer_lock'         => $r['transfer_lock'] === null ? null : (int)$r['transfer_lock'],
             'registry_lock'         => $r['registry_lock'] === null ? null : (int)$r['registry_lock'],
         ];
+        // GH #551: the registry's own date is always kept; and while somebody has typed the
+        // registrar's date, the lookup never moves expiry_date (it follows the registrar's).
+        if (domainExpiryPairReady($conn)) {
+            $map['registry_expiry_date'] = $r['expiry_date'];
+            if ((string)($cur['registrar_expiry_date'] ?? '') !== '') unset($map['expiry_date']);
+        }
         $sets = []; $args = []; $changes = [];
         foreach ($map as $f => $v) {
             if ($v === null || $v === '') continue;                 // silence is not an answer
@@ -865,6 +891,13 @@ class DomainsService
             }
         }
         $res = domainRunChecks($checkRow, domainSettings($conn));
+        // GH #551: findings accepted on purpose take no points; a passed review date counts again.
+        require_once __DIR__ . '/../domains/acceptances.php';
+        $reviewDue = [];
+        if (domainAcceptancesReady($conn)) {
+            [$res['findings'], $reviewDue] = domainApplyAcceptances($conn, $id, $res['findings']);
+            if ($res['score'] !== null) [$res['score'], $res['grade']] = domainGrade($res['findings']);
+        }
 
         $old = $row['watch_baseline'] ? json_decode($row['watch_baseline'], true) : null;
         $new = domainBaseline($row, $res['snapshot']);
@@ -915,8 +948,89 @@ class DomainsService
                 }
             }
         }
+        // GH #551: an acceptance's review date has passed - the owner is told once.
+        foreach ($reviewDue as $a) {
+            try {
+                WorkflowEngine::dispatch('domain.finding_review_due', [
+                    'domain'      => self::eventPayload($row),
+                    'finding_key' => (string)$a['finding_key'],
+                    'review_date' => (string)$a['review_date'],
+                    'reason'      => (string)$a['reason'],
+                ]);
+                $conn->prepare("UPDATE domain_finding_acceptances SET review_notified_datetime = UTC_TIMESTAMP() WHERE id = ?")->execute([(int)$a['id']]);
+            } catch (Throwable $e) {
+                error_log('domains acceptance review: ' . $e->getMessage());
+            }
+        }
         $res['changes'] = $changes;
         return $res;
+    }
+
+    /**
+     * Accepts one finding on a domain (GH #551): a reason, and optionally a date to look
+     * at it again. Only a warning or failure the domain's LAST CHECK shows, identified by
+     * its key and match (domainFindingMatch) - so what is accepted is exactly what was
+     * seen. Who may: domainMayAcceptFindings(). The stored check is re-graded at once.
+     *
+     * @param array $in  domain_id, key, match, reason, review_date (Y-m-d or empty)
+     */
+    public static function acceptFinding(PDO $conn, ActorContext $ctx, array $in): int
+    {
+        require_once __DIR__ . '/../domains/acceptances.php';
+        if (!domainAcceptancesReady($conn)) throw new ServiceError('conflict', 'not_ready', 'Run Database Verification first.');
+        $id = (int)($in['domain_id'] ?? 0);
+        $row = self::loadForActor($conn, $ctx, $id);
+        if (!domainMayAcceptFindings($conn, $ctx->actorId, $row, domainSettings($conn))) {
+            throw new ServiceError('forbidden', 'forbidden', t('domains.accept.not_allowed'));
+        }
+        $reason = trim((string)($in['reason'] ?? ''));
+        if ($reason === '') throw new ServiceError('validation', 'missing_field', t('domains.accept.reason_required'));
+        $review = trim((string)($in['review_date'] ?? ''));
+        if ($review !== '') {
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $review);
+            if (!$dt || $dt->format('Y-m-d') !== $review || $review < gmdate('Y-m-d')) {
+                throw new ServiceError('validation', 'invalid_field', t('domains.accept.review_invalid'));
+            }
+        }
+        $cr = json_decode((string)($row['check_results'] ?? ''), true);
+        $finding = null;
+        foreach ((is_array($cr) ? ($cr['findings'] ?? []) : []) as $f) {
+            if (($f['key'] ?? '') === (string)($in['key'] ?? '') && domainFindingAcceptable($f)
+                && domainFindingMatch($f) === (string)($in['match'] ?? '')) { $finding = $f; break; }
+        }
+        if (!$finding) throw new ServiceError('not_found', 'not_found', t('domains.accept.gone'));
+        $match = domainFindingMatch($finding);
+        $conn->prepare("DELETE FROM domain_finding_acceptances WHERE domain_id = ? AND finding_key = ? AND match_hash = ?")
+             ->execute([$id, $finding['key'], $match]);
+        $conn->prepare("INSERT INTO domain_finding_acceptances (domain_id, finding_key, match_hash, finding_params, reason, review_date,
+                                                               accepted_by_id, accepted_by_name, accepted_datetime)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())")
+             ->execute([$id, $finding['key'], $match, json_encode($finding['params'] ?? new stdClass()), mb_substr($reason, 0, 2000),
+                        $review !== '' ? $review : null, $ctx->actorId > 0 ? $ctx->actorId : null, $ctx->actorName !== '' ? mb_substr($ctx->actorName, 0, 150) : null]);
+        $accId = (int)$conn->lastInsertId();
+        self::audit($conn, $id, $ctx->actorId, 'finding_accepted', null,
+            $finding['key'] . ': ' . $reason . ($review !== '' ? ' (review ' . $review . ')' : ''), $ctx->source === 'api' ? 'api' : 'app');
+        domainReapplyAcceptances($conn, $id);
+        return $accId;
+    }
+
+    /** Withdraws an acceptance (GH #551): the finding counts again at once. Same "who may" as accepting. */
+    public static function withdrawAcceptance(PDO $conn, ActorContext $ctx, int $acceptanceId): void
+    {
+        require_once __DIR__ . '/../domains/acceptances.php';
+        if (!domainAcceptancesReady($conn)) throw new ServiceError('conflict', 'not_ready', 'Run Database Verification first.');
+        $st = $conn->prepare("SELECT * FROM domain_finding_acceptances WHERE id = ?");
+        $st->execute([$acceptanceId]);
+        $a = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$a) throw new ServiceError('not_found', 'not_found', t('domains.accept.gone'));
+        $row = self::loadForActor($conn, $ctx, (int)$a['domain_id']);
+        if (!domainMayAcceptFindings($conn, $ctx->actorId, $row, domainSettings($conn))) {
+            throw new ServiceError('forbidden', 'forbidden', t('domains.accept.not_allowed'));
+        }
+        $conn->prepare("DELETE FROM domain_finding_acceptances WHERE id = ?")->execute([$acceptanceId]);
+        self::audit($conn, (int)$a['domain_id'], $ctx->actorId, 'finding_acceptance_withdrawn', $a['finding_key'] . ': ' . $a['reason'], null,
+            $ctx->source === 'api' ? 'api' : 'app');
+        domainReapplyAcceptances($conn, (int)$a['domain_id']);
     }
 
     /**
@@ -1834,6 +1948,7 @@ class DomainsService
         if ($field === 'cost_centre_id') return costCentreReady($conn, 'domains');
         if ($field === 'parent_domain_id') return domainSubdomainsReady($conn);
         if ($field === 'scope') return domainScopeReady($conn);
+        if ($field === 'registrar_expiry_date') return domainExpiryPairReady($conn);   // GH #551
         return true;
     }
 

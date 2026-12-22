@@ -157,9 +157,20 @@ $portalNavCap = function (string $cap) use ($ss_user_id) {
         }
     }
     if ($cap === 'is_approver') {
+        // 7.0.0 PO stage 2: one Approvals tab for every module that asks people to approve -
+        // catalogue requests (Forms) and purchase orders - each only while its module is on.
+        // The module check lives here, not in $portalNavModules, because either one will do.
         try {
-            require_once __DIR__ . '/../../includes/catalogue_approvals.php';
-            return catalogueUserIsApprover(connectToDatabase(), (int)$ss_user_id);
+            $c = connectToDatabase();
+            if (portalModuleOn('forms')) {
+                require_once __DIR__ . '/../../includes/catalogue_approvals.php';
+                if (catalogueUserIsApprover($c, (int)$ss_user_id)) return true;
+            }
+            if (portalModuleOn('purchase-orders')) {
+                require_once __DIR__ . '/../../includes/services/purchase_orders.php';
+                if (PurchaseOrdersService::userIsApprover($c, (int)$ss_user_id)) return true;
+            }
+            return false;
         } catch (Throwable) {
             return false;   // fails closed and quietly, like the others
         }
@@ -225,7 +236,7 @@ $portalNavModules = [
     'catalogue'   => 'forms',
     'org_chart'   => 'people',
     'starters'    => 'starters',
-    'approvals'   => 'forms',
+    // 'approvals' is not here: it shows for Forms OR Purchase orders - see 'is_approver' above.
     // GH #505: access services - the Access module since Access-Module-Design (they were Forms').
     'my_access'      => 'access',
     'services_i_own' => 'access',
@@ -278,7 +289,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($pageTitle); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/self-service.css?v=23">
 <?php if ($ssAppearance['background_pattern'] !== ''): ?>

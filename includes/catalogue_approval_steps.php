@@ -31,6 +31,7 @@
  * Step shape (one entry of the JSON list, as catalogueNormaliseSteps() returns it):
  *   {"name": "Finance", "who": "person"|"team"|"manager"|"cc_owner"|"svc_owner",
  *    "cc_question": "Cost centre" | "" (the requester's own),          (cc_owner - Part C2)
+ *    "manager_of": "requester" | "recipient",                           (manager - GH #572)
  *    "approver_id": 12, "exclude_requester": 0|1,                       (person)
  *    "team_id": 4, "approvals_required": 2, "rejections_required": 1,   (team)
  *    "when": null | {"match": "all"|"any", "rules": [{"question": "Order total", "op": "greater_than", "value": "5000"}]},
@@ -44,17 +45,19 @@
  *
  * "svc_owner" (GH #505) is the owner of the access service the item gives - the one
  * snapshotted on the request (form_submissions.access_service_id) - and its deputy.
+ * "svc_approvers" (GH #574) is that service's ACCESS APPROVERS (people and people groups
+ * named on the service) - approve only; the service's deputy covers when none can.
  *
  * "manager", "cc_owner" and "svc_owner" are decided by PEOPLE in the portal - see
  * includes/catalogue_approval_people.php. A fallback is always staff.
  */
 
 require_once __DIR__ . '/form_logic.php';
+require_once __DIR__ . '/approval_rules.php';     // 7.0.0: the rules, shared with purchase orders
 require_once __DIR__ . '/catalogue_approval_people.php';   // GH #160 Part C2
 
 /** The operators a step condition may use - formLogicTestRule()'s. */
-const CATALOGUE_STEP_OPS = ['equals', 'not_equals', 'contains', 'is_empty', 'is_not_empty',
-                            'greater_than', 'less_than', 'is_after', 'is_before'];
+const CATALOGUE_STEP_OPS = APPROVAL_CONDITION_OPS;   // 7.0.0: includes/approval_rules.php
 const CATALOGUE_STEPS_MAX = 10;
 
 /**
@@ -131,48 +134,25 @@ function catalogueNormaliseSteps(PDO $conn, $raw, bool $strict = true): array {
  */
 function catalogueNormaliseStepPolicy(PDO $conn, array $s, string $what, callable $fail, bool $allowPeople = false): ?array {
     $who = (string)($s['who'] ?? '');
-    if ($allowPeople && ($who === 'manager' || $who === 'cc_owner' || $who === 'svc_owner')) {
+    if ($allowPeople && in_array($who, ['manager', 'cc_owner', 'svc_owner', 'svc_approvers'], true)) {
         if (!cataloguePeopleAvailable($conn)) $fail("$what: run Database Verification before choosing the manager or a cost centre owner.");
         if ($who === 'svc_owner') {
             require_once __DIR__ . '/services/access_services.php';
             if (!AccessServicesService::formsReady($conn)) $fail("$what: run Database Verification before choosing the access service's owner.");
         }
+        if ($who === 'svc_approvers') {   // GH #574
+            require_once __DIR__ . '/services/access_services.php';
+            if (!AccessServicesService::approversReady($conn)) $fail("$what: run Database Verification before choosing the access service's approvers.");
+        }
         $p = ['who' => $who, 'approver_id' => null, 'team_id' => null, 'approvals_required' => null,
               'rejections_required' => null, 'exclude_requester' => 1];
         if ($who === 'cc_owner') $p['cc_question'] = mb_substr(trim((string)($s['cc_question'] ?? '')), 0, 255);
+        // GH #572: whose manager - the requester's (default, as before) or the recipient's.
+        if ($who === 'manager') $p['manager_of'] = ($s['manager_of'] ?? '') === 'recipient' ? 'recipient' : 'requester';
         return $p;
     }
-    if ($who === 'team') {
-        $teamId = (int)($s['team_id'] ?? 0);
-        $ok = false;
-        if ($teamId > 0) {
-            $t = $conn->prepare('SELECT 1 FROM teams WHERE id = ? AND is_active = 1');
-            $t->execute([$teamId]);
-            $ok = (bool)$t->fetchColumn();
-        }
-        if (!$ok) $fail("$what: choose a team.");
-        $a = (int)($s['approvals_required'] ?? 1);
-        $r = (int)($s['rejections_required'] ?? 1);
-        if ($a < 1 || $a > 20 || $r < 1 || $r > 20) $fail("$what: approvals and rejections needed must be between 1 and 20.");
-        return ['who' => 'team', 'approver_id' => null, 'team_id' => $teamId > 0 ? $teamId : null,
-                'approvals_required' => max(1, min(20, $a)), 'rejections_required' => max(1, min(20, $r)),
-                'exclude_requester' => 1];
-    }
-    if ($who === 'person') {
-        $id = (int)($s['approver_id'] ?? 0);
-        $ok = false;
-        if ($id > 0) {
-            $a = $conn->prepare('SELECT 1 FROM analysts WHERE id = ? AND COALESCE(is_active, 1) = 1');
-            $a->execute([$id]);
-            $ok = (bool)$a->fetchColumn();
-        }
-        if (!$ok) $fail("$what: choose a person.");
-        return ['who' => 'person', 'approver_id' => $id > 0 ? $id : null, 'team_id' => null,
-                'approvals_required' => null, 'rejections_required' => null,
-                'exclude_requester' => !empty($s['exclude_requester']) ? 1 : 0];
-    }
-    $fail("$what: choose who decides.");
-    return null;
+    // A named person or a team - the shared rule (7.0.0, includes/approval_rules.php).
+    return approvalNormalisePersonOrTeam($conn, $s, $what, $fail);
 }
 
 /**
@@ -180,18 +160,7 @@ function catalogueNormaliseStepPolicy(PDO $conn, array $s, string $what, callabl
  * an operator and a value. No rules = always.
  */
 function catalogueNormaliseStepWhen($when, string $what, callable $fail): ?array {
-    if (!is_array($when) || empty($when['rules']) || !is_array($when['rules'])) return null;
-    $rules = [];
-    foreach (array_slice($when['rules'], 0, 10) as $r) {
-        if (!is_array($r)) continue;
-        $q = trim((string)($r['question'] ?? ''));
-        $op = (string)($r['op'] ?? '');
-        if ($q === '') { $fail("$what: choose the question its condition looks at."); continue; }
-        if (!in_array($op, CATALOGUE_STEP_OPS, true)) { $fail("$what: choose how its condition compares."); continue; }
-        $rules[] = ['question' => mb_substr($q, 0, 255), 'op' => $op, 'value' => mb_substr(trim((string)($r['value'] ?? '')), 0, 255)];
-    }
-    if (!$rules) return null;
-    return ['match' => ($when['match'] ?? 'all') === 'any' ? 'any' : 'all', 'rules' => $rules];
+    return approvalNormaliseWhen($when, $what, $fail);   // 7.0.0: shared, includes/approval_rules.php
 }
 
 /**
@@ -238,28 +207,7 @@ function catalogueFormSteps(PDO $conn, array $form): ?array {
  * @return array{0:bool, 1:string} applies, and the reason for the record ("Order total was 3000")
  */
 function catalogueStepApplies(?array $when, array $answers, array $labels = []): array {
-    if (!$when || empty($when['rules'])) return [true, ''];
-    $results = [];
-    $seen = [];
-    foreach ($when['rules'] as $r) {
-        $key = mb_strtolower(trim((string)$r['question']));
-        if (!array_key_exists($key, $answers)) {
-            return [true, 'the question "' . $r['question'] . '" is not on the form'];
-        }
-        $norm = formLogicNormaliseValue($answers[$key]);
-        $scalar = $norm['scalar'];
-        $op = (string)$r['op'];
-        if (in_array($op, ['greater_than', 'less_than'], true) && !is_numeric($scalar)) {
-            return [true, '"' . ($labels[$key] ?? $r['question']) . '" has no number to compare'];
-        }
-        if (in_array($op, ['is_after', 'is_before'], true) && $scalar === '') {
-            return [true, '"' . ($labels[$key] ?? $r['question']) . '" has no date to compare'];
-        }
-        $results[] = formLogicTestRule(['field' => 1, 'op' => $op, 'value' => $r['value']], [1 => $answers[$key]]);
-        $seen[$key] = ($labels[$key] ?? $r['question']) . ' was ' . ($scalar === '' ? 'blank' : $scalar);
-    }
-    $applies = ($when['match'] ?? 'all') === 'any' ? in_array(true, $results, true) : !in_array(false, $results, true);
-    return [$applies, implode(', ', array_values($seen))];
+    return approvalConditionApplies($when, $answers, $labels);   // 7.0.0: shared, includes/approval_rules.php
 }
 
 /**
@@ -288,10 +236,13 @@ function catalogueAnswersByLabel(array $fieldsById, array $valuesByFieldId): arr
  */
 function catalogueStepColumns(array $p): array {
     $team = ($p['who'] ?? '') === 'team';
-    $people = in_array($p['who'] ?? '', ['manager', 'cc_owner', 'svc_owner'], true);   // Part C2, GH #505
+    $people = in_array($p['who'] ?? '', ['manager', 'cc_owner', 'svc_owner', 'svc_approvers'], true);   // Part C2, GH #505, GH #574
     if ($people) {
+        // GH #572: "the recipient's manager" is its own kind on the request, so it is known
+        // before the step list is stored (catalogueStepPeople() reads it as a manager step).
+        $kind = $p['who'] === 'manager' && ($p['manager_of'] ?? '') === 'recipient' ? 'manager_rcpt' : $p['who'];
         return ['approver_id' => null, 'approval_team_id' => null, 'approvals_required' => null, 'rejections_required' => null,
-                'approval_exclude_requester' => 1, 'approver_kind' => $p['who'],
+                'approval_exclude_requester' => 1, 'approver_kind' => $kind,
                 'approval_cost_centre_id' => $p['who'] === 'cc_owner' ? ((int)($p['cost_centre_id'] ?? 0) ?: null) : null];
     }
     return [
@@ -354,11 +305,18 @@ function catalogueStepFindsNobody(PDO $conn, array $cols, array $sub): bool {
  * @return array{cols:array, fallback:?string} the columns to store, and the fallback used ("step" / "default") or null
  */
 function catalogueReachStep(PDO $conn, array $step, array $sub): array {
+    // GH #572: access asked for somebody else - neither of them decides ANY step, whatever
+    // a named-person step's "exclude the requester" says (catalogueAnalystIsRequester()
+    // matches the recipient too). TRAP: forced here, where every step is reached, so a
+    // later step or a fallback cannot slip back to the form's own tick.
+    $forced = (int)($sub['access_recipient_user_id'] ?? 0) > 0;
     $cols = catalogueStepColumns($step);
+    if ($forced) $cols['approval_exclude_requester'] = 1;
     if (!catalogueStepFindsNobody($conn, $cols, $sub)) return ['cols' => $cols, 'fallback' => null];
     foreach (['step' => $step['fallback'] ?? null, 'default' => catalogueDefaultFallback($conn)] as $kind => $fb) {
         if (!$fb) continue;
         $fbCols = catalogueStepColumns($fb);
+        if ($forced) $fbCols['approval_exclude_requester'] = 1;
         if (!catalogueStepFindsNobody($conn, $fbCols, $sub)) return ['cols' => $fbCols, 'fallback' => $kind];
     }
     return ['cols' => $cols, 'fallback' => null];

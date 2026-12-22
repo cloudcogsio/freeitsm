@@ -28,7 +28,7 @@ $translationNamespaces = ['common', 'contracts'];
     <script src="../../assets/js/tz.js?v=5"></script>
     <script src="../../assets/js/i18n.js?v=4"></script>
     <script src="../../assets/js/cmdb-ref-summary.js?v=1"></script>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <style>
         body { --accent: var(--con-accent, #f59e0b); }
@@ -207,6 +207,8 @@ $translationNamespaces = ['common', 'contracts'];
         .btn-primary:hover { background-color: var(--con-accent-hover, #d97706); }
     </style>
     <!-- Mobile layer: linked AFTER this page's own <style> so its @media rules win on ties. -->
+    <link rel="stylesheet" href="../../assets/css/contract-dp.css?v=2">
+    <link rel="stylesheet" href="../../assets/css/info-tip.css?v=3">
     <link rel="stylesheet" href="../../assets/css/mobile.css?v=196">
 </head>
 <body data-mobile-module="contracts" data-mobile-page="contracts-suppliers">
@@ -278,6 +280,12 @@ $translationNamespaces = ['common', 'contracts'];
                         <input type="text" id="vatNumber">
                     </div>
                     <div class="form-group">
+                        <!-- #601: the number this supplier knows us by - shown on contracts, purchase orders,
+                             the PDF sent to the supplier and when emailing them from a ticket. -->
+                        <label for="customerNumber"><?php echo htmlspecialchars(t('contracts.suppliers.customer_number')); ?></label>
+                        <input type="text" id="customerNumber" maxlength="100" title="<?php echo htmlspecialchars(t('contracts.suppliers.customer_number_hint')); ?>">
+                    </div>
+                    <div class="form-group">
                         <label for="ticketEmail"><?php echo htmlspecialchars(t('contracts.suppliers.ticket_email')); ?></label>
                         <input type="email" id="ticketEmail" placeholder="<?php echo htmlspecialchars(t('contracts.suppliers.ticket_email_ph')); ?>" title="<?php echo htmlspecialchars(t('contracts.suppliers.ticket_email_hint')); ?>">
                     </div>
@@ -329,6 +337,14 @@ $translationNamespaces = ['common', 'contracts'];
                         <label for="questionnaireDateReceived"><?php echo htmlspecialchars(t('contracts.suppliers.date_received')); ?></label>
                         <input type="date" id="questionnaireDateReceived">
                     </div>
+
+                    <?php /* GH #569: the supplier's DPA and TOMs - shown on each of its contracts. */
+                    require_once __DIR__ . '/../../includes/contracts/dp_fields.php';
+                    if (contractDpReady(connectToDatabase())): ?>
+                    <div class="form-section"><?php echo htmlspecialchars(t('contracts.dp.section')); ?></div>
+                    <div class="form-group full-width"><span class="dp-src"><?php echo htmlspecialchars(t('contracts.dp.supplier_note')); ?></span></div>
+                    <?php echo contractDpFieldsHtml('sup', false); ?>
+                    <?php endif; ?>
 
                     <div class="form-section"><?php echo htmlspecialchars(t('contracts.suppliers.section_other')); ?></div>
                     <div class="form-group full-width">
@@ -500,6 +516,7 @@ $translationNamespaces = ['common', 'contracts'];
             document.getElementById('regNumber').value = supplier ? (supplier.reg_number || '') : '';
             document.getElementById('vatNumber').value = supplier ? (supplier.vat_number || '') : '';
             document.getElementById('ticketEmail').value = supplier ? (supplier.ticket_email || '') : '';
+            document.getElementById('customerNumber').value = supplier ? (supplier.customer_number || '') : '';
             document.getElementById('supplierTypeId').value = supplier ? (supplier.supplier_type_id || '') : '';
             document.getElementById('supplierStatusId').value = supplier ? (supplier.supplier_status_id || '') : '';
             document.getElementById('addressLine1').value = supplier ? (supplier.address_line_1 || '') : '';
@@ -510,6 +527,7 @@ $translationNamespaces = ['common', 'contracts'];
             document.getElementById('country').value = supplier ? (supplier.country || '') : '';
             document.getElementById('questionnaireDateIssued').value = supplier ? (supplier.questionnaire_date_issued || '') : '';
             document.getElementById('questionnaireDateReceived').value = supplier ? (supplier.questionnaire_date_received || '') : '';
+            if (window.ContractDp && document.getElementById('supDpaRequired')) ContractDp.fillSupplier(supplier);   // GH #569
             document.getElementById('comments').value = supplier ? (supplier.comments || '') : '';
             document.getElementById('itemActive').checked = supplier ? supplier.is_active : true;
             document.getElementById('editModal').classList.add('active');
@@ -546,6 +564,7 @@ $translationNamespaces = ['common', 'contracts'];
                 reg_number: document.getElementById('regNumber').value.trim(),
                 vat_number: document.getElementById('vatNumber').value.trim(),
                 ticket_email: document.getElementById('ticketEmail').value.trim(),
+                customer_number: document.getElementById('customerNumber').value.trim(),
                 supplier_type_id: document.getElementById('supplierTypeId').value || null,
                 supplier_status_id: document.getElementById('supplierStatusId').value || null,
                 address_line_1: document.getElementById('addressLine1').value.trim(),
@@ -559,6 +578,7 @@ $translationNamespaces = ['common', 'contracts'];
                 comments: document.getElementById('comments').value.trim(),
                 is_active: document.getElementById('itemActive').checked ? 1 : 0
             };
+            if (window.ContractDp && document.getElementById('supDpaRequired')) Object.assign(payload, ContractDp.readSupplier());   // GH #569
             if (id) payload.id = parseInt(id);
             try {
                 const response = await fetch(API_BASE + 'save_supplier.php', {
@@ -584,6 +604,8 @@ $translationNamespaces = ['common', 'contracts'];
             return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
     </script>
+    <script src="../../assets/js/contract-dp.js?v=2"></script>
+    <script src="../../assets/js/info-tip.js?v=2"></script>
     <script src="../../assets/js/mobile.js?v=87"></script>
 </body>
 </html>

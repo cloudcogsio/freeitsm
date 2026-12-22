@@ -39,6 +39,7 @@ return [
         'analyst'  => 'Analyst',
         'tag'      => 'Tag',
         'project'  => 'Project',
+        'jml'      => 'Starters & leavers',   // GH #589
         'contractor' => 'Contractor',
         'legend'   => 'Legend',
         'group_by' => 'Group by',
@@ -68,6 +69,10 @@ return [
         'any_contractor'  => 'With a contractor',
         'no_contractor'   => 'Not with a contractor',
         'no_project'    => 'Not in a project',
+        // GH #589: the Starters & leavers filter
+        'jml_all'       => 'All tasks',
+        'jml_hide'      => 'Hide starters & leavers',
+        'jml_only'      => 'Only starters & leavers',
         // Task calendar only (#90). A subtask is the same record as a task, so
         // the list endpoint leaves subtasks out unless a caller opts in.
         'parents_only'         => 'Tasks only',
@@ -105,7 +110,7 @@ return [
         'overdue'              => 'Overdue',
         'due_today'            => 'Today',
         // Board columns by status or by analyst (2.10.0).
-        'group_label'          => 'Columns',
+        'group_label'          => 'Columns by',
         'group_status'         => 'Status',
         'group_analyst'        => 'Analyst',
         // GH #191: the order of cards within each column.
@@ -338,22 +343,30 @@ return [
     ],
 
     // Follow-up tickets and tasks of an occurrence (GH #190 phase 3).
-    // GH #441 stage 2: saved boards.
+    // GH #441 stage 2: saved boards - called saved views on screen since GH #584.
     'boards' => [
-        'label'          => 'Board',
-        'all'            => 'All columns',
+        'label'          => 'Saved view',
+        'all'            => 'Default',
         'save'           => 'Save',
         'edit'           => 'Edit',
-        'name'           => 'Board name',
+        'name'           => 'View name',
         'columns'        => 'Columns',
         'seen_by'        => 'Seen by',
         'vis_private'    => 'Only me',
         'vis_team'       => 'A team',
         'vis_public'     => 'Everyone',
-        'form_hint'      => 'The board also keeps what is filtered now: My or All tasks, the tag and the project.',
-        'saved'          => 'Board saved',
-        'failed'         => 'The board could not be saved.',
-        'delete_confirm' => 'Delete the board "{name}"? The tasks on it are not touched.',
+        'form_hint'      => 'The view also keeps what is on screen now: the View settings (Board or List, columns by, Hide done, card order, subtasks) and the filter (My or All tasks, the tag, the project).',
+        'saved'          => 'View saved',
+        'failed'         => 'The view could not be saved.',
+        'delete_confirm' => 'Delete the view "{name}"? The tasks in it are not touched.',
+        // GH #584: the ... menu beside the picker, and the marker for a changed view.
+        'menu'           => 'More',
+        'save_new'       => 'Save as new view',
+        'update'         => 'Update this view',
+        'edit_menu'      => 'Edit...',
+        'updated'        => 'View updated',
+        'changed'        => 'Changed - not saved',
+        'changed_title'  => 'A setting has changed since this view was saved. Update this view in the ... menu to keep it.',
     ],
     // GH #441: links between tasks, each read from the task you are on.
     'links' => [
@@ -1040,8 +1053,10 @@ return [
     ],
 
     'help' => [
+        // GH #556
+        'panel_in_place' => '<strong>Without leaving the page.</strong> On a Starters &amp; leavers case, a project, a change and a ticket, a task opens in a panel on the right of the page instead of taking you to Tasks - the same task window, with its subtasks, checklist, evidence, comments, status and <strong>Complete</strong>, and the same permissions (read only if you cannot edit it). The page behind keeps up as you work: a case\'s steps, a project\'s plan, a change\'s tasks and a ticket\'s task pills update after each change. <strong>Open in Tasks</strong> at the top of the panel takes you to the task here; Ctrl-click (or a middle click) on a task still opens it in a new tab. On a phone the panel fills the screen. On a Starters &amp; leavers case, closing the panel once every step is done offers to mark the case done.',
         // GH #441 stage 2
-        'boards' => '<strong>Boards</strong> (top of the left panel): set up the board you want - My or All tasks, a tag, a project - then <strong>Save</strong>, name it, tick its columns and choose who sees it (only you, a team, or everyone). Choosing a board from the list shows only its columns, with its filter; <em>All columns</em> goes back to everything. Boards are views over the same tasks: a task appears on every board whose filter and columns it fits. The board you last chose opens next time.',
+        'boards' => '<strong>Saved views</strong> (top of the left panel): the panel has two groups - <strong>View</strong> (how tasks are shown: Board or List, columns by, Hide done, card order, subtasks on cards) and <strong>Filter</strong> (which tasks: My or All, team, analyst, project, tag). Set both up the way you want, then choose <strong>&#8943; &rarr; Save as new view</strong>, name it, tick its columns and choose who sees it (only you, a team, or everyone). A view keeps the View settings and the filter (My or All, the tag, the project). Choosing a view from the list puts all of them back; <em>Default</em> is the board as the View settings describe it, with every column. Change a setting while a view is chosen and <em>Changed - not saved</em> appears under the list: <strong>&#8943; &rarr; Update this view</strong> keeps it, choosing the view again drops it - nothing saves itself. A view\'s columns apply on the board with columns by Status; by Analyst, and in the List, its filter and settings apply. Views are over the same tasks: a task appears in every view whose filter and columns it fits. The view you last chose opens next time.',
         // GH #441
         'clone' => '<strong>Clone</strong> (right-click a task): a fresh copy of the work - title, description, priority, assignee, team, dates, estimate, tags, its ticket, change or contract, project and stage, and its subtasks as new open steps. The copy starts in the first status, opens straight away and is linked <em>Cloned from</em> the original. Comments, time, history, forms, files, other links, the repeat and the contractor stay with the original. A subtask is cloned with its parent, not on its own.',
         'panel_task_links' => '<strong>Linked tasks</strong> (under Links): link another task as <em>Relates to</em>, <em>Waits for</em> / <em>Blocks</em>, <em>Duplicates</em> / <em>Duplicated by</em>, <em>Causes</em> / <em>Caused by</em> or <em>Cloned from</em> / <em>Cloned to</em> - each link shows on both tasks with the right word, and in both histories. A card waiting for an open task shows &#9940;; one with other links shows &#128279; and a count. <em>Waits for</em> is the same link the project plan uses. Turn on <strong>Settings &rarr; Involved &rarr; A task cannot be completed while a task it waits for is open</strong> to make it a rule rather than a warning.',
@@ -1155,6 +1170,8 @@ return [
         'board_archive_heading' => 'Archiving done tasks',
         'board_archive_body'    => 'A done or cancelled task can leave the board without being deleted. <strong>Archive</strong> it from its right-click menu, or press the archive button on a Done column to archive every task the column shows. Tasks also archive themselves a while after they were finished - 30 days unless Settings &rarr; Archive says otherwise, or never. <strong>Archived</strong> in the sidebar lists them, searchable by number or title, with <strong>Restore</strong> to put one back; a restored task stays on the board for another full period. Reopening a task brings it back too.',
         'board_archive_note'    => 'Archiving only tidies the board and the list. The task keeps its history, still counts in the evidence report and its project, and its links and follow-ups still open it.',
+        // GH #589
+        'board_jml_589' => 'When some tasks come from <strong>Starters &amp; leavers</strong>, a <strong>Starters &amp; leavers</strong> filter appears in the sidebar: <strong>All tasks</strong>, <strong>Hide starters &amp; leavers</strong> (each case and its steps leave the board) or <strong>Only starters &amp; leavers</strong>. A saved view keeps it, so a team can keep one view without them.',
         'board_search_body'    => 'The sidebar carries a <strong>Search</strong> box (filters as you type, matching the title and description &mdash; and tag names if enabled) plus filters for <strong>My Tasks / All Tasks</strong>, <strong>Team</strong>, <strong>Analyst</strong> and, when enabled, <strong>Tag</strong>. Filters and search apply to the list view too. Tick <strong>Hide done</strong> to leave out every task in a closed status - on the board that also hides the Done columns. It is remembered for you, and a task that is done never shows as <em>Overdue</em>.',
         'board_subtasks' => 'A task\'s subtasks are listed under its card - click one to open it. Inside a task, drag a subtask by its <strong>&#8942;&#8942;</strong> handle to change the order. Choose which subtasks the cards list under <strong>Subtasks on cards</strong> in the sidebar: <strong>All</strong>, <strong>Open</strong> (only the ones still to do) or <strong>None</strong> (just the count). Click a card&rsquo;s count, such as <strong>1/4</strong>, to show or hide that one card&rsquo;s subtasks whatever the setting says. Both are remembered for you.',
         'board_live' => '<strong>Live updates.</strong> The board and an open task catch up with other people\'s changes within about 15 seconds - a card moved, renamed, added or finished. A card you are dragging, an open menu or a field you are typing in is never redrawn from under you; an open task shows <strong>Updated by someone else just now &middot; Refresh</strong> instead. <strong>Preferences &rarr; Live updates</strong> sets how often, or turns it off.',   // GH #267

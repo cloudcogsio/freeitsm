@@ -37,9 +37,9 @@ $translationNamespaces = ['common', 'domains'];
     <script src="../assets/js/i18n.js?v=4"></script>
     <?php echo Money::scriptTag(); ?>
     <script src="../assets/js/money.js?v=1"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../assets/css/domains.css?v=8">
+    <link rel="stylesheet" href="../assets/css/domains.css?v=9">
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
 </head>
 <body data-mobile-module="domains" data-mobile-page="domains-register">
@@ -209,7 +209,7 @@ $translationNamespaces = ['common', 'domains'];
         </div>
     </div>
 
-    <script src="../assets/js/domains.js?v=4"></script>
+    <script src="../assets/js/domains.js?v=5"></script>
     <script src="../assets/js/domains-register.js?v=6"></script>
     <script src="../assets/js/mobile.js?v=83"></script>
 </body>

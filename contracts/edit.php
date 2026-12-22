@@ -32,7 +32,7 @@ $contract_id = $_GET['id'] ?? null;
     <script src="../assets/js/i18n.js?v=4"></script>
     <?php echo Money::scriptTag(); ?>
     <script src="../assets/js/money.js?v=1"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script src="../assets/js/tinymce/tinymce.min.js?v=8.10.2"></script>
     <style>
@@ -231,6 +231,8 @@ $contract_id = $_GET['id'] ?? null;
         .party-hint { display: block; margin-top: 6px; color: var(--text-muted, #777); font-size: var(--font-size-sm, 12px); }
     </style>
     <!-- Mobile layer: linked AFTER this page's own <style> so its @media rules win on ties. -->
+    <link rel="stylesheet" href="../assets/css/contract-dp.css?v=2">
+    <link rel="stylesheet" href="../assets/css/info-tip.css?v=3">
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
 </head>
 <body data-mobile-module="contracts" data-mobile-page="contract-edit">
@@ -398,7 +400,8 @@ $contract_id = $_GET['id'] ?? null;
 
                     <div class="form-section"><?php echo htmlspecialchars(t('contracts.edit.section_documents')); ?></div>
                     <div class="form-group">
-                        <label for="dmsLink"><?php echo htmlspecialchars(t('contracts.edit.dms_link_contract')); ?></label>
+                        <?php require_once __DIR__ . '/../includes/info_tip.php'; /* GH #569: the ⓘ explanations */ ?>
+                        <label for="dmsLink"><?php echo htmlspecialchars(t('contracts.edit.dms_link_contract')); ?></label><?php echo infoTipHtml('dms', t('contracts.dp.info.dms')); ?>
                         <input type="url" id="dmsLink" placeholder="https://...">
                     </div>
 
@@ -436,7 +439,7 @@ $contract_id = $_GET['id'] ?? null;
                     <div class="form-section"><?php echo htmlspecialchars(t('contracts.detail.section_terms')); ?></div>
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="termsStatus"><?php echo htmlspecialchars(t('contracts.detail.terms')); ?></label>
+                            <label for="termsStatus"><?php echo htmlspecialchars(t('contracts.detail.terms')); ?></label><?php echo infoTipHtml('terms', t('contracts.dp.info.terms')); ?>
                             <select id="termsStatus">
                                 <option value="">-- <?php echo htmlspecialchars(t('contracts.edit.none')); ?> --</option>
                                 <option value="received"><?php echo htmlspecialchars(t('contracts.terms_status.received')); ?></option>
@@ -453,14 +456,14 @@ $contract_id = $_GET['id'] ?? null;
                                 <span class="toggle-slider"></span>
                             </span>
                             <?php echo htmlspecialchars(t('contracts.detail.personal_data_transferred')); ?>
-                        </label>
+                        </label><?php echo infoTipHtml('personal', t('contracts.dp.info.personal')); ?>
                         <label class="toggle-row">
                             <span class="toggle-switch">
                                 <input type="checkbox" id="dpiaRequired">
                                 <span class="toggle-slider"></span>
                             </span>
                             <?php echo htmlspecialchars(t('contracts.detail.dpia_required')); ?>
-                        </label>
+                        </label><?php echo infoTipHtml('dpia', t('contracts.dp.info.dpia')); ?>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
@@ -472,6 +475,15 @@ $contract_id = $_GET['id'] ?? null;
                             <input type="url" id="dpiaDmsLink" placeholder="https://...">
                         </div>
                     </div>
+                    <?php /* GH #569: DPA, TOMs (the supplier's unless this contract has its own) and
+                       third-country transfers. Always shown; folded while nothing is assessed. */
+                    require_once __DIR__ . '/../includes/contracts/dp_fields.php';
+                    if (contractDpReady(connectToDatabase())): ?>
+                    <details class="dp-section" id="conDpSection">
+                        <summary><?php echo htmlspecialchars(t('contracts.dp.section')); ?></summary>
+                        <div class="dp-body"><?php echo contractDpFieldsHtml('con', true); ?><?php echo contractDpTransfersHtml('con'); ?></div>
+                    </details>
+                    <?php echo contractDpBootstrap(); endif; ?>
 
                     <div class="form-section" style="margin-top: var(--space-5, 20px);"><?php echo htmlspecialchars(t('contracts.detail.terms_detail')); ?></div>
                     <div id="contractTermsSection" style="display: none;">
@@ -763,6 +775,11 @@ $contract_id = $_GET['id'] ?? null;
                     document.getElementById('dpiaRequired').checked = !!c.dpia_required;
                     document.getElementById('dpiaCompletedDate').value = c.dpia_completed_date || '';
                     document.getElementById('dpiaDmsLink').value = c.dpia_dms_link || '';
+                    if (window.ContractDp) {   // GH #569
+                        ContractDp.fillContract(c.data_protection, c.supplier_trading_name || c.supplier_name || '');
+                        const det = document.getElementById('conDpSection');
+                        if (det && c.data_protection) det.open = !!c.data_protection.assessed;
+                    }
                 }
             } catch (error) { console.error('Error loading contract:', error); }
         }
@@ -801,6 +818,7 @@ $contract_id = $_GET['id'] ?? null;
                 dpia_dms_link: document.getElementById('dpiaDmsLink').value.trim(),
                 is_active: 1
             };
+            if (window.ContractDp) Object.assign(payload, ContractDp.readContract());   // GH #569
             if (contractId) payload.id = parseInt(contractId);
 
             try {
@@ -975,6 +993,15 @@ $contract_id = $_GET['id'] ?? null;
             } catch (error) { console.error('Error loading contract term values:', error); }
         }
 
+    </script>
+    <script src="../assets/js/contract-dp.js?v=2"></script>
+    <script src="../assets/js/info-tip.js?v=2"></script>
+    <script>
+        // GH #569: a new contract starts with its supplier's DPA and TOMs, nothing assessed.
+        if (window.ContractDp && !new URLSearchParams(location.search).get('id')) {
+            ContractDp.fillContract({ dpa: { source: 'supplier' }, toms: { source: 'supplier' }, own: {}, has_supplier: true,
+                transfer_state: 'not_assessed', transfers: [], open: [], assessed: false }, '');
+        }
     </script>
     <script src="../assets/js/mobile.js?v=87"></script>
 </body>

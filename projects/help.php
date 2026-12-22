@@ -40,7 +40,7 @@ $sections = [
     'templates' => 4,
     'intake'    => 3,
     'tools'     => 1,
-    'people'    => 5,
+    'people'    => 6,   // p6: who sees a members-only project's tasks (GH #585)
     'scope'     => 1,
     'raci'      => 1,
     'raid'      => 7,
@@ -67,7 +67,7 @@ $sections = [
 if (!$multi) unset($sections['companies']);
 $after = [
     'tools'    => ['p2', 'p3'],   // 3.3.0: p3 the Toolbox
-    'scope'    => ['p2'],
+    'scope'    => ['p2', 'p3'],   // p3: Contributes to (GH #592)
     'raci'     => ['p2'],
     'gates'    => ['p4', 'p5', 'p6'],
     'health'   => ['p2'],
@@ -92,9 +92,9 @@ $prjHelpIcon = fn(string $paths) => '<svg xmlns="http://www.w3.org/2000/svg" wid
     <?php echo Tz::scriptTag(); ?>
     <script src="<?php echo BASE_URL; ?>assets/js/tz.js?v=5"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=32">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/projects.css?v=64">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/projects.css?v=66">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/help.css?v=6">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/mobile.css?v=196">
     <style>

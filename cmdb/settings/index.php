@@ -47,7 +47,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('cmdb', t('cmdb.nav.settings'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -649,6 +649,7 @@ try {
                             <option value="none"><?php echo htmlspecialchars(t('cmdb.settings.rel_type_redundancy_none')); ?></option>
                             <option value="membership"><?php echo htmlspecialchars(t('cmdb.settings.rel_type_redundancy_membership')); ?></option>
                             <option value="placement"><?php echo htmlspecialchars(t('cmdb.settings.rel_type_redundancy_placement')); ?></option>
+                            <option value="supply"><?php echo htmlspecialchars(t('cmdb.settings.rel_type_redundancy_supply')); ?></option>
                         </select>
                         <small><?php echo htmlspecialchars(t('cmdb.settings.rel_type_redundancy_hint')); ?></small>
                     </div>
@@ -746,7 +747,7 @@ try {
     <script src="../../assets/js/cmdb-schema-preview.js?v=1"></script>
     <script>window.cmdbClassIcons = <?php echo json_encode($cmdbClassIcons, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
     <script src="../../assets/js/network-mapper-icons.js?v=3"></script>
-    <script src="settings.js?v=14"></script>
+    <script src="settings.js?v=15"></script>
     <script src="../../assets/js/mobile.js?v=87"></script>
 </body>
 </html>

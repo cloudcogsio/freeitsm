@@ -72,7 +72,8 @@
             + '</div>' + (D.tags ? '<div style="margin-top:6px">' + tags(D.tags) + '</div>' : '') + '</div>'
             // An internal domain has no registration to count down to (GH #203).
             + (internal() ? '' : '<div class="count-down"><div class="n ' + cls + '">' + esc(n) + '</div><div class="l">' + esc(l) + '</div>'
-            + (expiry ? '<div class="dom-sub">' + esc(fmtDate(expiry)) + ' · ' + esc(renewal(mode)) + '</div>' : '') + '</div>');
+            + (expiry ? '<div class="dom-sub">' + esc(fmtDate(expiry)) + ' · ' + esc(renewal(mode)) + '</div>' : '')
+            + (!P && D.in_grace ? '<div style="margin-top:var(--space-1, 4px)"><span class="dom-pill amber">' + esc(T('page.in_grace')) + '</span></div>' : '') + '</div>');
         // The Security and email tab is Health for an internal domain - same tab, same
         // id (Check now and ?tab=security links land on it) - and an internal domain
         // has no registry to refresh from and no look-alikes to watch.
@@ -156,7 +157,11 @@
             + row('field.registrar', esc(D.supplier_name || D.registrar_name || '') + (D.supplier_name && D.registrar_name && D.supplier_name !== D.registrar_name ? '<div class="dom-sub">' + esc(D.registrar_name) + '</div>' : ''))
             + row('field.registrar_account', D.account_name ? '<a href="accounts/?id=' + D.registrar_account_id + '">' + esc(D.account_name) + '</a>' : '')
             + row('field.registration_date', esc(fmtDate(D.registration_date)))
-            + row('field.expiry_date', D.expiry_date ? esc(fmtDate(D.expiry_date)) + ' ' + daysPill(D.days_left) : '')
+            + row('field.expiry_date', D.expiry_date ? esc(fmtDate(D.expiry_date)) + ' ' + daysPill(D.days_left)
+                + (D.in_grace ? ' <span class="dom-pill amber">' + esc(T('page.in_grace')) + '</span>' : '')
+                // GH #551: when the registrar's date is typed, say which date this is and show the registry's.
+                + (D.registrar_expiry_date ? '<div class="dom-sub">' + esc(T('page.expiry_is_registrar')) + '</div>' : '') : '')
+            + (D.registrar_expiry_date && D.registry_expiry_date ? row('field.registry_expiry_date', esc(fmtDate(D.registry_expiry_date))) : '')
             + row('field.last_renewed_date', esc(fmtDate(D.last_renewed_date)))
             + row('field.renewal_mode', esc(renewal(D.renewal_mode)))
             + row('field.transfer_lock', yn(D.transfer_lock))
@@ -254,8 +259,58 @@
         document.getElementById('security').innerHTML = paused + intro + endpointsHtml() + expectedHtml() + AREAS.map(a => {
             const items = f.filter(x => x.area === a).sort((x, y) => order[x.level] - order[y.level]);
             if (!items.length) return '';
-            return '<div class="dom-area-h">' + esc(T('area.' + a)) + '</div><div class="dom-findings">' + items.map(finding).join('') + '</div>';
+            return '<div class="dom-area-h">' + esc(T('area.' + a)) + '</div><div class="dom-findings">' + items.map(x => finding(x, acceptActions(x))).join('') + '</div>';
         }).join('');
+    }
+
+    /**
+     * GH #551: Accept on a warning or failure, Withdraw on an accepted one - only for the
+     * people Domains -> Settings -> "Who may accept a finding" names (D.can_accept_findings),
+     * and never on an internal domain (it has no grade). The server checks it all again.
+     */
+    function acceptActions(f) {
+        if (!D.can_accept_findings || internal()) return '';
+        const acc = f.acceptance || null;
+        if (acc && acc.state === 'accepted') {
+            return '<button type="button" class="btn btn-secondary btn-sm dom-acc-btn" data-acc-withdraw="' + esc(acc.id) + '">' + esc(T('accept.withdraw')) + '</button>';
+        }
+        if (!f.match) return '';
+        return '<button type="button" class="btn btn-secondary btn-sm dom-acc-btn" data-acc-key="' + esc(f.key) + '" data-acc-match="' + esc(f.match) + '">' + esc(T('accept.button')) + '</button>';
+    }
+
+    /** Opens the Accept dialog for one finding, with a review date a year ahead suggested. */
+    function openAccept(key, match) {
+        const d = new Date(); d.setFullYear(d.getFullYear() + 1);
+        document.getElementById('accKey').value = key;
+        document.getElementById('accMatch').value = match;
+        document.getElementById('accReason').value = '';
+        document.getElementById('accReview').value = d.toISOString().slice(0, 10);
+        window.Dom.openModal('mAccept');
+        setTimeout(() => document.getElementById('accReason').focus(), 50);
+    }
+
+    /** Saves the acceptance, then reloads the domain so the grade and the row move. */
+    async function saveAccept() {
+        try {
+            await api('findings.php', { action: 'accept', domain_id: ID, key: document.getElementById('accKey').value,
+                match: document.getElementById('accMatch').value, reason: document.getElementById('accReason').value,
+                review_date: document.getElementById('accReview').value });
+            window.Dom.closeModal('mAccept');
+            if (window.showToast) showToast(T('accept.saved'), 'success');
+            await load();
+        } catch (e) { if (window.showToast) showToast(e.message, 'error'); }
+    }
+
+    /** Withdraws an acceptance after asking. */
+    async function withdrawAccept(id) {
+        const ok = window.showConfirm ? await showConfirm({ title: T('accept.withdraw'), message: T('accept.withdraw_confirm'), okLabel: T('accept.withdraw'), okClass: 'danger' })
+                                      : confirm(T('accept.withdraw_confirm'));
+        if (!ok) return;
+        try {
+            await api('findings.php', { action: 'withdraw', id: Number(id) });
+            if (window.showToast) showToast(T('accept.withdrawn'), 'success');
+            await load();
+        } catch (e) { if (window.showToast) showToast(e.message, 'error'); }
     }
 
     // ---------------------------------------------------------------- internal endpoints (GH #203 slice 2)
@@ -413,19 +468,56 @@
             document.getElementById('certs').innerHTML = manualCertsHtml() + '<h3 style="margin:22px 0 10px;font-size:var(--font-size-xl, 16px)">' + esc(T('endpoint.certs_title')) + '</h3>' + liveHtml;
             return;
         }
-        const ct = data.ct || [];
-        const newOnes = ct.filter(c => c.acknowledged == 0).length;
+        // GH #551: one row per certificate (a precertificate and its certificate share a
+        // serial), labelled Renewal / New name / New issuer, and only the current ones unless
+        // All is chosen (remembered in this browser).
+        const groups = ctGroups(data.ct || []);
+        const showAll = ctShowAll();
+        const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        const ct = showAll ? groups : groups.filter(c => !c.not_after || c.not_after >= now);
+        const hidden = groups.length - ct.length;
+        const newOnes = (data.ct || []).filter(c => c.acknowledged == 0).length;
         const last = (data.last_scans || {}).ct_scanned;
         const ctHtml = '<div style="display:flex;align-items:center;gap:var(--space-2, 8px);margin:22px 0 10px"><h3 style="margin:0;font-size:var(--font-size-xl, 16px)">' + esc(T('cert.ct_title')) + '</h3>'
             + '<span class="dom-sub">' + esc(last ? T('cert.last_scan', { date: fmtDate(last) }) : T('cert.never_scanned')) + '</span><span style="flex:1"></span>'
             + (newOnes ? '<button type="button" class="dom-btn" id="ctAck">' + esc(T('cert.ack_all')) + '</button>' : '')
             + '<button type="button" class="dom-btn" id="ctScan">' + esc(T('cert.scan_now')) + '</button></div>'
             + '<p class="dom-hint" style="font-size:var(--font-size-md, 13px)">' + esc(T('cert.ct_explain')) + '</p>'
+            + (groups.length ? '<div class="dom-ct-view"><button type="button" class="dom-btn' + (showAll ? '' : ' active') + '" data-ct-view="current">' + esc(T('cert.show_current')) + '</button>'
+                + '<button type="button" class="dom-btn' + (showAll ? ' active' : '') + '" data-ct-view="all">' + esc(T('cert.show_all')) + '</button>'
+                + (hidden ? '<span class="dom-sub">' + esc(T('cert.hidden_expired', { count: hidden })) + '</span>' : '') + '</div>' : '')
             + (ct.length ? '<table class="dom-table"><thead><tr><th class="nosort"></th><th class="nosort">' + esc(T('cert.names')) + '</th><th class="nosort">' + esc(T('cert.issuer')) + '</th><th class="nosort">' + esc(T('cert.issued')) + '</th><th class="nosort">' + esc(T('cert.expires')) + '</th></tr></thead><tbody>'
-                + ct.map(c => '<tr style="cursor:default"><td>' + (c.acknowledged == 0 ? '<span class="dom-pill red">' + esc(T('cert.new')) + '</span>' : '') + '</td><td>'
-                    + esc(String(c.name_value || c.common_name || '').split('\n').slice(0, 4).join(', ')) + '</td><td>' + esc(c.issuer) + '</td><td>' + esc(fmtDate(c.not_before)) + '</td><td>' + esc(fmtDate(c.not_after)) + '</td></tr>').join('')
+                + ct.map(c => '<tr style="cursor:default"><td>' + (c.acknowledged == 0 ? '<span class="dom-pill red">' + esc(T('cert.new')) + '</span> ' : '') + ctKindPill(c.ct_kind) + '</td><td>'
+                    + esc(String(c.name_value || c.common_name || '').split('\n').slice(0, 4).join(', '))
+                    + (c.entries > 1 ? '<div class="dom-sub">' + esc(T('cert.entries', { count: c.entries })) + '</div>' : '') + '</td><td>' + esc(c.issuer) + '</td><td>' + esc(fmtDate(c.not_before)) + '</td><td>' + esc(fmtDate(c.not_after)) + '</td></tr>').join('')
                 + '</tbody></table>' : '');
         document.getElementById('certs').innerHTML = manualCertsHtml() + '<h3 style="margin:22px 0 10px;font-size:var(--font-size-xl, 16px)">' + esc(T('cert.live_title')) + '</h3>' + liveHtml + ctHtml;
+    }
+
+    /**
+     * GH #551: crt.sh's log entries grouped into certificates - by serial number; entries
+     * stored before #551 have none yet and stand alone until the next scan fills it in.
+     * The group shows its first entry's kind (a later entry of it is 'same') and is "new"
+     * while any of its entries is.
+     */
+    function ctGroups(rows) {
+        const by = new Map();
+        rows.forEach(r => {
+            const k = r.serial_number ? 's:' + r.serial_number : 'i:' + r.id;
+            const g = by.get(k);
+            if (!g) { by.set(k, Object.assign({}, r, { entries: 1 })); return; }
+            g.entries++;
+            if (r.acknowledged == 0) g.acknowledged = 0;
+            if (g.ct_kind === 'same' && r.ct_kind && r.ct_kind !== 'same') g.ct_kind = r.ct_kind;
+        });
+        return [...by.values()];
+    }
+    /** Current (the default) or All - remembered in this browser. */
+    function ctShowAll() { try { return localStorage.getItem('freeitsm.domains.ctView') === 'all'; } catch (e) { return false; } }
+    /** The label for a certificate's kind; nothing for the first scan or an entry stored before #551. */
+    function ctKindPill(kind) {
+        const m = { new_name: 'red', new_issuer: 'amber', renewal: 'grey' };
+        return m[kind] ? '<span class="dom-pill ' + m[kind] + '">' + esc(T('cert.kind_' + kind)) + '</span>' : '';
     }
 
     /** The certificates recorded by hand: what each is for, its type, provider and expiry, with Edit and Delete. */
@@ -738,6 +830,22 @@
         wireConnections();
         document.getElementById('domTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) switchTab(b.dataset.tab); });
         document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => window.Dom.closeModal(b.dataset.close)));
+        // GH #551: Current / All on the Certificate Transparency list.
+        document.getElementById('certs').addEventListener('click', e => {
+            const v = e.target.closest('[data-ct-view]');
+            if (!v) return;
+            try { localStorage.setItem('freeitsm.domains.ctView', v.dataset.ctView); } catch (err) { /* private mode: not remembered */ }
+            renderCerts();
+        });
+        // GH #551: accepting a finding on the Security tab.
+        document.getElementById('security').addEventListener('click', e => {
+            const a = e.target.closest('[data-acc-key]');
+            if (a) { openAccept(a.dataset.accKey, a.dataset.accMatch); return; }
+            const w = e.target.closest('[data-acc-withdraw]');
+            if (w) withdrawAccept(w.dataset.accWithdraw);
+        });
+        const accSave = document.getElementById('accSave');
+        if (accSave) accSave.addEventListener('click', saveAccept);
         document.getElementById('btnRefresh').addEventListener('click', e => busy(e.currentTarget, async () => {
             const d = await api('process.php', { ids: [ID], lookup: true, check: false });
             const r = (d.results || [])[0] || {};

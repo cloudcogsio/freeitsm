@@ -126,9 +126,9 @@ $ms365Set = $entraImporting || $intuneSet;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.integrations.title'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../../assets/css/integrations.css?v=3">
+    <link rel="stylesheet" href="../../assets/css/integrations.css?v=4">
     <style>
         /* Only the card grid — the container, title and warning come from
            integrations.css, shared with the provider and Slack pages. */

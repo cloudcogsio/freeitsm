@@ -39,7 +39,7 @@ $translationNamespaces = ['common', 'tasks'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('tasks', t('tasks.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -217,6 +217,7 @@ $translationNamespaces = ['common', 'tasks'];
 
                     <h4><?php echo htmlspecialchars(t('tasks.help.board_search_heading')); ?></h4>
                     <p><?php echo t('tasks.help.board_search_body_442'); ?></p>
+                    <p><?php echo t('tasks.help.board_jml_589'); ?></p>
                     <p class="help-note"><?php echo t('tasks.help.board_tip'); ?></p>
 
                     <?php /* GH #442 */ ?>
@@ -364,6 +365,7 @@ $translationNamespaces = ['common', 'tasks'];
                     <p style="margin-top:10px;"><?php echo t('tasks.help.clone'); ?></p><?php /* GH #441 stage 3 */ ?>
                     <p style="margin-top:10px;"><?php echo t('tasks.help.panel_preview_note'); ?></p>
                     <p style="margin-top:10px;"><?php echo t('tasks.help.panel_delete_note'); ?></p>
+                    <p style="margin-top:var(--space-2, 8px);"><?php echo t('tasks.help.panel_in_place'); ?></p><?php /* GH #556 */ ?>
                 </div>
 
                 <!-- 8. Repeating tasks -->

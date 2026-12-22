@@ -32,7 +32,7 @@ $translationNamespaces = ['common', 'forms'];
     <script src="../assets/js/i18n.js?v=4"></script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -268,6 +268,12 @@ $translationNamespaces = ['common', 'forms'];
                     <div class="help-card row">
                         <div class="help-card-icon">&#128274;</div>
                         <div><strong><?php echo htmlspecialchars(t('forms.help.lookup_portal_title')); ?></strong><br><?php echo htmlspecialchars(t('forms.help.lookup_portal')); ?></div>
+                    </div>
+
+                    <?php /* GH #597 */ ?>
+                    <div class="help-card row">
+                        <div class="help-card-icon">&#128203;</div>
+                        <div><strong><?php echo htmlspecialchars(t('forms.help.duplicate_title')); ?></strong><br><?php echo htmlspecialchars(t('forms.help.duplicate_body')); ?></div>
                     </div>
                 </div>
 

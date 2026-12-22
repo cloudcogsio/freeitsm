@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Quelle',
+    'task_panel' => [
+        'title' => 'Aufgabe',
+        'open_in_tasks' => 'In Aufgaben öffnen',
+        'close' => 'Schließen',
+        'not_loaded' => 'Diese Aufgabe konnte hier nicht geöffnet werden - möglicherweise haben Sie keinen Zugriff darauf.',
+    ],
     'phone_dial' => [
         'call' => 'Anrufen',
         'call_title' => '{number} anrufen',
@@ -217,6 +223,7 @@ return [
         'type_person' => 'Person',
         'type_company' => 'Unternehmen',
         'type_supplier' => 'Lieferant',
+        'type_purchase_order' => 'Bestellung',
         'type_supplier_contact' => 'Lieferantenkontakt',
         'type_ci' => 'Objekt',
         'type_asset' => 'Asset',
@@ -232,6 +239,7 @@ return [
         'group_company' => 'Unternehmen',
         'group_supplier' => 'Lieferanten',
         'group_supplier_contact' => 'Lieferantenkontakte',
+        'group_purchase_order' => 'Bestellungen',
         'group_asset' => 'Assets',
         'group_ci' => 'Konfigurationsobjekte',
         'group_document' => 'Dokumente',
@@ -253,6 +261,8 @@ return [
         'tab_modules' => 'Module',
         'form_approvals' => 'Formulargenehmigungen',
         'tab_recent' => 'Verlauf',
+        'tab_links' => 'Links',
+        'link_opens' => '{name} - öffnet in einem neuen Tab',
         'trail_search' => 'Ihren Verlauf durchsuchen',
         'trail_loading' => 'Lädt…',
         'trail_empty' => 'Datensätze, die Sie öffnen, erscheinen hier, gruppiert nach dem Modul, in dem Sie waren.',
@@ -312,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Verträge',
             'description' => 'Lieferanten, Kontakte und Verträge verwalten',
+        ],
+        'purchase-orders' => [
+            'name' => 'Bestellungen',
+            'description' => 'Erfassen, verfolgen und finden Sie Bestellungen, die Sie erhalten oder ausstellen, samt ihren Dokumenten',
         ],
         'domains' => [
             'name' => 'Domänen',
@@ -671,6 +685,8 @@ return [
                 'expiring' => 'Die Verlängerung einer Ihrer Domänen steht an',
                 'ssl_expiring' => 'Ein Zertifikat Ihrer Domäne läuft bald ab',
                 'changed' => 'An einer Ihrer Domänen hat sich etwas geändert',
+                'finding_review_due' => 'Ein akzeptierter Befund an Ihrer Domäne muss erneut geprüft werden',
+                'certificate_issued' => 'Für Ihre Domäne wurde ein Zertifikat mit einem neuen Hostnamen oder Aussteller ausgestellt',
             ],
             'api' => [
                 'security' => 'Ein API-Schlüssel braucht Ihre Aufmerksamkeit',
@@ -712,11 +728,17 @@ return [
                 'failed' => 'Eine Sicherung oder ihre Prüfung ist fehlgeschlagen',
                 'restore' => 'Eine Wiederherstellung hat begonnen oder ist beendet',
             ],
+            'purchase_order' => [
+                'awaiting' => 'Eine Bestellung wartet auf Ihre Genehmigung',
+                'decided' => 'Über eine von Ihnen gesendete Bestellung wurde entschieden',
+            ],
             'storage' => [
                 'changed' => 'Der Speicherort gespeicherter Dateien hat sich geändert',
             ],
             'access' => [
                 'change_failed' => 'Eine Zugriffsänderung ist fehlgeschlagen',
+                'given' => 'Ihnen wurde Zugriff gewährt',
+                'emergency_add' => 'Jemand wurde im Notfall zu einem Ihrer Dienste hinzugefügt',
             ],
             'problem' => [
                 'resolved' => 'Ein Problem, das mit Ihren Tickets verknüpft ist, wurde gelöst',
@@ -761,6 +783,8 @@ return [
                 'expiring' => 'Eine meiner Domänen nähert sich ihrem Ablaufdatum',
                 'ssl_expiring' => 'Ein Zertifikat einer meiner Domänen läuft bald ab',
                 'changed' => 'Nameserver, Registrar, Sperren oder Mail-Einträge einer meiner Domänen ändern sich',
+                'finding_review_due' => 'Ein akzeptierter Sicherheitsbefund an einer meiner Domänen erreicht sein Prüfdatum',
+                'certificate_issued' => 'Certificate Transparency findet ein Zertifikat für einen neuen Hostnamen oder von einem neuen Aussteller an einer meiner Domänen (keine routinemäßigen Verlängerungen)',
             ],
             'api' => [
                 'security' => 'Ein API-Schlüssel lädt viele Dokumente herunter, erreicht sein Limit oder wird von einer neuen Adresse oder an einem Ort bzw. zu einer Zeit verwendet, wo dies nicht vorgesehen ist (Administratoren)',
@@ -802,11 +826,17 @@ return [
                 'failed' => 'Eine Sicherung oder die Prüfung einer Sicherung schlägt fehl (Administratoren und Personen mit Speicher und Sicherungen)',
                 'restore' => 'Eine Sicherung wird über diese Installation wiederhergestellt: wenn es beginnt und wenn es endet oder fehlschlägt (Administratoren und Personen mit Speicher und Sicherungen)',
             ],
+            'purchase_order' => [
+                'awaiting' => 'Eine Bestellung erreicht einen Genehmigungsschritt, über den ich entscheide',
+                'decided' => 'Eine Bestellung, die ich zur Genehmigung gesendet oder erfasst habe, wurde genehmigt, zur Korrektur zurückgegeben oder abgelehnt',
+            ],
             'storage' => [
                 'changed' => 'Der Speicherort gespeicherter Dateien ändert sich, oder ein Umzug zwischen Speicherorten beginnt oder endet (Administratoren)',
             ],
             'access' => [
                 'change_failed' => 'Das Hinzufügen einer Person zu einer Gruppe oder ihr Entfernen schlägt für einen Zugriffsdienst fehl (Personen, die Zugriffsdienste verwalten, und wer es angestoßen hat)',
+                'given' => 'Jemand hat Zugriff für mich angefragt und er wurde gewährt (Portal)',
+                'emergency_add' => 'Jemand wird im Notfall zu einem meiner Zugriffsdienste hinzugefügt, ohne die nötige genehmigte Anfrage (Portal)',
             ],
             'problem' => [
                 'resolved' => 'Ein Problem wird gelöst, während offene Tickets, die ich bearbeite, damit verknüpft sind (einmal pro Problem)',
@@ -983,6 +1013,13 @@ return [
         'cancel' => 'Abbrechen',
         'failed' => 'Das hat nicht funktioniert.',
     ],
+    'po_panel' => [
+        'title' => 'Bestellungen',
+        'none' => 'Noch keine Bestellungen.',
+        'spent' => 'Bisher ausgegeben: {spent}',
+        'spent_of' => 'Bisher ausgegeben: {spent} von {value}',
+        'pill_tip' => 'Bestellung: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Dieser Datensatz kann hier nicht angezeigt werden.',
         'status' => 'Status',
@@ -1012,6 +1049,10 @@ return [
         'registrar' => 'Registrar',
         'owner' => 'Eigentümer',
         'certificate' => 'Zertifikat läuft ab',
+        'po_party' => 'Von / an',
+        'their_ref' => 'Deren Nummer',
+        'po_date' => 'Bestelldatum',
+        'total' => 'Gesamt',
         'health' => 'Zustand',
         'starts' => 'Beginnt',
         'target_end' => 'Geplantes Ende',

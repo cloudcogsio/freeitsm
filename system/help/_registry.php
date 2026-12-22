@@ -170,6 +170,17 @@ function getHelpTopics() {
             ],
             'terms' => 'thanks credit acknowledgement community pull request volunteer author contribute github',
         ],
+        'links' => [   // GH #591
+            'hero' => 'Links',
+            'sub'  => 'Put the other tools your team uses - password manager, tenant portals, remote access, monitoring - on a Links tab in the app launcher.',
+            'sections' => [
+                ['id' => 'overview', 'label' => 'Overview'],
+                ['id' => 'adding',   'label' => 'Adding a link'],
+                ['id' => 'who',      'label' => 'Who sees a link'],
+                ['id' => 'notes',    'label' => 'Good to know'],
+            ],
+            'terms' => 'links bookmarks shortcuts launcher waffle tools password manager portal remote access monitoring icon',
+        ],
         'colours' => [
             'hero' => 'Module colours',
             'sub'  => 'Give each module its own colour so its icon and headers stand out at a glance across FreeITSM.',
@@ -371,10 +382,11 @@ function getHelpTopics() {
                 ['id' => 'overview', 'label' => 'Overview'],
                 ['id' => 'whats',    'label' => "What's included"],
                 ['id' => 'how',      'label' => 'How to import'],
+                ['id' => 'cli',      'label' => 'From the command line'],
                 ['id' => 'remove',   'label' => 'Removing demo data'],
                 ['id' => 'tips',     'label' => 'Tips & gotchas'],
             ],
-            'terms' => 'sample test evaluation trial seed fake example populate',
+            'terms' => 'sample test evaluation trial seed fake example populate command line cli script unattended deploy hosting docker',
         ],
         'debug-tools' => [
             'hero' => 'Debug tools',
@@ -432,6 +444,7 @@ function getHelpTopics() {
                 ['id' => 'inactive',  'label' => 'Inactive or delete?'],
                 ['id' => 'charging',  'label' => 'Charging assets, contracts and people'],
                 ['id' => 'owner',     'label' => 'An owner and a deputy'],   // GH #160 Part B
+                ['id' => 'observers', 'label' => 'Observers'],               // 7.1
                 ['id' => 'import',    'label' => 'Importing and exporting'],
                 ['id' => 'api',       'label' => 'Syncing from your finance system'],
             ],
@@ -639,6 +652,19 @@ function getHelpTopics() {
             ],
             'terms' => 'ai tools talk warbot mcp provider openai anthropic privacy gdpr personal data people details phone email'
                      . ' sensitive allow block untick switch off tool list what does the ai see war room channel',
+        ],
+        'ai-activity' => [
+            'hero' => 'AI activity',
+            'sub'  => 'Every call FreeITSM makes to an AI provider - what was asked, by which feature, for whom, and what it used. Prompts are kept only if you choose.',
+            'sections' => [
+                ['id' => 'overview', 'label' => 'What is recorded'],
+                ['id' => 'reading',  'label' => 'Reading the log'],
+                ['id' => 'prompts',  'label' => 'Keeping prompts and responses'],
+                ['id' => 'siem',     'label' => 'Sending it to a SIEM'],
+                ['id' => 'keep',     'label' => 'How long it is kept'],
+            ],
+            'terms' => 'ai activity log audit usage tokens cost provider model prompt response retention keep gdpr personal data'
+                     . ' siem sentinel splunk wazuh json lines compliance eu ai act auditor who used ai failed calls',
         ],
         'integrations' => [
             'hero' => 'Integrations',

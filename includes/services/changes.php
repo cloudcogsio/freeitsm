@@ -41,6 +41,7 @@ require_once __DIR__ . '/../changes/revisions.php';
 require_once __DIR__ . '/../rbac.php';   // analystMayAct() - "Choose approvers" (#180 Part 3)
 require_once __DIR__ . '/../changes/templates.php';
 require_once __DIR__ . '/../changes/risk_policy.php';
+require_once __DIR__ . '/checklists.php';           // a template's checklist copied onto a new change (GH #558)
 require_once __DIR__ . '/../contract_party.php';   // contractTenantOf() - the change move (#390)
 require_once __DIR__ . '/tasks.php';               // TasksService::assertCanWrite() - the change move (#390)
 require_once __DIR__ . '/../search/records.php';  // Global Search: keep the change's corpus row current
@@ -230,6 +231,18 @@ class ChangesService
         $cfg = changeApprovalSettings($conn);
         if ($templateVersion) {
             $conn->prepare("UPDATE changes SET template_version_id = ? WHERE id = ?")->execute([(int)$templateVersion['id'], $changeId]);
+            // GH #558: the template's approved version names a checklist - the change starts with a copy.
+            // TRAP: inside the create transaction on purpose - a change that fails to save leaves no
+            // orphan checklist. A checklist template since deactivated is still copied (the version
+            // approved it); one deleted outright is skipped (attach throws not_found, caught here).
+            $chkId = (int)($templateVersion['content']['checklist_template_id'] ?? 0);
+            if ($chkId > 0 && ChecklistsService::changeChecklistsReady($conn)) {
+                try {
+                    ChecklistsService::attachTemplateToChange($conn, $ctx, $changeId, $chkId, true);
+                } catch (ServiceError $e) {
+                    error_log('[changes] change ' . $changeId . ' template checklist ' . $chkId . ': ' . $e->getMessage());
+                }
+            }
         }
         // A standard change created straight into an approval stage, its recipe untouched:
         // pre-authorised by the template's own approval (§8).
@@ -533,6 +546,12 @@ class ChangesService
             }
             // The guard on the move itself runs after the save (below), still inside this
             // transaction: a standard change is judged on the fields as they will stand.
+        }
+        // GH #558: Settings -> Approvals "Checklist steps must be answered before a change is
+        // completed" (off by default). Only the move INTO the done stage is checked - a change
+        // already done stays editable. A failed step counts as answered: it never blocks.
+        if ($targetStage === 'done' && $oldStage !== 'done' && $cfg['checklist_required']) {
+            ChecklistsService::assertChangeCompletionAllowed($conn, $changeId, true);
         }
 
         // Entering the approved stage by hand is an approval, so it records when (F1).
@@ -1372,8 +1391,11 @@ class ChangesService
      * the same time - the Configuration items section of a change.
      *
      *   cis       the linked CIs (id, name, class, retired)
-     *   affected  the union of their blast radii (cmdbBlastRadius()), minus the linked
-     *             CIs themselves, each with its class - shown only, it sets no impact
+     *   affected  what they could affect TOGETHER (cmdbBlastRadiusMany(), GH #523) - one
+     *             combined walk, not the union of each CI's own blast radius, so a change
+     *             that works on both UPSs feeding a server shows that server affected -
+     *             minus the linked CIs themselves, each with its class and grade; shown
+     *             only, it sets no impact
      *   overlaps  other changes that name any of the same CIs and whose work window
      *             (work_start_datetime .. work_end_datetime) overlaps this one's; a
      *             warning, never a block. Changes in a closed status are left out.
@@ -1395,12 +1417,17 @@ class ChangesService
         $cis = $st->fetchAll(PDO::FETCH_ASSOC);
         $linked = array_map(fn($r) => (int)$r['id'], $cis);
         $affected = [];
-        foreach ($linked as $id) {
-            $blast = cmdbBlastRadius($conn, $id, cmdbImpactTenantScope($conn, $id));
+        // Grouped by company first: the link rule keeps a change's CIs in its company, but the
+        // walk must never cross one even if an older link does (each group walks on its own).
+        $byScope = [];
+        foreach ($linked as $id) { $byScope[(string)cmdbImpactTenantScope($conn, $id)][] = $id; }
+        foreach ($byScope as $scopeKey => $ids) {
+            $blast = cmdbBlastRadiusMany($conn, $ids, $scopeKey === '' ? null : (int)$scopeKey);
             foreach ($blast['nodes'] as $n) {
                 $nid = (int)$n['id'];
                 if (in_array($nid, $linked, true) || isset($affected[$nid])) continue;
-                $affected[$nid] = ['id' => $nid, 'name' => $n['name'], 'class_name' => $n['class_name'] ?? null];
+                $affected[$nid] = ['id' => $nid, 'name' => $n['name'], 'class_name' => $n['class_name'] ?? null,
+                                   'grade' => $blast['grades_used'] ? ($n['grade'] ?? 'affected') : 'affected'];
             }
         }
         $overlaps = [];

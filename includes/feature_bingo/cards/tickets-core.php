@@ -191,6 +191,19 @@ return [
         'check'    => ['rows', 'ticket_categories', 'parent_id IS NOT NULL AND is_demo = 0'],
     ],
     [
+        // GH #549
+        'id'       => 'tickets.category_levels',
+        'module'   => 'tickets',
+        'tier'     => 'extra',
+        'category' => 'insight',
+        'title'    => 'Category, then subcategory',
+        'what'     => 'A dropdown for the category and a second one for its subcategories, instead of one long list, on tickets and in the portal.',
+        'why'      => 'With dozens of subcategories, choosing the category first and then from a short list of its subcategories is quicker and gets fewer wrong answers.',
+        'done'     => 'How the category is chosen is set to a dropdown for each level.',
+        'link'     => 'tickets/settings/#categories',
+        'check'    => ['setting', 'ticket_category_picker', 'eq', 'levels'],
+    ],
+    [
         'id'       => 'tickets.categories_by_type',
         'module'   => 'tickets',
         'tier'     => 'extra',
@@ -707,6 +720,19 @@ return [
         'link'     => 'tickets/settings/#general',
         'check'    => ['setting', 'tickets_send_and_wait_status_id', 'nonempty'],
     ],
+    // GH #596: the Close button on a ticket.
+    [
+        'id'       => 'tickets.close_button',
+        'module'   => 'tickets',
+        'tier'     => 'extra',
+        'category' => 'productivity',
+        'title'    => 'A Close button on every ticket',
+        'what'     => 'A button on each ticket that sets the status you choose - Closed, or Resolved - and asks for any mandatory fields still empty in one window first.',
+        'why'      => 'Closing becomes one click, and nobody hunts through the properties for the resolution code the close is waiting on.',
+        'done'     => 'A status has been chosen for the Close button.',
+        'link'     => 'tickets/settings/#general',
+        'check'    => ['setting', 'tickets_close_button_status_id', 'nonempty'],
+    ],
     // GH #560: replying to an unassigned ticket takes it on.
     [
         'id'       => 'tickets.reply_takes_ownership',
@@ -827,6 +853,19 @@ return [
         'done'     => 'The AI summary is switched on.',
         'link'     => 'tickets/settings/#general',
         'check'    => ['setting', 'ticket_ai_summary_enabled', 'eq', '1'],
+    ],
+    [
+        // Translate a message (Enterprise readiness roadmap item 3, 21 Dec 2026)
+        'id'       => 'tickets.ai_translate',
+        'module'   => 'tickets',
+        'tier'     => 'extra',
+        'category' => 'ai',
+        'title'    => 'Translate a message',
+        'what'     => 'A Translate button on every ticket message puts it into the reader\'s own language, under the original, with names and references kept as written.',
+        'why'      => 'A desk that serves several countries can answer a message in any language without copying it into a translation website - and the text stays with your own AI provider.',
+        'done'     => 'Translate is switched on.',
+        'link'     => 'tickets/settings/#general',
+        'check'    => ['setting', 'ticket_ai_translate_enabled', 'eq', '1'],
     ],
     [
         'id'       => 'tickets.ai_summary_auto_refresh',

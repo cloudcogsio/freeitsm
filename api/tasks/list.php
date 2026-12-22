@@ -95,6 +95,11 @@ try {
     } elseif ($filter === 'contract' && isset($_GET['contract_id'])) {
         $where[] = 't.contract_id = ?';
         $params[] = (int)$_GET['contract_id'];
+    } elseif ($filter === 'change' && isset($_GET['change_id'])) {
+        // GH #556: the tasks linked to a change, for its Tasks section. Still only the
+        // ones this analyst may see - the company and visibility rules below apply.
+        $where[] = 't.change_id = ?';
+        $params[] = (int)$_GET['change_id'];
     }
     // filter === 'all' has no extra conditions
 
@@ -137,6 +142,11 @@ try {
     // the SELECT, so the move-to-company menu still ticks the right one.
     [$tenantSql, $tenantParams] = activeTenantReadFilter($conn, (int) $analystId, 't');
     $params = array_merge($params, $tenantParams);
+    // GH #585: tasks of a members-only project, when Projects -> Settings limits them to its team.
+    require_once '../../includes/projects/task_visibility.php';
+    [$visSql, $visParams] = taskVisibleSql($conn, (int) $analystId, 't');
+    $tenantSql .= $visSql;
+    $params = array_merge($params, $visParams);
 
     $sql = "SELECT t.id, t.title, t.description,
                    ts.name AS status, ts.is_closed AS status_is_closed, ts.colour AS status_colour,
@@ -198,6 +208,27 @@ try {
             $tk['project_stage_name'] = $pr['project_stage_name'] ?? null;
         }
         unset($tk);
+    }
+
+    // GH #589: is the task a Starters & leavers case (its parent task) or one of its steps?
+    // jml_kind is 'starter', 'mover' or 'leaver', else null - for the sidebar's Starters & leavers
+    // filter. A separate read for the same reason as the projects above: before Database
+    // Verification makes jml_cases nothing is marked and the filter stays hidden.
+    if ($tasks) {
+        try {
+            $jIds = array_column($tasks, 'id');
+            $ph = implode(',', array_fill(0, count($jIds), '?'));
+            $jst = $conn->prepare("SELECT parent_task_id, kind FROM jml_cases WHERE parent_task_id IN ($ph)");
+            $jst->execute($jIds);
+            $caseKind = [];
+            foreach ($jst->fetchAll(PDO::FETCH_ASSOC) as $j) $caseKind[(int)$j['parent_task_id']] = (string)$j['kind'];
+            foreach ($tasks as &$tk) {
+                $tk['jml_kind'] = $caseKind[(int)$tk['id']] ?? $caseKind[(int)($tk['parent_task_id'] ?? 0)] ?? null;
+            }
+            unset($tk);
+        } catch (Throwable $e) {
+            // no jml_cases table yet - nothing is a case
+        }
     }
 
     // Contractors (3.3.0): the supplier (and person there) doing each task - a

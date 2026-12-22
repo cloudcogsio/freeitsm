@@ -746,6 +746,7 @@ return [
         'person_ph'    => 'Search People by name or email...',
         'role'         => 'Role',
         'no_role'      => 'No role',
+        'role_not_access' => 'The role says what they do on the project - it gives no access and sends no notifications. To let someone open and manage the project, they need an analyst account with the Projects module (System -> Analysts), even if they are also in People.',
         'empty'        => 'Nobody has been added yet. The project manager leads it; add the people who make it happen, and anyone who needs to be kept informed.',
         'remove'       => 'Remove',
         'remove_title' => 'Take them off the project?',
@@ -791,6 +792,14 @@ return [
         'status_accepted'    => 'Accepted',
         'status_dropped'     => 'Dropped',
         'summary'      => '{must} must, {should} should, {could} could',
+        // GH #592: strategic alignment
+        'contributes_to'      => 'Contributes to',
+        'contributes_to_hint' => 'Objectives in the projects this one sits inside. Tick each one this deliverable helps to achieve.',
+        'contributors'        => 'Contributing deliverables',
+        'contributes_one'     => 'contributes to 1',
+        'contributes_n'       => 'contributes to {n}',
+        'contributors_one'    => '1 contributes',
+        'contributors_n'      => '{n} contribute',
     ],
 
     'raci' => [
@@ -1453,6 +1462,7 @@ return [
         'item_added'      => 'added the deliverable',
         'item_removed'    => 'removed the deliverable',
         'item_moscow'     => 'reprioritised',
+        'item_contributes' => 'linked a deliverable to an objective',   // GH #592
         'raid_added'      => 'logged',
         'gate'            => 'recorded the gate decision for',
         'tolerances'      => 'changed the tolerances',
@@ -1947,6 +1957,11 @@ return [
         'toolbox'                => 'Toolbox on the Overview',
         'toolbox_desc'           => 'Lists the tools a project is not using yet - what each is for, when you would want it, and the ones the project itself suggests - with Add. Projects start with the tools their way of running switches on (Simple: People only), so a beginner meets the rest as the project grows. Off: tools are set in each project\'s Edit form only.',
         'default_visibility'     => 'Who can see a new project',
+        // GH #585
+        'task_visibility'        => 'Who sees the tasks of a members-only project',
+        'task_visibility_desc'   => 'Anyone who can see them in Tasks: as always - a members-only project hides the project, not its tasks, so anyone the Tasks module shows them to sees them (without the project\'s name). Only the project\'s team: the tasks are seen only by those who may see the project, and by whoever a task is assigned to or collaborating on it - everywhere: the task board, search, the calendar, reports, the REST API and the AI tools. Choose it when members-only projects hold confidential work.',
+        'task_visibility_tasks'  => 'Anyone who can see them in Tasks',
+        'task_visibility_project'=> 'Only the project\'s team, and the people on the task',
         'default_visibility_desc'=> 'Members only: just its project manager, whoever created it, its members (directly or through a team) and people who manage Projects - for HR, security or confidential work. Each project can be changed on its own form.',
         'gate_checklist'         => 'An open gate checklist item',
         'gate_checklist_desc'    => 'What happens when somebody records a go at a gate whose checklist is not finished. A stop is always allowed.',
@@ -2268,11 +2283,13 @@ return [
             'nav'   => 'People',
             'title' => 'People and roles',
             'intro' => 'Who is on the project, and the part each plays.',
-            'p1'    => 'On the People tab, **Add someone** puts an analyst, a team or a person from People on the project, each with a role. On an install with more than one company, everyone added must belong to, or be able to see, the project\'s company: an analyst who can see it, a team that gives access to it (under System - Teams), a person from that company. The same goes for the project manager. Being on a project never lets anyone past its company, so somebody who cannot see it could never open the project. A member added before this rule stays listed, with a note on their card. Nobody can be added twice.',
+            'p1'    => 'On the People tab, **Add someone** puts an analyst, a team or a person from People on the project, each with a role. On an install with more than one company, everyone added must belong to, or be able to see, the project\'s company: an analyst who can see it, a team that gives access to it (under System - Teams), a person from that company. The same goes for the project manager. Being on a project never lets anyone past its company, so somebody who cannot see it could never open the project. A member added before this rule stays listed, with a note on their card. Nobody can be added twice. A role - even Project manager - is a label for what someone does: it gives no access and sends no notifications. To let someone open and manage the project, give them an analyst account with the Projects module (System - Analysts); the guide *Analysts and people* explains how the two kinds of account fit together.',
             'p2'    => 'The roles come from **Projects - Settings - Roles**, which starts with the PRINCE2-style roles (Executive, Senior User, Senior Supplier, Project Manager, Team Manager, Project Assurance and Project Support) plus Team member and Stakeholder.',
             'p3'    => 'The people on a project are the columns of its RACI matrix, so taking someone off removes their RACI letters too; tasks assigned to them are not changed. Being on a project also counts for permissions: an analyst who is a member, or who is in a team that is a member, is part of the project\'s team (see Settings and permissions). **A person from People has no FreeITSM account and cannot open the project** - they are on it so the project records their part: a role, a column in the RACI matrix, a place on the stakeholder map and the communications plan. Analysts see the project on that person\'s page in People, and an approved report can be emailed to them.',
             'p4'    => '**Who can see it** (on the project\'s form): **Everyone with Projects**, or **Members only** - just its project manager, whoever created it, its members (directly or through a team) and people who manage Projects. For HR, security or confidential work. To everybody else a members-only project does not exist: not in the portfolio, search, People, Watchtower, Warbot or the API, and its dates stay off the shared Calendar. Capacity still counts its tasks, as "A members-only project". Somebody you ask to approve or sign off must be a member to open it. New projects start as Projects -> Settings -> General says.',
             'p5'    => '**Who needs to know?** - the stakeholder map. **Place** on a member sets their **power** (how much they can affect the project) and **interest** (how much it affects them), 1 to 5, where they stand (champion, supporter, neutral, sceptic or blocker) and how they are kept informed. The map puts each in a quadrant - manage closely, keep satisfied, keep informed, monitor (3 and up counts as high) - and the **communications plan** under it lists everyone placed, most important first. Add the board, sponsors and the people affected as members (People from the People module included) to place them.',
+            // GH #585
+            'p6'    => '**The tasks of a members-only project.** A members-only project hides the project, not its tasks: by default anyone the Tasks module shows a task to sees it, with the project\'s name left off. To hide them too, set **Projects -> Settings -> General -> Who sees the tasks of a members-only project** to **Only the project\'s team, and the people on the task**: then they are seen only by those who may see the project and by whoever a task is assigned to or collaborating on it - on the task board, in search, on tickets, in reports, the REST API and the AI tools. A subtask follows its parent\'s project.',
         ],
         'scope' => [
             'nav'   => 'Scope',
@@ -2280,6 +2297,8 @@ return [
             'intro' => 'What the project delivers, sorted by priority.',
             'p1'    => 'The Scope tab is a board of the project\'s deliverables and requirements in five columns: Must, Should, Could, Won\'t (this time) and Not prioritised. Type into the box at the foot of a column to add one there, and drag a card to another column to change its priority - the move is written to the history.',
             'p2'    => 'Click a card to open it. As well as its title and priority it has a status (Proposed, Agreed, In progress, Accepted or Dropped), the phase it belongs to, a description, and **Done when...** - how you will know it has been delivered. Deleting a deliverable deletes its row in the RACI matrix.',
+            // GH #592: strategic alignment
+            'p3'    => '**Contributes to** lines a deliverable up with what it is for. When a project sits inside another (a year\'s operating plan inside the strategic plan, say), each deliverable\'s dialog lists the scope items of the projects above it - tick the objectives it helps to achieve, one or several. The objective\'s own dialog then shows **Contributing deliverables**: every deliverable that contributes to it, from all the projects below, with its project and its status - the line from objective to delivery in one place. Only projects you may see are listed, and a dropped item is never offered as an objective.',
         ],
         'raci' => [
             'nav'   => 'RACI',

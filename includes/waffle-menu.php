@@ -122,6 +122,13 @@ $modules = [
         'path' => 'contracts/',
         'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="12" y1="9" x2="8" y2="9"></line>'
     ],
+    // Purchase orders (7.0.0, discussion #559): beside Contracts, whose suppliers it shares.
+    // A receipt with a tick - a PO received, checked and approved.
+    'purchase-orders' => [
+        'name' => t('common.modules.purchase-orders.name'),
+        'path' => 'purchase-orders/',
+        'icon' => '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><line x1="9" y1="7" x2="15" y2="7"></line><polyline points="9 13 11 15 15 11"></polyline>'
+    ],
     'domains' => [
         'name' => t('common.modules.domains.name'),
         'path' => 'domains/',
@@ -506,6 +513,8 @@ $modules = [
         height: 24px;
         color: #fff;
     }
+    /* GH #591: a link with no icon shows its first letter, white like the icons */
+    .waffle-ext-letter { color: var(--on-accent); font-weight: 700; font-size: var(--font-size-2xl, 20px); line-height: 1; }
 
     @media (prefers-reduced-motion: reduce) {
         .waffle-module-icon { transition: none; }
@@ -783,6 +792,9 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
     global $defaultModuleColors;
     require_once __DIR__ . '/module_accent.php';
     $__colours = getModuleColors();
+    // GH #591: the Links tab - only when there is a link for this analyst (System -> Links).
+    require_once __DIR__ . '/app_links.php';
+    $__links = isset($_SESSION['analyst_id']) ? appLinksForAnalyst(connectToDatabase(), (int)$_SESSION['analyst_id']) : [];
     $__accent = isset($__colours[$current_module])
         ? moduleAccentCss((string)$current_module, $__colours[$current_module], $defaultModuleColors[$current_module] ?? [])
         : '';
@@ -792,7 +804,8 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
         <div class="waffle-panel-header">
             <span id="wafflePanelTitle"
                   data-title-modules="<?php echo htmlspecialchars(t('common.waffle.title')); ?>"
-                  data-title-recent="<?php echo htmlspecialchars(t('common.waffle.tab_recent')); ?>"><?php echo htmlspecialchars(t('common.waffle.title')); ?></span>
+                  data-title-recent="<?php echo htmlspecialchars(t('common.waffle.tab_recent')); ?>"
+                  data-title-links="<?php echo htmlspecialchars(t('common.waffle.tab_links')); ?>"><?php echo htmlspecialchars(t('common.waffle.title')); ?></span>
             <button type="button" class="waffle-close" onclick="closeWaffleMenu()" aria-label="Close">&times;</button>
         </div>
         <!--
@@ -809,6 +822,11 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
             <button type="button" class="waffle-tab" role="tab" aria-selected="false"
                     aria-controls="waffleTabRecent" data-waffle-tab="recent"
                     onclick="waffleShowTab('recent')"><?php echo htmlspecialchars(t('common.waffle.tab_recent')); ?></button>
+            <?php if ($__links): ?>
+            <button type="button" class="waffle-tab" role="tab" aria-selected="false"
+                    aria-controls="waffleTabLinks" data-waffle-tab="links"
+                    onclick="waffleShowTab('links')"><?php echo htmlspecialchars(t('common.waffle.tab_links')); ?></button>
+            <?php endif; ?>
         </div>
 
         <div class="waffle-tabpanel active" id="waffleTabModules" role="tabpanel">
@@ -831,6 +849,26 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
             <?php endforeach; ?>
         </div>
         </div>
+
+        <?php if ($__links): /* GH #591: the other tools - apart from the modules, opened in a new tab */ ?>
+        <div class="waffle-tabpanel" id="waffleTabLinks" role="tabpanel">
+        <div class="waffle-modules">
+            <?php foreach ($__links as $__l): $__g = appLinkGradient($__l['colour']); ?>
+            <a href="<?php echo htmlspecialchars($__l['url']); ?>" class="waffle-module-link waffle-ext-link" target="_blank" rel="noopener noreferrer"
+               title="<?php echo htmlspecialchars(t('common.waffle.link_opens', ['name' => $__l['name']])); ?>">
+                <div class="waffle-module-icon" style="background: linear-gradient(135deg, <?php echo htmlspecialchars($__g[0]); ?>, <?php echo htmlspecialchars($__g[1]); ?>);">
+                    <?php if ($__l['icon'] !== null): ?>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?php echo APP_LINK_ICONS[$__l['icon']]; ?></svg>
+                    <?php else: ?>
+                    <span class="waffle-ext-letter" aria-hidden="true"><?php echo htmlspecialchars(mb_strtoupper(mb_substr(trim($__l['name']), 0, 1))); ?></span>
+                    <?php endif; ?>
+                </div>
+                <span class="waffle-module-name"><?php echo htmlspecialchars($__l['name']); ?></span>
+            </a>
+            <?php endforeach; ?>
+        </div>
+        </div>
+        <?php endif; ?>
 
         <div class="waffle-tabpanel" id="waffleTabRecent" role="tabpanel">
             <div class="waffle-trail" id="waffleTrail">
@@ -987,7 +1025,7 @@ function renderCommandPalette(): void {
         window.CP_MODULES = <?php echo json_encode($cpModules, JSON_UNESCAPED_SLASHES); ?>;
         window.CP_GLOBAL_SEARCH = <?php echo $gsOn ? 'true' : 'false'; ?>;
     </script>
-    <script src="<?php echo BASE_URL; ?>assets/js/command-palette.js?v=16"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/command-palette.js?v=17"></script>
     <?php
     // The palette can return documents, and a document row offers an ⓘ that opens
     // the "attached to" dialogue — which lives in the documents component. The
@@ -1194,6 +1232,8 @@ function renderWaffleMenuJS() {
         var recent  = document.getElementById('waffleTabRecent');
         if (modules) modules.classList.toggle('active', name === 'modules');
         if (recent)  recent.classList.toggle('active', name === 'recent');
+        var links   = document.getElementById('waffleTabLinks');   // GH #591, only when there are links
+        if (links)   links.classList.toggle('active', name === 'links');
 
         // Fetched on FIRST open only, and never on page load: this drawer is on
         // every screen in the product, and a trail nobody looks at should cost

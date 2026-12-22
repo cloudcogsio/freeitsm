@@ -251,6 +251,15 @@ enum Cap: string
     // TRAP: the old key is no longer a capability - capFromKey() drops it - so a role
     // keeps the power only through that one-time copy.
     case ACCESS_SERVICES = 'access.services';
+    // GH #566: separation of duties - four narrower grants beside ACCESS_SERVICES, which
+    // keeps meaning all four (no role changes on upgrade). CONFIGURE = create and edit the
+    // low / medium services (and see who is in them, read only); MEMBERS = add and remove
+    // people on them. The _HIGH pair covers high (privileged) services too. Read through
+    // accessRights() (includes/access_module.php), never one by one.
+    case ACCESS_CONFIGURE      = 'access.services.configure';
+    case ACCESS_CONFIGURE_HIGH = 'access.services.configure_high';
+    case ACCESS_MEMBERS        = 'access.members';
+    case ACCESS_MEMBERS_HIGH   = 'access.members_high';
 
     // ---- Process Mapper ----------------------------------------------------
     case PROCESS_MAPPER_MANAGE     = 'process_mapper.manage';    // umbrella
@@ -287,6 +296,29 @@ enum Cap: string
     // domains, the networks and ports it may reach, and the CAs it trusts for
     // them. Sensitive: it decides which internal addresses the server connects to.
     case DOMAINS_INTERNAL = 'domains.internal';
+
+    // ---- Purchase orders (7.0.0, discussion #559) ---------------------------
+    // Seeing POs is module access (System -> Modules). REGISTER creates and edits them;
+    // DELETE removes one for good (records management - sensitive). The settings tabs
+    // are numbering, statuses and general (line items, direction codes).
+    case PURCHASE_ORDERS_MANAGE    = 'purchase_orders.manage';      // umbrella
+    case PURCHASE_ORDERS_GENERAL   = 'purchase_orders.general';
+    case PURCHASE_ORDERS_NUMBERING = 'purchase_orders.numbering';
+    case PURCHASE_ORDERS_STATUSES  = 'purchase_orders.statuses';
+    case PURCHASE_ORDERS_REGISTER  = 'purchase_orders.register';
+    case PURCHASE_ORDERS_DELETE    = 'purchase_orders.delete';
+    // 7.0.0 stage 2: who builds the approval chains (sensitive - it decides who signs off
+    // spending), and who maintains the category list.
+    case PURCHASE_ORDERS_APPROVALS  = 'purchase_orders.approvals';
+    case PURCHASE_ORDERS_CATEGORIES = 'purchase_orders.categories';
+    // 7.0.0 stage 3: the tax rates list and whether amounts are typed net or gross.
+    case PURCHASE_ORDERS_TAX        = 'purchase_orders.tax';
+    // 7.0.0 stage 3 (#533): Settings -> Budgets (the budget year, over-budget rule, budget ids),
+    // and adding and changing budgets themselves (sensitive - it sets what may be spent).
+    case PURCHASE_ORDERS_BUDGET_SETTINGS = 'purchase_orders.budget_settings';
+    case PURCHASE_ORDERS_BUDGETS    = 'purchase_orders.budgets';
+    // 7.0.0 stage 4: the PO assistant's AI provider (its API key) and what it may read.
+    case PURCHASE_ORDERS_AI         = 'purchase_orders.ai';
 
     // ---- Files -------------------------------------------------------------
     // ⚠️ None of these lets anybody READ a file. Files is pessimistic: content is

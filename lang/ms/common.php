@@ -12,6 +12,12 @@
 
 return [
     'inventory_source' => 'Sumber',
+    'task_panel' => [
+        'title' => 'Tugasan',
+        'open_in_tasks' => 'Buka dalam Tugasan',
+        'close' => 'Tutup',
+        'not_loaded' => 'Tugasan ini tidak dapat dibuka di sini - anda mungkin tidak mempunyai akses kepadanya.',
+    ],
     'phone_dial' => [
         'call' => 'Panggil',
         'call_title' => 'Panggil {number}',
@@ -123,6 +129,7 @@ return [
         'api_key_optional_help' => 'Pilihan. Biarkan kosong jika pelayan tidak memerlukan kunci. Disimpan dalam bentuk disulitkan.',
         'api_key_clear' => 'Buang kunci yang disimpan',
         'test_tools_supported' => 'Panggilan alat berfungsi dengan model ini, jadi setiap ciri AI boleh menggunakannya.',
+        'test_thinking' => 'Model ini berfikir sebelum menjawab. Ia menghabiskan bajet kecil ujian untuk berfikir, jadi FreeITSM bertanya semula dengan ruang lebih banyak - yang dilakukan oleh setiap ciri secara automatik. Ia berfungsi, tetapi setiap jawapan menggunakan lebih banyak token dan mengambil masa lebih lama.',
         'test_tools_not_used' => 'Model menjawab tetapi tidak memanggil alat ujian. Bot war room dan pembantu Projek memerlukan panggilan alat dan mungkin tidak berfungsi dengan baik dengannya.',
         'test_tools_unsupported' => 'Panggilan alat tidak berfungsi dengan model ini. Semua yang lain boleh menggunakannya, tetapi bot war room dan pembantu Projek memerlukan panggilan alat.',
         'model' => 'Model',
@@ -216,6 +223,7 @@ return [
         'type_person' => 'Orang',
         'type_company' => 'Syarikat',
         'type_supplier' => 'Pembekal',
+        'type_purchase_order' => 'Pesanan belian',
         'type_supplier_contact' => 'Kenalan pembekal',
         'type_ci' => 'Item konfigurasi',
         'type_asset' => 'Aset',
@@ -231,6 +239,7 @@ return [
         'group_company' => 'Syarikat',
         'group_supplier' => 'Pembekal',
         'group_supplier_contact' => 'Kenalan pembekal',
+        'group_purchase_order' => 'Pesanan belian',
         'group_asset' => 'Aset',
         'group_ci' => 'Item konfigurasi',
         'group_document' => 'Dokumen',
@@ -252,6 +261,8 @@ return [
         'tab_modules' => 'Modul',
         'form_approvals' => 'Kelulusan borang',
         'tab_recent' => 'Terkini',
+        'tab_links' => 'Pautan',
+        'link_opens' => '{name} - dibuka dalam tab baharu',
         'trail_search' => 'Cari jejak anda',
         'trail_loading' => 'Memuatkan…',
         'trail_empty' => 'Rekod yang anda buka akan muncul di sini, dikumpulkan mengikut modul tempat anda berada.',
@@ -311,6 +322,10 @@ return [
         'contracts' => [
             'name' => 'Kontrak',
             'description' => 'Urus pembekal, kenalan dan kontrak',
+        ],
+        'purchase-orders' => [
+            'name' => 'Pesanan belian',
+            'description' => 'Daftar, jejak dan cari pesanan belian yang anda terima atau keluarkan, bersama dokumennya',
         ],
         'domains' => [
             'name' => 'Domain',
@@ -558,6 +573,8 @@ return [
     'live' => [
         'updated' => 'Baru sahaja dikemas kini oleh orang lain.',
         'refresh' => 'Muat semula',
+        'signed_out' => 'Anda telah dilog keluar, jadi halaman ini tidak lagi dikemas kini.',
+        'sign_in' => 'Log masuk',
     ],
     'notifications' => [
         'title' => 'Pemberitahuan',
@@ -579,6 +596,8 @@ return [
         'desktop_more' => 'Dan {n} lagi pemberitahuan baharu',
         'loading' => 'Memuatkan…',
         'load_failed' => 'Tidak dapat memuatkan pemberitahuan.',
+        'jump_end' => 'Lompat ke penghujung',
+        'jump_top' => 'Kembali ke atas',
         'someone' => 'Seseorang',
         'actor_workflow' => 'workflow "{name}"',
         'actor_system' => 'FreeITSM',
@@ -666,6 +685,8 @@ return [
                 'expiring' => 'Domain milik anda akan tiba masa pembaharuan',
                 'ssl_expiring' => 'Sijil pada domain anda akan tamat tempoh',
                 'changed' => 'Sesuatu berubah pada domain milik anda',
+                'finding_review_due' => 'Penemuan yang diterima pada domain anda perlu disemak semula',
+                'certificate_issued' => 'Sijil dengan nama hos atau pengeluar baharu telah dikeluarkan untuk domain anda',
             ],
             'api' => [
                 'security' => 'Kunci API memerlukan perhatian anda',
@@ -696,22 +717,32 @@ return [
                 'low_stock' => 'Hampir habis - masa untuk memesan semula',
             ],
             'knowledge' => [
+                'review_due' => 'Artikel Pengetahuan perlu disemak',
                 'feedback' => 'Maklum balas tentang artikel milik anda',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Satu permohonan menunggu kelulusan anda',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Sebuah pesanan belian menunggu kelulusan anda',
+                'decided' => 'Pesanan belian yang anda hantar telah diputuskan',
             ],
             'storage' => [
                 'changed' => 'Lokasi simpanan fail telah berubah',
             ],
             'access' => [
                 'change_failed' => 'Satu perubahan akses gagal',
+                'given' => 'Anda telah diberi akses',
+                'emergency_add' => 'Seseorang telah ditambah ke perkhidmatan milik anda secara kecemasan',
             ],
             'problem' => [
                 'resolved' => 'Masalah yang dipautkan ke tiket anda telah diselesaikan',
             ],
             'hyperv' => [
                 'collector' => 'Pengumpul Hyper-V memerlukan perhatian anda',
+            ],
+            'portal' => [
+                'registration_pending' => 'Seseorang menunggu untuk dibenarkan masuk ke portal',
             ],
             'reply_template' => [
                 'suggested' => 'Templat balasan telah dicadangkan untuk semua',
@@ -747,6 +778,8 @@ return [
                 'expiring' => 'Domain milik saya menghampiri tarikh tamat tempoh',
                 'ssl_expiring' => 'Sijil pada domain milik saya menghampiri tamat tempoh',
                 'changed' => 'Pelayan nama, pendaftar, kunci atau rekod mel berubah pada domain milik saya',
+                'finding_review_due' => 'Penemuan keselamatan yang diterima pada domain milik saya sampai ke tarikh semakannya',
+                'certificate_issued' => 'Certificate Transparency menemui sijil untuk nama hos baharu, atau daripada pengeluar baharu, pada domain milik saya (bukan pembaharuan rutin)',
             ],
             'api' => [
                 'security' => 'Kunci API memuat turun banyak dokumen, mencapai hadnya, atau digunakan daripada alamat baharu atau di tempat atau masa yang tidak dibenarkan (pentadbir)',
@@ -777,16 +810,23 @@ return [
                 'low_stock' => 'Bahan guna habis jatuh ke titik pesanan semula (siapa yang diberitahu dipilih dalam Aset -> Tetapan -> Bahan guna habis)',
             ],
             'knowledge' => [
+                'review_due' => 'Artikel Pengetahuan yang saya miliki sudah tiba masa atau lewat untuk disemak (apabila peringatan dihidupkan dalam Pengetahuan -> Tetapan -> Semakan)',
                 'feedback' => 'Pembaca mengatakan artikel milik saya tidak membantu, dengan ulasan, atau melaporkannya sebagai lapuk',
             ],
             'catalogue_request' => [
                 'awaiting' => 'Permohonan katalog sampai ke langkah kelulusan yang saya putuskan (sebagai pelulusnya, atau ahli pasukan yang meluluskan)',
+            ],
+            'purchase_order' => [
+                'awaiting' => 'Pesanan belian sampai ke langkah kelulusan yang saya putuskan',
+                'decided' => 'Pesanan belian yang saya hantar untuk kelulusan, atau daftarkan, diluluskan, dikembalikan untuk pembetulan atau ditolak',
             ],
             'storage' => [
                 'changed' => 'Lokasi simpanan fail berubah, atau pemindahan antara lokasi storan bermula atau tamat (pentadbir)',
             ],
             'access' => [
                 'change_failed' => 'Menambah seseorang ke dalam kumpulan, atau mengeluarkannya, gagal bagi perkhidmatan akses (orang yang mengurus perkhidmatan akses, dan sesiapa yang meminta)',
+                'given' => 'Seseorang meminta akses untuk saya dan ia telah diberikan (portal)',
+                'emergency_add' => 'Seseorang ditambah ke perkhidmatan akses milik saya secara kecemasan, tanpa permintaan diluluskan yang diperlukan (portal)',
             ],
             'problem' => [
                 'resolved' => 'Masalah diselesaikan semasa tiket terbuka yang saya kendalikan dipautkan kepadanya (sekali bagi setiap masalah)',
@@ -794,11 +834,33 @@ return [
             'hyperv' => [
                 'collector' => 'Pengumpul Hyper-V berhenti melaporkan, atau storan kluster tidak dapat dibaca (orang yang menguruskan sambungan Hyper-V)',
             ],
+            'portal' => [
+                'registration_pending' => 'Seseorang mendaftar untuk portal daripada domain yang tidak diluluskan dan menunggu dibenarkan masuk (pentadbir)',
+            ],
             'reply_template' => [
                 'suggested' => 'Penganalisis mencadangkan salah satu templat balasan mereka sendiri untuk semua (bagi yang mengurus templat balasan dikongsi)',
                 'decided' => 'Templat balasan yang saya cadangkan untuk semua diterima atau ditolak',
             ],
         ],
+    ],
+    'company_overrides' => [
+        'add_placeholder' => 'Beri syarikat tetapannya sendiri - taip namanya',
+        'add' => 'Tambah',
+        'remove' => 'Buang',
+        'others' => 'Setiap syarikat lain ({n}) mengikut tetapan di atas.',
+        'none' => 'Setiap syarikat mengikut tetapan di atas.',
+        'not_found' => 'Tiada syarikat dengan nama itu, atau ia sudah mempunyai tetapannya sendiri.',
+    ],
+    'history' => [
+        'title' => 'Sejarah',
+        'filter' => 'Tunjukkan satu jenis perubahan',
+        'all' => 'Semua ({n})',
+        'nobody' => 'Bukan seorang manusia',
+        'none' => 'Belum ada yang direkodkan.',
+        'before' => 'Sebelum',
+        'after' => 'Selepas',
+        'empty_text' => '(kosong)',
+        'as_now' => 'seperti sekarang - perubahan terdahulu padanya tidak disimpan',
     ],
     'account' => [
         'mail_check' => 'Semak e-mel baharu',
@@ -807,6 +869,28 @@ return [
         'change_password' => 'Tukar Kata Laluan',
         'mfa' => 'Pengesahan Berbilang Faktor',
         'trusted_device' => 'Peranti Dipercayai',
+        'devices' => 'Peranti yang dilog masuk',
+        'devices_title' => 'Peranti yang dilog masuk',
+        'devices_intro' => 'Setiap pelayar yang anda log masuk. Log keluarkan satu dan ia diminta log masuk semula pada klik seterusnya - walau di mana ia berada.',
+        'devices_meta' => '{ip} - log masuk {signed_in} - aktif terakhir {last_seen}',
+        'devices_kept' => 'Dikekalkan log masuk sehingga {until}',
+        'devices_kept_title' => 'Kekalkan saya log masuk telah ditandakan di sini: ia log masuk semula dengan sendirinya sehingga masa itu, kecuali anda log keluarkannya.',
+        'devices_sign_out' => 'Log keluar',
+        'devices_sign_out_others' => 'Log keluar daripada semua peranti lain',
+        'devices_others_title' => 'Log keluar daripada semua peranti lain?',
+        'devices_others_msg' => 'Setiap pelayar lain akan diminta log masuk semula pada klik seterusnya, dan tiada satu pun dikekalkan log masuk. Yang ini kekal log masuk.',
+        'devices_done' => 'Telah dilog keluar.',
+        'devices_none' => 'Tiada peranti lain.',
+        'admin_devices_heading' => 'Peranti yang dilog masuk',
+        'admin_devices_help' => 'Setiap pelayar yang penganalisis ini log masuk. Melog keluarkan satu meminta ia log masuk semula pada klik seterusnya, dan menamatkan Kekalkan saya log masuk miliknya.',
+        'admin_devices_sign_out_all' => 'Log keluar di mana-mana',
+        'admin_devices_none' => 'Tidak log masuk di mana-mana.',
+        'admin_devices_all_title' => 'Log keluarkan penganalisis ini di mana-mana?',
+        'admin_devices_all_msg' => 'Setiap pelayar yang mereka log masuk akan diminta log masuk semula pada klik seterusnya, dan tiada satu pun dikekalkan log masuk.',
+        'kept_this' => 'Peranti ini',
+        'kept_browser_on' => '{browser} pada {os}',
+        'kept_unknown' => 'Pelayar tidak diketahui',
+        'kept_failed' => 'Tidak dapat memuatkan senarai. Cuba lagi.',
         'portal' => 'Portal Layan Diri',
         'logout' => 'Log Keluar',
         'logout_confirm' => 'Adakah anda pasti mahu log keluar?',
@@ -919,6 +1003,13 @@ return [
         'cancel' => 'Batal',
         'failed' => 'Itu tidak berfungsi.',
     ],
+    'po_panel' => [
+        'title' => 'Pesanan belian',
+        'none' => 'Belum ada pesanan belian.',
+        'spent' => 'Dibelanjakan setakat ini: {spent}',
+        'spent_of' => 'Dibelanjakan setakat ini: {spent} daripada {value}',
+        'pill_tip' => 'Pesanan belian: {title}',
+    ],
     'preview' => [
         'unavailable' => 'Rekod itu tidak dapat dipaparkan di sini.',
         'status' => 'Status',
@@ -948,6 +1039,10 @@ return [
         'registrar' => 'Pendaftar',
         'owner' => 'Pemilik',
         'certificate' => 'Sijil tamat tempoh',
+        'po_party' => 'Daripada / kepada',
+        'their_ref' => 'Nombor mereka',
+        'po_date' => 'Tarikh PO',
+        'total' => 'Jumlah',
         'health' => 'Kesihatan',
         'starts' => 'Bermula',
         'target_end' => 'Sasaran tamat',

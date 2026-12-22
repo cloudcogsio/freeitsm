@@ -21,6 +21,7 @@ $translationNamespaces = ['common', 'contracts'];
 // only for analysts who can open Domains.
 $ctShowDomains = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analyst_id'], 'domains');
 $ctShowProjects = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analyst_id'], 'projects');   // 3.2.0
+$ctShowPos = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analyst_id'], 'purchase-orders');   // 7.0.0
 // GH #217: a contract's equipment, tasks and calendar events belong to Assets, Tasks and
 // Calendar - hidden when the analyst cannot open that module or it is switched off.
 $ctShowAssets = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analyst_id'], 'assets');
@@ -60,10 +61,12 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
     <script src="../assets/js/money.js?v=1"></script>
     <link rel="stylesheet" href="../assets/css/record-preview.css?v=1">
     <script src="../assets/js/record-preview.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=31">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/domain-links.css?v=1">
+    <link rel="stylesheet" href="../assets/css/contract-dp.css?v=1">
     <link rel="stylesheet" href="../assets/css/project-links.css?v=1">
+    <link rel="stylesheet" href="../assets/css/po-links.css?v=1">
     <style>
         body { --accent: var(--con-accent, #f59e0b); }
         /* Full-screen layout with sidebar - matches contracts dashboard */
@@ -568,7 +571,11 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                     </div>` : `<div class="detail-group">
                         <label>${escapeHtml(window.t('contracts.detail.supplier'))}</label>
                         <div class="value">${escapeHtml(c.supplier_name || '-')}${c.supplier_trading_name ? ' <span style="color:var(--text-dim, #888);">(t/a ' + escapeHtml(c.supplier_trading_name) + ')</span>' : ''}</div>
-                    </div>`}
+                    </div>
+                    ${c.supplier_customer_number ? `<div class="detail-group">
+                        <label>${escapeHtml(window.t('contracts.suppliers.customer_number'))}</label>
+                        <div class="value">${escapeHtml(c.supplier_customer_number)}</div>
+                    </div>` : ''}`}
                     <div class="detail-group">
                         <label>${escapeHtml(window.t('contracts.detail.owner'))}</label>
                         <div class="value">${escapeHtml(c.owner_name || '-')}</div>
@@ -635,6 +642,10 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                         <label>${escapeHtml(window.t('contracts.detail.dpia_dms_link'))}</label>
                         <div class="value dms-link"><a href="${escapeHtml(c.dpia_dms_link)}" target="_blank">${escapeHtml(c.dpia_dms_link)}</a></div>
                     </div>` : ''}
+                    ${c.data_protection && window.ContractDp ? `<div class="detail-group full-width">
+                        <label>${escapeHtml(window.t('contracts.dp.section'))}</label>
+                        <div class="value">${ContractDp.viewHtml(c.data_protection, c.supplier_trading_name || c.supplier_name || '')}</div>
+                    </div>` : ''}
 
                     <div class="section-divider"><h3>${escapeHtml(window.t('contracts.detail.section_system'))}</h3></div>
                     <div class="detail-group">
@@ -655,6 +666,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                         <div id="relatedAssetsList" class="related-empty">${escapeHtml(window.t('common.loading'))}</div>
                     </div>` : ''}
                     ${window.CT_SHOW_PROJECTS ? '<div class="related-section" id="relatedProjectsSection"><h3>' + escapeHtml(window.tf ? window.tf('projects.links_other.title', 'Projects') : 'Projects') + '</h3><div id="relatedProjectsList"></div></div>' : ''}
+                    ${window.CT_SHOW_POS ? '<div class="related-section" id="relatedPurchaseOrdersSection"><h3>' + escapeHtml(window.t('common.po_panel.title')) + '</h3><div id="relatedPurchaseOrdersList"></div></div>' : ''}
                     ${window.CT_SHOW_SOFTWARE ? '<div class="related-section" id="relatedLicencesSection"><h3>' + escapeHtml(window.t('contracts.detail.related_licences')) + '</h3><div id="relatedLicencesList" class="related-empty">' + escapeHtml(window.t('common.loading')) + '</div></div>' : ''}
                     ${window.CT_SHOW_DOMAINS ? '<div class="related-section" id="relatedDomainsSection"><h3>' + escapeHtml(window.t('domains.links.domains_title')) + '</h3><div id="relatedDomainsList"></div></div>' : ''}
                     ${window.CT_SHOW_TASKS ? `<div class="related-section" id="relatedTasksSection">
@@ -815,6 +827,11 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
             }
             if (window.CT_SHOW_PROJECTS && window.ProjectLinks && currentContract) {
                 ProjectLinks.mount(document.getElementById('relatedProjectsList'), { kind: 'contract', id: currentContract.id, base: window.CT_BASE, bare: true });
+            }
+            // 7.0.0: the POs bought under this contract, and what they add up to against its value.
+            if (window.CT_SHOW_POS && window.PoLinks && currentContract) {
+                PoLinks.mount(document.getElementById('relatedPurchaseOrdersList'), { kind: 'contract', id: currentContract.id, base: window.CT_BASE, bare: true, totals: true,
+                    value: currentContract.contract_value ? { amount: Number(currentContract.contract_value), currency: currentContract.currency } : null });
             }
             if (window.CT_SHOW_TASKS) loadRelatedTasks();       // GH #217
             if (window.CT_SHOW_SOFTWARE) loadRelatedLicences(); // GH #577
@@ -1483,9 +1500,12 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
             </div>
         </div>
     </div>
-    <script>window.CT_SHOW_DOMAINS = <?php echo $ctShowDomains ? 'true' : 'false'; ?>; window.CT_SHOW_PROJECTS = <?php echo $ctShowProjects ? 'true' : 'false'; ?>; /* GH #217 */ window.CT_SHOW_ASSETS = <?php echo $ctShowAssets ? 'true' : 'false'; ?>; window.CT_SHOW_TASKS = <?php echo $ctShowTasks ? 'true' : 'false'; ?>; window.CT_SHOW_CALENDAR = <?php echo $ctShowCalendar ? 'true' : 'false'; ?>; window.CT_SHOW_SOFTWARE = <?php echo $ctShowSoftware ? 'true' : 'false'; ?>; /* GH #577 */ window.CT_BASE = <?php echo json_encode(BASE_URL); ?>;</script>
+    <script>window.CT_SHOW_DOMAINS = <?php echo $ctShowDomains ? 'true' : 'false'; ?>; window.CT_SHOW_PROJECTS = <?php echo $ctShowProjects ? 'true' : 'false'; ?>; window.CT_SHOW_POS = <?php echo $ctShowPos ? 'true' : 'false'; ?>; /* 7.0.0 */ /* GH #217 */ window.CT_SHOW_ASSETS = <?php echo $ctShowAssets ? 'true' : 'false'; ?>; window.CT_SHOW_TASKS = <?php echo $ctShowTasks ? 'true' : 'false'; ?>; window.CT_SHOW_CALENDAR = <?php echo $ctShowCalendar ? 'true' : 'false'; ?>; window.CT_SHOW_SOFTWARE = <?php echo $ctShowSoftware ? 'true' : 'false'; ?>; /* GH #577 */ window.CT_BASE = <?php echo json_encode(BASE_URL); ?>;</script>
     <script src="../assets/js/domain-links.js?v=2"></script>
     <script src="../assets/js/project-links.js?v=1"></script>
+    <script src="../assets/js/po-links.js?v=2"></script>
+    <?php require_once __DIR__ . '/../includes/contracts/dp_fields.php'; echo contractDpBootstrap(); /* GH #569 */ ?>
+    <script src="../assets/js/contract-dp.js?v=2"></script>
     <script src="../assets/js/mobile.js?v=87"></script>
 </body>
 </html>

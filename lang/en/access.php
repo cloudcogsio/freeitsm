@@ -139,6 +139,19 @@ return [
         'audit_by_nobody' => 'Not a person',
         'audit_api'      => 'Through the REST API',
         'audit_created'  => 'Created the service',
+        'audit_emergency_add' => 'Emergency add',   // GH #574
+        // GH #574: access approvers, and adds that need an approved request.
+        'approvers'          => 'Access approvers',
+        'approvers_group'    => 'Add a people group',
+        'approvers_is_group' => 'group',
+        'approvers_none'     => 'None yet.',
+        'approvers_hint'     => 'The business people who authorise access to this service - a board, a data owner. Any one of them decides an approval step set to The access service\'s approvers, on the portal\'s Approvals page, and nothing else: they cannot see or change the members. Never the person asking or the person it is for.',
+        'needs_request'      => 'Changes need an approved request',
+        'needs_request_hint' => 'Off by default. When on, the owner\'s Add in Services I own waits for an access approver, and the service desk cannot add people directly - only through the catalogue item that gives it, or an emergency add by a full Access administrator, with a reason, on the audit trail and told to the owner at once. Removals are not held up.',
+        'needs_request_note' => 'Adding people to this service needs an approved request: ask for it through the catalogue item that gives it.',
+        'needs_request_note_emergency' => 'Adding people to this service needs an approved request. An add here is an emergency add: give the reason - it goes on the audit trail and the owner is told at once.',
+        'emergency_reason'   => 'Why it cannot wait (emergency add)',
+        'emergency_reason_needed' => 'Say why this cannot wait for an approved request.',
         'audit_deleted'  => 'Deleted the service',
         'audit_on'       => 'On',
         'audit_off'      => 'Off',
@@ -309,6 +322,14 @@ return [
         'flag_self_title'=> 'This is the reviewer\'s own access.',
     ],
 
+    // GH #572: the recipient's bell when access somebody asked for them has been given.
+    'given' => [
+        'body' => 'Requested for you by {requester} (request #{request}).',
+    ],
+    // GH #574: the owner's bell after an emergency add.
+    'emergency' => [
+        'body' => '{person} was added by {by} without an approved request: {reason}',
+    ],
     'help' => [
         'guide'       => 'Guide',
         'hero_heading' => 'Access',
@@ -336,6 +357,8 @@ return [
             'p2'    => 'Each group says how it is changed: **Entra ID** or **Active Directory** (FreeITSM changes the group itself, once an administrator has turned on directory writes), **Workflow** (another system does it and reports back), or **By hand** (a task for your team).',
             'p3'    => '**Giving it up** decides what happens when someone asks to leave on the portal: straight away, the owner approves, or through a catalogue item\'s own steps. **Keep at least** stops a service being left with too few members.',
             'p4'    => 'To give a service from a request, open the catalogue item in the form designer and choose it under **Give access to**. The owner can be one of the item\'s approval steps.',
+            'p6'    => '**Access approvers** (GH #574): on a service\'s Details, name the business people who authorise access to it - people or people groups. An approval step set to **The access service\'s approvers** lets any one of them decide on the portal\'s Approvals page; they see the request and nothing else. Tick **Changes need an approved request** and the owner\'s Add waits for an approver, and the service desk cannot add people directly: only an emergency add by a full Access administrator, with a reason - on the audit trail and told to the owner at once.',
+            'p5'    => '**For somebody else** (a head of department asking for a member of staff): give the item a People question that the chosen people groups may use on the portal, then set **To** beside Give access to. Approval gives the access to the person chosen, who must belong to the service\'s company; neither they nor the person asking decides any step, and they are told once it is given.',
         ],
         'members' => [
             'nav'   => 'A service\'s page',
@@ -365,6 +388,7 @@ return [
             'intro' => 'Two things decide it.',
             'p1'    => '**The Access module** (System -> Modules) lets an analyst open it. **Manage access services and who has them** (System -> Roles, under Access) lets them see and change services and their members - it shows who has access to what, so it is its own permission.',
             'p2'    => 'Choosing a service for a catalogue item is part of designing a form, in the Forms module.',
+            'p3'    => '**Narrower permissions** (GH #566), for separating duties: **Set up low and medium access services** and **Set up access services of every sensitivity** (create and edit services, and see who has them), **Add and remove people on low and medium access services** and **...on every sensitivity**. Each "every sensitivity" one includes low and medium. A high (privileged) service cannot be edited, raised to high or lowered from it without the high permission - so nobody lowers the bar and then adds themselves. Manage access services and who has them still means all four; Reviews, Leavers and Settings stay with it.',
         ],
         'reviews' => [
             'nav'   => 'Access reviews',

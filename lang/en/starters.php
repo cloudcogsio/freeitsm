@@ -114,7 +114,7 @@ return [
         'company'         => 'Company',
         'notes'           => 'Notes',
         'open_task'       => 'Tasks',
-        'open_task_tip'   => 'Open the case\'s task in Tasks - every step is a subtask of it',
+        'open_task_tip'   => 'Open the case\'s task here, beside the case - every step is a subtask of it',
         'open_person'     => 'Person',
         'open_person_tip' => 'Open their page in People',
         'done'            => 'Done',
@@ -128,7 +128,7 @@ return [
         'progress'        => '{done} of {total} steps done',
 
         'steps'           => 'Steps',
-        'steps_intro'     => 'Each step is a task in Tasks - work on it there, and it is ticked off here.',
+        'steps_intro'     => 'Each step is a task in Tasks. Open one to work on it here, beside the case - it is ticked off as you go.',
         'steps_none'      => 'No steps. Add subtasks to the case\'s task in Tasks, or give the template some steps for next time.',
         'step_due'        => 'Due {date}',
         'step_overdue'    => 'Overdue',
@@ -202,6 +202,25 @@ return [
         'h_template_id'   => 'Chose a template',
         'h_no_template'   => 'No template matched the answers - choose one',
         'h_owner_analyst_id' => 'Handed the case to another owner',
+        // GH #588: editing a case
+        'h_person_name'    => 'Changed the name from {old} to {new}',
+        'h_person_email'   => 'Changed the email from {old} to {new}',
+        'h_job_title'      => 'Changed the job title from {old} to {new}',
+        'h_effective_date' => 'Changed the date from {old} to {new}',
+        'h_notes'          => 'Changed the notes',
+        'h_steps_moved'    => 'Moved the dates of {value} open steps with it',
+        'h_blank'          => '(blank)',
+        'edit'             => 'Edit',
+        'edit_title'       => 'Edit the case',
+        'edit_from_users'  => 'The name and email come from the person\'s record in Users.',
+        'edit_no_owner'    => 'Nobody',
+        'edit_move'        => 'Move the steps\' dates too',
+        'edit_move_hint'   => '{n} steps still open keep the same number of days from the new date. Finished steps stay where they are.',
+        'edit_move_hint_one' => '1 step still open keeps the same number of days from the new date. Finished steps stay where they are.',
+        'edit_save'        => 'Save',
+        'edit_saved'       => 'Saved',
+        'edit_saved_moved' => 'Saved - {n} steps moved with the date',
+        'edit_saved_moved_one' => 'Saved - 1 step moved with the date',
         'h_other'         => 'Changed {field}',
         'system'          => 'System',
     ],
@@ -310,6 +329,10 @@ return [
             'p2' => 'A **starter** need not be in Users yet - give their name and, if you know it, their email. Once they have been added, **Link** the case to them on the case page. A mover or leaver is usually picked from Users, but need not be: choose **Not in Users** for someone who never had a record there. That case is just its steps - with no kit on record and no account to switch off - until it is linked.',
             'p3' => 'Choose a **template** and its steps are added as tasks straight away, each due on its own day. The case itself is a task too, due on the date, with every step as a subtask - so it is on the Tasks board like any other task.',
             'p4' => '**Done** closes the case; **Cancel** shelves it. Neither touches the tasks - a step still open is somebody\'s work, and closing it quietly would hide that. Only the case\'s owner, or somebody who manages Starters & leavers, can cancel or reopen it.',
+            // GH #588
+            // GH #556
+            'p6' => 'Work the steps without leaving the case. **Tasks** at the top, or any step\'s name, opens that task in a panel beside the case - tick the steps, fill in a checklist, add evidence or a comment, or press **Complete**, and the case\'s progress bar moves as you go. **Open in Tasks** in the panel goes to the task in Tasks. When you close the panel and every step is done, the case asks whether to mark it **Done** - it never closes on its own.',
+            'p5' => 'Dates move. **Edit** on the case page changes the name and email (while the case is not linked to Users), the job title, the date, the owner and the notes. When the date changes, **Move the steps\' dates too** is ticked: every step still open - a task or a ticket - moves by the same number of days, so a step due three days before the old first day is due three days before the new one. Finished steps stay where they are. Untick it when only the case\'s date was wrong. Every change goes in the case\'s history. The owner, or anyone who manages Starters & leavers, can edit a case.',
         ],
         'templates' => [
             'nav' => 'Templates', 'title' => 'Templates', 'intro' => 'What should happen, set out once.',
@@ -352,6 +375,12 @@ return [
         'people' => [
             'nav' => 'People', 'title' => 'On the person\'s page', 'intro' => 'Their history in one place.',
             'p1' => 'A person\'s page in People lists their cases - when they joined, each move, and when they left - with how far each one got.',
+        ],
+        // GH #590 (the page itself is 5.11.0)
+        'portal' => [
+            'nav' => 'On the portal', 'title' => 'HR following cases on the portal', 'intro' => 'Read-only, for the groups you choose.',
+            'p1' => 'HR are usually portal users, not analysts. **System -> Self-service portal -> Starters & leavers cases** gives them a read-only **Starters & leavers** page: who is joining, moving and leaving, the date, how many steps are done and who owns each case. It is off until you choose **Only members of chosen People groups** and tick the groups - there is no everyone, because a leaver\'s case can be sensitive - and they only ever see their own company\'s cases. Never the notes or the kit.',
+            'p2' => 'Two choices beside the groups. **Which cases they see**: **every case in their company** (the default), or **only the cases they raised** - opened from a form they submitted on the portal. And **Show each step and whether it is done**: off, they see the count (3 of 5 steps done); on, they also see each step\'s name marked done or to do - never its notes or who it is with.',
         ],
         'companies' => [
             'nav' => 'Companies', 'title' => 'More than one company', 'intro' => 'Each case belongs to the person\'s company.',
