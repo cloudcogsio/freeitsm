@@ -96,6 +96,8 @@ enum Cap: string
     case ASSETS_VCLOUD    = 'assets.vcloud';      // VMware Cloud Director servers, credentials and syncs
     // GH #199: Hyper-V connections - mints the collector's API key and decides identity changes.
     case ASSETS_HYPERV    = 'assets.hyperv';
+    // #607: whether every new VM becomes an asset after each sync, and what it is given.
+    case ASSETS_VM_ASSETS = 'assets.vm_assets';
     // PR #164. Numbering and the label designer are separate grants: whoever
     // designs a sticker is not necessarily allowed to change how every future
     // asset is numbered.
@@ -119,6 +121,7 @@ enum Cap: string
     case CONTRACTS_CONTRACT_TERMS     = 'contracts.contract_terms';
     case CONTRACTS_RFP_DEPARTMENTS    = 'contracts.rfp_departments';
     case CONTRACTS_RFP_AI             = 'contracts.rfp_ai';              // AI provider + API key
+    case CONTRACTS_CONTACT_ROLES      = 'contracts.contact_roles';       // #603: what a supplier's contact does for us
     // contracts.customer_visibility retired in 3.5.0: a contract belongs to a company now, and that decides who sees it.
 
     // ---- Change Management -------------------------------------------------
@@ -311,6 +314,8 @@ enum Cap: string
     // spending), and who maintains the category list.
     case PURCHASE_ORDERS_APPROVALS  = 'purchase_orders.approvals';
     case PURCHASE_ORDERS_CATEGORIES = 'purchase_orders.categories';
+    // #603: the roles another organisation can have on a PO (reseller, manufacturer...).
+    case PURCHASE_ORDERS_ORG_ROLES  = 'purchase_orders.org_roles';
     // 7.0.0 stage 3: the tax rates list and whether amounts are typed net or gross.
     case PURCHASE_ORDERS_TAX        = 'purchase_orders.tax';
     // 7.0.0 stage 3 (#533): Settings -> Budgets (the budget year, over-budget rule, budget ids),
@@ -319,6 +324,18 @@ enum Cap: string
     case PURCHASE_ORDERS_BUDGETS    = 'purchase_orders.budgets';
     // 7.0.0 stage 4: the PO assistant's AI provider (its API key) and what it may read.
     case PURCHASE_ORDERS_AI         = 'purchase_orders.ai';
+
+    // ---- Logistics (#554, wiki Asset-Logistics-Design) -------------------------
+    // Seeing shipments is module access (System -> Modules). SHIP creates and edits them and
+    // moves their state; OVERRIDE changes an asset while it is in transit (sensitive - it
+    // breaks the lock that stops an asset being reassigned while a courier has it). The
+    // settings tabs: couriers' services, purposes, states.
+    case LOGISTICS_MANAGE   = 'logistics.manage';      // umbrella
+    case LOGISTICS_SERVICES = 'logistics.services';
+    case LOGISTICS_PURPOSES = 'logistics.purposes';
+    case LOGISTICS_STATES   = 'logistics.states';
+    case LOGISTICS_SHIP     = 'logistics.ship';
+    case LOGISTICS_OVERRIDE = 'logistics.override';
 
     // ---- Files -------------------------------------------------------------
     // ⚠️ None of these lets anybody READ a file. Files is pessimistic: content is

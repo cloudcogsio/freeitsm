@@ -15,6 +15,8 @@ require_once __DIR__ . '/../knowledge/kb_ai.php';
 require_once __DIR__ . '/../knowledge/audience.php';   // Audience:: is used directly below
 require_once __DIR__ . '/../knowledge/ai_rules.php';   // GH #525: the service desk's rules
 require_once __DIR__ . '/handoff.php';                 // GH #525: WEBCHAT_HANDOFF_TOKEN
+require_once __DIR__ . '/end_chat.php';                // GH #605: the end-offer instruction
+require_once __DIR__ . '/images.php';                  // GH #605: pictures from the articles
 
 /** GH #580: how much of the conversation the AI sees - enough to count its own steps. */
 const WEBCHAT_AI_HISTORY_MESSAGES = 20;
@@ -50,7 +52,7 @@ function webchatAiConfigured(PDO $conn): bool
  * @param bool $personOffered  the widget lets visitors ask for a person (GH #525): the AI is told to answer
  *                             WEBCHAT_HANDOFF_TOKEN when they ask for one or agree to one
  */
-function webchatAiReply(PDO $conn, string $question, array $history = [], ?int $tenantId = null, bool $personOffered = false): array
+function webchatAiReply(PDO $conn, string $question, array $history = [], ?int $tenantId = null, bool $personOffered = false, bool $endAllowed = false, bool $withPictures = false): array
 {
     $cfg = aiSettingsLoad($conn, 'knowledge_ai');
     if (!aiConfigured($cfg)) {
@@ -61,16 +63,28 @@ function webchatAiReply(PDO $conn, string $question, array $history = [], ?int $
     // asserting it as an argument, and carries the company so the access list has
     // a principal to match when it lands.
     $ret     = kbRetrieveArticles($conn, $question, 5, null, KnowledgeViewer::forWebChat($conn, $tenantId));
-    $context = kbBuildContext($ret['articles']);
+    // GH #605: with the widget's "Show pictures" on, the articles' pictures are marked in
+    // the context, and only those may appear in the answer (webchatFilterAnswerPictures()).
+    $pictures = $withPictures ? webchatArticlePictures($conn, $ret['articles']) : [];
+    // The AI numbers them 1, 2, 3... for this answer (webchatNumberPictures()).
+    $offered  = webchatNumberPictures($pictures);
+    $context  = $pictures ? webchatContextWithPictures($ret['articles'], $pictures, $offered) : kbBuildContext($ret['articles']);
 
     $system = "You are a friendly website support assistant. Answer the visitor's question using ONLY the "
         . "knowledge base articles below. If the answer is not clearly in them, say you're not certain and suggest "
         . "they speak to a person or raise a request — never invent details or use outside knowledge. Keep replies "
         . "short, warm and practical (2 to 4 sentences). Do not mention the words 'article' or 'knowledge base', "
         . "and do not add a sign-off."
+        // GH #605: the widget now shows Markdown - steps read better as a list.
+        . " When you give steps, write them as a short numbered or bulleted Markdown list; you may use **bold** "
+        . "and links written as [text](https://...). No tables, images or HTML."
         // GH #525: a request for a person is handled by the code, not by words.
         . ($personOffered ? " If the visitor asks to speak to a person, a human or an agent, or says yes when you have "
             . "offered one, reply with exactly " . WEBCHAT_HANDOFF_TOKEN . " and nothing else." : "")
+        // GH #605: offering to end the chat, when the widget lets the visitor end it.
+        . ($endAllowed ? webchatEndOfferPrompt() : "")
+        // GH #605: showing pictures, when the articles have some and the widget allows it.
+        . ($offered ? webchatPicturesPrompt() : "")
         . "\n\nKNOWLEDGE BASE ARTICLES:\n" . $context
         // GH #525: the service desk's own rules (Knowledge -> Settings -> AI), last so they win.
         . knowledgeAiRulesPrompt($conn);
@@ -105,6 +119,8 @@ function webchatAiReply(PDO $conn, string $question, array $history = [], ?int $
         return ['ok' => false, 'answer' => '', 'articles' => [], 'error' => $e->getMessage()];
     }
 
+    // GH #605: only pictures offered for THIS answer survive - any other reference goes.
+    [$answer, $shownPictures] = webchatFilterAnswerPictures($answer, $offered);
     if ($answer === '') {
         $answer = "I'm not certain about that one — would you like to speak to a person?";
     }
@@ -114,7 +130,8 @@ function webchatAiReply(PDO $conn, string $question, array $history = [], ?int $
 
     // 'method' = 'vector' when the articles are the closest by embedding, closest first;
     // 'all' when there are no embeddings and the AI was simply given every article.
-    return ['ok' => true, 'answer' => $answer, 'articles' => $articles, 'method' => $ret['method'], 'error' => null];
+    return ['ok' => true, 'answer' => $answer, 'articles' => $articles, 'method' => $ret['method'], 'error' => null,
+            'pictures' => $shownPictures];   // GH #605
 }
 
 /**

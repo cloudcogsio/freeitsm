@@ -16,6 +16,8 @@ return [
     ['PATCH',  '#^/tickets/(\d+)$#',                       ['tickets', 'update'],             'apiTicketsUpdate'],
     ['DELETE', '#^/tickets/(\d+)$#',                       ['tickets', 'delete'],             'apiTicketsDelete'],
     ['POST',   '#^/tickets/(\d+)/restore$#',               ['tickets', 'restore'],            'apiTicketsRestore'],
+    // Enterprise readiness roadmap item 1: a migrated ticket's attachments.
+    ['POST',   '#^/tickets/(\d+)/attachments$#',           ['tickets', 'import'],             'apiTicketAttachmentsCreate'],
 
     ['GET',    '#^/tickets/(\d+)/notes$#',                 ['ticket_notes', 'read'],          'apiTicketNotesList'],
     ['POST',   '#^/tickets/(\d+)/notes$#',                 ['ticket_notes', 'create'],        'apiTicketNotesCreate'],
@@ -206,6 +208,12 @@ return [
     ['DELETE', '#^/contracts/(\d+)$#',                     ['contracts', 'delete'],           'apiContractsDelete'],
     ['GET',    '#^/contracts/(\d+)/terms$#',               ['contract_terms', 'read'],        'apiContractTermsGet'],
     ['POST',   '#^/contracts/(\d+)/terms$#',               ['contract_terms', 'update'],      'apiContractTermsSave'],
+    // GH #606: a contract's documents, as a project's (#287). The content route ALSO needs documents.download (checked in the handler).
+    ['GET',    '#^/contracts/(\d+)/documents$#',                         ['contracts', 'read'],   'apiContractDocumentsList'],
+    ['POST',   '#^/contracts/(\d+)/documents$#',                         ['contracts', 'update'], 'apiContractDocumentsCreate'],
+    ['POST',   '#^/contracts/(\d+)/documents/(\d+)/link$#',             ['contracts', 'update'], 'apiContractDocumentsLink'],
+    ['GET',    '#^/contracts/(\d+)/documents/(\d+)/content$#',          ['contracts', 'read'],   'apiContractDocumentContent'],
+    ['DELETE', '#^/contracts/(\d+)/documents/(\d+)$#',                  ['contracts', 'update'], 'apiContractDocumentsDelete'],
     ['POST',   '#^/suppliers$#',                           ['suppliers', 'create'],           'apiSuppliersCreate'],
     ['GET',    '#^/suppliers/(\d+)$#',                     ['suppliers', 'read'],             'apiSuppliersGet'],
     ['PATCH',  '#^/suppliers/(\d+)$#',                     ['suppliers', 'update'],           'apiSuppliersUpdate'],
@@ -324,6 +332,22 @@ return [
     ['POST',   '#^/purchase-orders/(\d+)/approval/resubmit$#', ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalResubmit'],
     ['POST',   '#^/purchase-orders/(\d+)/approval/reopen$#',   ['purchase_orders', 'update'], 'apiPurchaseOrdersApprovalReopen'],
     ['GET',    '#^/purchase-order-statuses$#',             ['purchase_orders', 'read'],       'apiPurchaseOrderStatusesList'],
+
+    // Logistics (#554) - company-scoped; every write through LogisticsService (the lock, receipt, the rules).
+    ['GET',    '#^/shipments$#',                           ['logistics', 'read'],             'apiShipmentsList'],
+    ['POST',   '#^/shipments$#',                           ['logistics', 'create'],           'apiShipmentsCreate'],
+    ['GET',    '#^/shipments/track$#',                     ['logistics', 'read'],             'apiShipmentsTrack'],
+    ['GET',    '#^/shipments/(\d+)$#',                     ['logistics', 'read'],             'apiShipmentsGet'],
+    ['PATCH',  '#^/shipments/(\d+)$#',                     ['logistics', 'update'],           'apiShipmentsUpdate'],
+    ['POST',   '#^/shipments/(\d+)/state$#',               ['logistics', 'update'],           'apiShipmentsState'],
+    ['POST',   '#^/shipments/(\d+)/assets$#',              ['logistics', 'update'],           'apiShipmentsAddAssets'],
+    ['DELETE', '#^/shipments/(\d+)/assets/(\d+)$#',        ['logistics', 'update'],           'apiShipmentsRemoveAsset'],
+    ['POST',   '#^/shipments/(\d+)/acknowledge$#',         ['logistics', 'update'],           'apiShipmentsAcknowledge'],
+    ['POST',   '#^/shipments/(\d+)/links$#',               ['logistics', 'update'],           'apiShipmentsAddLink'],
+    ['DELETE', '#^/shipments/(\d+)/links/(\d+)$#',         ['logistics', 'update'],           'apiShipmentsRemoveLink'],
+    ['GET',    '#^/shipment-states$#',                     ['logistics', 'read'],             'apiShipmentStatesList'],
+    ['GET',    '#^/shipment-purposes$#',                   ['logistics', 'read'],             'apiShipmentPurposesList'],
+    ['GET',    '#^/courier-services$#',                    ['logistics', 'read'],             'apiCourierServicesList'],
 
     // Domains (#154) — company-scoped; auth codes never cross the API.
     ['GET',    '#^/domains$#',                             ['domains', 'read'],               'apiDomainsList'],

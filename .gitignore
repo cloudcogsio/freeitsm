@@ -11,13 +11,27 @@
 *dump*.sql
 database/backups/
 
-# Encryption keys
+# Real database credentials. Only the sample template ships — db_config.php
+# holds the live password for the local install and must never be committed.
+# TRAP: anchored to the root - unanchored it also matched docker/db_config.php, the
+# TRACKED file the Docker image uses (it reads the password from the environment).
+/db_config.php
+
+# Encryption keys and TLS material
 *.key
+*.pem
+*.crt
+# Exception: the CA bundle ships so a fresh WAMP install verifies out of the box.
+!includes/cacert.pem
 
 # Environment files
 .env
 .env.local
 .env.*.local
+# Every other variant too (.env.production, .env.staging, .env.testing, ...).
+.env.*
+# ...except the template docker-compose.yml tells people to copy. It holds no secrets.
+!.env.example
 
 # ============================================
 # DEVELOPMENT & IDE FILES

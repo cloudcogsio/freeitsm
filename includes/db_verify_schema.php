@@ -1337,6 +1337,10 @@ return [
         'ai_offer_email'   => 'TINYINT(1) NOT NULL DEFAULT 1',
         'ai_max_replies'   => 'INT NOT NULL DEFAULT 0',   // GH #525: AI answers before it offers a person; 0 = no limit
         'agent_name_mode'  => "VARCHAR(10) NOT NULL DEFAULT 'first'",   // GH #525: an analyst's reply is shown as first / full / widget
+        'allow_end_chat'     => 'TINYINT(1) NOT NULL DEFAULT 0',   // GH #605: the visitor may end the chat
+        'end_chat_status_id' => 'INT NULL',                        // GH #605: the ticket's status when they do; NULL = leave it
+        'show_article_images' => 'TINYINT(1) NOT NULL DEFAULT 0',  // GH #605: pictures from the articles an answer used
+        'ai_label'           => 'TINYINT(1) NOT NULL DEFAULT 1',   // tell visitors an answer came from AI (on by default)
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
@@ -1501,6 +1505,8 @@ return [
         'handoff_datetime'         => 'DATETIME NULL',
         'handoff_offered_datetime' => 'DATETIME NULL',
         'agent_joined_datetime'    => 'DATETIME NULL',
+        'end_offered_datetime'     => 'DATETIME NULL',   // GH #605: the AI offered to end the chat
+        'ended_datetime'           => 'DATETIME NULL',   // GH #605: the visitor ended it
     ],
 
     // Which analysts may access which tenants (only consulted when an analyst
@@ -2628,6 +2634,18 @@ return [
         'ci_name'           => 'VARCHAR(255) NULL',
         'ci_class_name'     => 'VARCHAR(150) NULL',
         'is_demo'                    => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the Virtualisation demo (System -> Demo Data)
+    ],
+
+    // #607: virtual machines turned into assets (Assets -> Servers). One VM, one asset.
+    'asset_vm_links' => [
+        'id'              => 'INT NOT NULL AUTO_INCREMENT',
+        'asset_id'        => 'INT NOT NULL',
+        'vm_key'          => 'VARCHAR(191) NOT NULL',
+        'source'          => 'VARCHAR(20) NOT NULL',
+        'vm_name'         => 'VARCHAR(255) NULL',
+        'linked_how'      => "VARCHAR(10) NOT NULL DEFAULT 'created'",
+        'linked_by_id'    => 'INT NULL',
+        'linked_datetime' => 'DATETIME NOT NULL',
     ],
 
     // GH #200 part D: matching cases kept for a person to decide.
@@ -5974,6 +5992,21 @@ return [
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
 
+    // Discussion #603: what a supplier's contact does for us (Contracts -> Settings -> Contact roles).
+    'contact_roles' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'name'              => 'VARCHAR(60) NOT NULL',
+        'description'       => 'VARCHAR(255) NULL',
+        'display_order'     => 'INT NOT NULL DEFAULT 0',
+        'is_active'         => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'contact_role_links' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'contact_id'        => 'INT NOT NULL',
+        'role_id'           => 'INT NOT NULL',
+    ],
+
     'contract_statuses' => [
         'id'                => 'INT NOT NULL AUTO_INCREMENT',
         'name'              => 'VARCHAR(100) NOT NULL',
@@ -7778,6 +7811,94 @@ return [
         'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ],
     // Purchase orders (7.0.0, discussion #559) - includes/services/purchase_orders.php.
+    // Logistics (#554, wiki Asset-Logistics-Design)
+    'logistics_services' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'supplier_id'      => 'INT NOT NULL',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'tracking_url'     => 'VARCHAR(500) NULL',
+        'is_default'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+        'created_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer
+    ],
+    'logistics_purposes' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'direction'        => 'VARCHAR(10) NOT NULL',
+        'needs_ack'        => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+    ],
+    'logistics_states' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(60) NOT NULL',
+        'meaning'          => 'VARCHAR(20) NOT NULL',
+        'asset_status_id'  => 'INT NULL',
+        'colour'           => 'VARCHAR(7) NULL',
+        'is_default'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'display_order'    => 'INT NOT NULL DEFAULT 0',
+    ],
+    'logistics_shipments' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'             => 'INT NULL',
+        'direction'             => 'VARCHAR(10) NOT NULL',
+        'purpose_id'            => 'INT NULL',
+        'state_id'              => 'INT NULL',
+        'mode'                  => 'VARCHAR(20) NULL',
+        'title'                 => 'VARCHAR(200) NULL',
+        'from_type'             => 'VARCHAR(10) NULL',
+        'from_location_id'      => 'INT NULL',
+        'from_user_id'          => 'INT NULL',
+        'from_address'          => 'VARCHAR(1000) NULL',
+        'to_type'               => 'VARCHAR(10) NULL',
+        'to_location_id'        => 'INT NULL',
+        'to_user_id'            => 'INT NULL',
+        'to_address'            => 'VARCHAR(1000) NULL',
+        'service_id'            => 'INT NULL',
+        'supplier_id'           => 'INT NULL',
+        'tracking_ref'          => 'VARCHAR(100) NULL',
+        'dispatched_date'       => 'DATE NULL',
+        'expected_date'         => 'DATE NULL',
+        'delivered_date'        => 'DATE NULL',
+        'received_date'         => 'DATE NULL',
+        'acknowledged_datetime' => 'DATETIME NULL',
+        'received_applied'      => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'notes'                 => 'TEXT NULL',
+        'created_by_analyst_id' => 'INT NULL',
+        'created_datetime'      => 'DATETIME NOT NULL',
+        'updated_datetime'      => 'DATETIME NULL',
+        'closed_datetime'       => 'DATETIME NULL',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer
+    ],
+    'logistics_shipment_assets' => [
+        'shipment_id'      => 'INT NOT NULL',
+        'asset_id'         => 'INT NOT NULL',
+        'added_datetime'   => 'DATETIME NULL',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer
+    ],
+    'logistics_audit' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'shipment_id'      => 'INT NOT NULL',
+        'analyst_id'       => 'INT NULL',
+        'field_name'       => 'VARCHAR(100) NOT NULL',
+        'old_value'        => 'VARCHAR(1000) NULL',
+        'new_value'        => 'VARCHAR(1000) NULL',
+        'created_datetime' => 'DATETIME NOT NULL',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // the demo data importer
+    ],
+    // A shipment linked to a ticket, a purchase order or a Starters & leavers case (22 Dec 2026).
+    'logistics_shipment_links' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'shipment_id'      => 'INT NOT NULL',
+        'entity_type'      => 'VARCHAR(30) NOT NULL',
+        'entity_id'        => 'INT NOT NULL',
+        'linked_by'        => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
     'purchase_order_statuses' => [
         'id'                => 'INT NOT NULL AUTO_INCREMENT',
         'name'              => 'VARCHAR(60) NOT NULL',
@@ -7786,6 +7907,30 @@ return [
         'is_default'        => 'TINYINT(1) NOT NULL DEFAULT 0',
         'display_order'     => 'INT NOT NULL DEFAULT 0',
         'is_active'         => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'tenant_id'         => 'INT NULL',   // discussion #603: NULL = shared; set = a company's own (hides shared ones via tenant_config_hidden 'po_status')
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // Discussion #603: the roles another organisation can have on a PO.
+    'purchase_order_org_roles' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'name'              => 'VARCHAR(60) NOT NULL',
+        'display_order'     => 'INT NOT NULL DEFAULT 0',
+        'is_active'         => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // Discussion #603: the other organisations involved in a PO (no money - answer 1a).
+    'purchase_order_parties' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'purchase_order_id' => 'INT NOT NULL',
+        'role_id'           => 'INT NULL',
+        'supplier_id'       => 'INT NULL',
+        'name'              => 'VARCHAR(255) NULL',
+        'contact_id'        => 'INT NULL',
+        'contact_name'      => 'VARCHAR(150) NULL',
+        'contact_email'     => 'VARCHAR(255) NULL',
+        'contact_phone'     => 'VARCHAR(50) NULL',
+        'display_order'     => 'INT NOT NULL DEFAULT 0',
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     'purchase_orders' => [
@@ -7825,6 +7970,7 @@ return [
         'actual_cost'              => 'DECIMAL(18,2) NULL',   // 7.0.0 stage 3 (#533): gross...
         'actual_net'               => 'DECIMAL(18,2) NULL',   // ...and net
         'delivered_date'           => 'DATE NULL',            // stamped on reaching Delivered - budgets' "spent"
+        'main_contact_id'          => 'INT NULL',             // discussion #603: the supplier's contact for this PO
         'created_datetime'         => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime'         => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
         'is_demo'                  => 'TINYINT(1) NOT NULL DEFAULT 0',
@@ -8032,6 +8178,7 @@ return [
         'tenant_id'        => 'INT NOT NULL',
         'send_mailbox_id'  => 'INT NULL',
         'send_terms'       => 'TEXT NULL',
+        'dashboard_tiles'  => 'VARCHAR(500) NULL',   // discussion #603: tiles this company hides (JSON keys); NULL = the install's
         'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
     ],
     // 7.0.0 stage 4: the PO assistant's conversations (includes/services/purchase_order_assistant.php).
@@ -8471,6 +8618,31 @@ return [
         'article_id'       => 'INT NOT NULL',
         'article_rank'     => 'TINYINT NOT NULL',
         'similarity'       => 'DECIMAL(5,4) NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    // GH #605: the Knowledge pictures a web chat conversation may be shown (includes/webchat/images.php).
+    'webchat_answer_images' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'conversation_id'  => 'INT NOT NULL',
+        'image_id'         => 'INT NOT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    // GH #605 follow-up: the same for pictures embedded in an article (every picture added in the editor).
+    // #605 follow-up: what the optional picture-description model saw in each public article's picture.
+    'knowledge_picture_descriptions' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'picture_key'      => 'VARCHAR(60) NOT NULL',
+        'description'      => 'VARCHAR(400) NULL',
+        'model'            => 'VARCHAR(150) NULL',
+        'error'            => 'VARCHAR(255) NULL',
+        'attempts'         => 'TINYINT NOT NULL DEFAULT 0',
+        'updated_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'webchat_answer_embedded_images' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'conversation_id'  => 'INT NOT NULL',
+        'article_id'       => 'INT NOT NULL',
+        'picture_hash'     => 'CHAR(40) NOT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ],
     // GH #505 stage 3: a portal decision waiting on the owner, or the owner's line manager.

@@ -285,6 +285,7 @@ return [
         'type_company'   => 'Company',
         'type_supplier'  => 'Supplier',
         'type_purchase_order' => 'Purchase order',
+        'type_shipment'  => 'Shipment',   // Logistics (#554)
         'type_supplier_contact' => 'Supplier contact',
         'type_ci'        => 'Config item',
         'type_asset'     => 'Asset',
@@ -303,6 +304,7 @@ return [
         'group_supplier'  => 'Suppliers',
         'group_supplier_contact' => 'Supplier contacts',
         'group_purchase_order' => 'Purchase orders',
+        'group_shipment'  => 'Shipments',
         'group_asset'     => 'Assets',
         'group_ci'        => 'Configuration items',
         'group_document'  => 'Documents',
@@ -362,6 +364,7 @@ return [
         'access'         => ['name' => 'Access',      'description' => 'Who has access to what - access services, their owners and the directory groups behind them'],
         'contracts'      => ['name' => 'Contracts',   'description' => 'Manage suppliers, contacts and contracts'],
         'purchase-orders' => ['name' => 'Purchase orders', 'description' => 'Register, track and find purchase orders you receive or issue, with their documents'],
+        'logistics' => ['name' => 'Logistics', 'description' => 'Send, collect and move assets - couriers, tracking, and where each asset is while it travels'],   // #554
         'domains'        => ['name' => 'Domains',     'description' => 'Track domain names, renewals, DNS, email security and certificates'],
         'files'          => ['name' => 'Files',       'description' => 'Share files and folders securely, with a record of who opened what and when'],
         'people'         => ['name' => 'People',      'description' => 'Everything about a person or a company, from every module, on one page'],
@@ -763,6 +766,10 @@ return [
                 'awaiting' => 'A purchase order is waiting for your approval',
                 'decided'  => 'A purchase order you sent has been decided',
             ],
+            'shipment' => [   // Logistics #554
+                'delivered' => 'A shipment you created was delivered - confirm it was received',
+                'exception' => 'A shipment you created has a delivery exception',
+            ],
             // Storage series N1 - administrators only.
             'storage' => [
                 'changed' => 'Where stored files are kept has changed',
@@ -868,6 +875,10 @@ return [
                 'awaiting' => 'A purchase order reaches an approval step I decide',
                 'decided'  => 'A purchase order I sent for approval, or registered, is approved, returned for corrections or rejected',
             ],
+            'shipment' => [   // Logistics #554
+                'delivered' => 'A shipment I created is delivered by the courier (so I can confirm it was received)',
+                'exception' => 'A shipment I created goes into a delivery exception',
+            ],
             'storage' => [
                 'changed' => 'Where stored files are kept changes, or a move between storage locations starts or ends (administrators)',
             ],
@@ -918,6 +929,7 @@ return [
     'account' => [
         'mail_check'      => 'Check for new emails',
         'preferences'     => 'Preferences',
+        'trust_center'    => 'Trust Center',
         'appearance'      => 'Appearance',
         'change_password' => 'Change Password',
         'mfa'             => 'Multi-Factor Auth',
@@ -1082,12 +1094,23 @@ return [
     // At-a-glance previews of a linked record (#91). Shared, because several
     // modules and the Global Search results render them.
     // The Purchase orders panel on other records (7.0.0) - assets/js/po-links.js.
+    // The Shipments panel other modules show (assets/js/shipment-links.js, Logistics #554)
+    'shipment_panel' => [
+        'title'        => 'Shipments',
+        'none'         => 'Not in any shipment yet.',
+        'end_location' => 'a Location',
+        'end_person'   => 'a person',
+        'end_address'  => 'an address',
+        'pill_tip'     => 'Shipment: {title}',
+    ],
     'po_panel' => [
         'title'    => 'Purchase orders',
         'none'     => 'No purchase orders yet.',
         'spent'    => 'Spent so far: {spent}',
         'spent_of' => 'Spent so far: {spent} of {value}',
         'pill_tip' => 'Purchase order: {title}',
+        'involved_as' => 'As {role}',   // #603: a supplier's page - a PO it is involved in, not its own
+        'involved'    => 'Involved',
     ],
 
     'preview' => [
@@ -1124,6 +1147,12 @@ return [
         'their_ref'          => 'Their number',
         'po_date'            => 'PO date',
         'total'              => 'Total',
+        // Logistics (#554)
+        'ship_route'         => 'From -> To',
+        'ship_courier'       => 'Courier',
+        'ship_tracking'      => 'Tracking',
+        'ship_expected'      => 'Expected',
+        'ship_assets'        => 'Assets',
         // Global Search's previews (project, document)
         'health'             => 'Health',
         'starts'             => 'Starts',

@@ -126,7 +126,7 @@ return [
         'book'           => 'Book',
         'booked_toast'   => 'Booked into stock',
         'receive_title'  => 'What has arrived',
-        'mark_delivered' => 'Mark it delivered once everything has arrived',
+        'mark_delivered' => 'Move its status along - Partially delivered until everything has arrived, then Delivered',   // #603
         'received_toast' => 'Saved',
     ],
     // 7.0.0 stage 3: an issued PO sent to its supplier
@@ -135,7 +135,9 @@ return [
         'pdf'            => 'PDF',
         'title'          => 'Send {number} to the supplier',
         'to'             => 'To',
-        'to_hint'        => 'Their contacts with an email address are suggested. Up to 5, separated by ;',
+        'to_hint'        => 'Their contacts with an email address are suggested, the purchase order\'s main contact first. Up to 10, separated by ;',
+        'copy'           => 'Copy to',   // #603: the other organisations' contacts, ticked per send
+        'pdf_attention'  => 'For the attention of {name}',   // #603: the PO's main contact
         'message'        => 'Message (optional)',
         'draft'          => 'Draft',
         'draft_hint'     => 'Let the assistant write a short covering note for you to check - it sees only what the supplier will see on the PO',
@@ -253,7 +255,10 @@ return [
         'returned' => 'Returned for corrections',
         'overdue'  => 'Overdue',
         'approved' => 'Fully approved',
-        'ordered'  => 'Ordered, awaiting delivery',   // 7.0.0 stage 3
+        'ordered'  => 'Ordered, awaiting delivery',   // 7.0.0 stage 3 (and Partially delivered, #603)
+        'open'      => 'Open',                        // #603: not finished - see Settings -> General
+        'delivered' => 'Delivered',                   // #603
+        'closed'    => 'Completed',                   // #603
         'overdue_hint' => 'Waiting more than {n} working days',
     ],
     'direction' => [
@@ -488,6 +493,42 @@ return [
         'asset'            => 'Asset',
         'software_licence' => 'Software licence',
     ],
+    // #603 part 1: the supplier's contacts and the other organisations on a PO
+    'parties' => [
+        'contacts'       => 'Contacts',
+        'supplier_page'  => 'Supplier',
+        'no_contacts'    => 'This supplier has no contacts yet. Add them on its page in Contracts.',
+        'main'           => 'Main contact',
+        'main_make'      => 'Make main',
+        'main_clear'     => 'Clear',
+        'title'          => 'Other organisations',
+        'add'            => 'Add',
+        'none'           => 'None yet - add a reseller, the manufacturer or an installer involved in this purchase order.',
+        'one_off'        => 'One-off',
+        'removed'        => 'A supplier since deleted',
+        'no_role'        => 'No role',
+        'remove'         => 'Remove',
+        'remove_confirm' => 'Take {name} off this purchase order? Nothing else is deleted.',
+        'add_title'      => 'Add an organisation',
+        'edit_title'     => 'Change the organisation',
+        'role'           => 'What it does on this purchase order',
+        'kind_supplier'  => 'One of your suppliers',
+        'kind_other'     => 'A one-off organisation',
+        'supplier'       => 'Supplier',
+        'supplier_ph'    => 'Type to search your suppliers',
+        'contact'        => 'Contact',
+        'contact_none'   => 'No one in particular',
+        'name'           => 'Organisation',
+        'contact_name'   => 'Contact name',
+        'contact_email'  => 'Contact email',
+        'contact_phone'  => 'Contact phone',
+        'no_money'       => 'Only the supplier is paid on a purchase order - another organisation here carries no amount. A second supplier paid needs its own PO.',
+        'to_supplier'    => 'Add to suppliers',
+        'to_supplier_hint' => 'Save it in Contracts -> Suppliers with its contact, so it is not typed again',
+        'to_supplier_confirm' => 'Add {name} to your suppliers? This purchase order then names that supplier, and its contacts show here.',
+        'to_supplier_done' => 'Added to your suppliers',
+        'to_supplier_existing' => 'Already one of your suppliers - linked to it',
+    ],
     'history' => [
         'registered'     => 'Registered',
         'number'         => 'Numbered',
@@ -503,6 +544,12 @@ return [
         'assets_made'    => 'Assets made from a line',
         'stock_booked'   => 'Booked into stock',
         'received'       => 'Received',
+        // #603 part 1
+        'main_contact'   => 'Main contact',
+        'org_added'      => 'Organisation added',
+        'org_removed'    => 'Organisation removed',
+        'org_changed'    => 'Organisation changed',
+        'added_to_suppliers' => 'Added to your suppliers',
         'changed'        => '{field} changed',
         'from_to'        => '{old} -> {new}',
     ],
@@ -514,6 +561,21 @@ return [
         // 7.0.0 stage 3: received quantity per line (General tab)
         'received_qty'   => 'Received quantity per line',
         'received_qty_desc' => 'Record how many of each line item arrived, so a purchase order can be part delivered. Off: it is delivered or it is not. Needs line items.',
+        // #603: when a PO stops counting as open.
+        'finished_at'       => 'A purchase order is finished when it is',
+        'finished_at_desc'  => 'Finished purchase orders leave the Open tile and the open count. Choose Completed if you close a PO yourself after delivery - once the invoice is paid, say - so a delivered PO stays open until then. Rejected and Archived are always finished.',
+        'finished_delivered' => 'Delivered',
+        'finished_closed'    => 'Completed',
+        // #603: the Dashboard tiles to show, and other organisations on a PO
+        'dashboard_tiles'      => 'Dashboard tiles',
+        'dashboard_tiles_desc' => 'Untick the tiles your team does not use. A tile also hides itself when no status in use has its meaning and nothing is in it - no Partially delivered status, say.',
+        'dashboard_tiles_for'  => 'For',
+        'dashboard_tiles_every' => 'Every company',
+        'dashboard_tiles_follow' => 'The same as every company',
+        'dashboard_tiles_all'  => 'every tile',
+        'dashboard_tile_approval' => 'Each status that means In approval (a tile each)',
+        'other_orgs'           => 'Other organisations on a PO',
+        'other_orgs_desc'      => 'Besides its supplier, a purchase order can list the other organisations involved - a reseller, the manufacturer, an installer - each with a role and a contact. They are not paid on the PO. Nothing shows until one is added.',
         // 7.0.0 stage 3: sending an issued PO to its supplier (General tab)
         'send_mailbox'   => 'Send purchase orders from',
         'send_mailbox_desc' => 'The mailbox an issued purchase order is emailed to its supplier from, as a PDF. Until one is chosen, Send explains what to set up.',
@@ -661,6 +723,15 @@ return [
         'category_active' => 'In use',
         'category_active_hint' => 'A category in use by POs cannot be deleted - untick In use to stop offering it.',
         'category_delete_confirm' => 'Delete the category "{name}"?',
+        // #603: the roles another organisation can have on a PO
+        'tab_org_roles'  => 'Organisation roles',
+        'org_roles_intro' => 'What another organisation does on a purchase order - a reseller, the manufacturer, an installer. Pick one when you add an organisation to a PO. Only the PO\'s supplier is paid on it.',
+        'org_roles_none' => 'No roles yet.',
+        'org_role_name'  => 'Name',
+        'org_role_new'   => 'New role',
+        'org_role_edit'  => 'Edit role',
+        'org_role_active_hint' => 'A role in use on POs cannot be deleted - untick In use to stop offering it.',
+        'org_role_delete_confirm' => 'Delete the role "{name}"?',
         'col_in_use'     => 'POs',
         'tab_general'    => 'General',
         'tab_numbering'  => 'Numbering',
@@ -747,6 +818,18 @@ return [
         'status_default' => 'New POs start here',
         'status_active'  => 'In use',
         'status_active_hint' => 'Untick to retire a status: it stays on the POs that have it, but is no longer offered.',
+        // #603: several companies - one shared list, each company hides what it does not use and adds its own
+        'status_company'       => 'Company',
+        'status_company_shared' => 'Every company (the shared list)',
+        'status_company_hint'  => 'Every company uses the shared list. Choose a company to hide shared statuses from it, or to add statuses of its own.',
+        'status_company_hint_one' => 'Hide a shared status this company does not use, or add one of its own. Its POs already in a hidden status keep it.',
+        'status_shared'        => 'Shared',
+        'status_own'           => 'This company only',
+        'status_hidden'        => 'Hidden here',
+        'status_hide'          => 'Hide',
+        'status_show'          => 'Show',
+        'status_hidden_done'   => 'Hidden from {company}',
+        'status_shown_done'    => 'Shown in {company}',
         'status_order'   => 'Order',
         'move_up'        => 'Move up',
         'move_down'      => 'Move down',
@@ -768,7 +851,9 @@ return [
         'rejected'  => 'Rejected',
         'approved'  => 'Approved',
         'ordered'   => 'Ordered - sent to the supplier',      // 7.0.0 stage 3
+        'part_delivered' => 'Partially delivered - some of it has arrived',   // #603
         'delivered' => 'Delivered - it has arrived',         // 7.0.0 stage 3
+        'closed'    => 'Completed - nothing more to do',     // #603
         'archived'  => 'Archived',
     ],
     // The help page (purchase-orders/help.php): one array per section, the page's own structure
@@ -805,7 +890,9 @@ return [
             'f3'    => 'In approval',
             'f4'    => 'Fully approved',
             'f5'    => 'Ordered',
+            'f10'   => 'Partially delivered',   // #603 - placed by order, numbered to stay clear of f6/f7's translations
             'f6'    => 'Delivered',
+            'f11'   => 'Completed',             // #603
             'f7'    => 'Archived',
             'p1'    => 'The main path, left to right. A received PO usually stops at Fully approved (or goes straight to Archived); an issued PO goes on to Ordered and Delivered. Approval is skipped altogether if you have no approval chains.',
             'h_loops' => 'The loops back',
@@ -836,8 +923,12 @@ return [
             'c5b'   => 'A signed record is filed in its documents. What it was approved on stays locked - press <strong>Reopen</strong> with a reason to change it. An issued PO can now be sent to the supplier: <strong>PDF</strong> and <strong>Send</strong>. It counts as committed against its budget.',
             'c6t'   => 'Ordered',
             'c6b'   => 'It has gone to the supplier (Send moves it here, or set the status yourself). It waits on the "Ordered, awaiting delivery" tile. With a budget on Block, it cannot be marked Ordered until it fits.',
+            'c10t'  => 'Partially delivered',   // #603
+            'c10b'  => 'Some of it has arrived. It still waits on the "Ordered, awaiting delivery" tile and still counts as <em>committed</em> on its budget. With <strong>Received quantity per line</strong> on, receiving some lines moves it here, and the rest moves it on to Delivered.',
             'c7t'   => 'Delivered',
             'c7b'   => 'The goods arrived: the day is stamped and it now counts as <em>spent</em>. Type the <strong>Actual cost</strong> from the invoice; turn its lines into <strong>Assets</strong> or <strong>Stock</strong>.',
+            'c11t'  => 'Completed',             // #603
+            'c11b'  => 'Nothing more to do - the invoice is paid, say. It leaves the Open tile and is on the <strong>Completed</strong> tile. If it never went through Delivered, the day is stamped now, so its budget counts it as spent. Settings -> General decides whether a Delivered PO is already finished (the default) or stays open until it is Completed.',
             'c8t'   => 'Archived',
             'c8b'   => 'Finished with. Still found by search and still counted as spend if it was delivered.',
             'note1' => 'The stage names here are the <em>meanings</em>. Your own statuses can be called anything (Settings -> Statuses); each has one of these meanings, and that is what the module acts on.',
@@ -894,6 +985,8 @@ return [
             'd8d'   => 'Sent to the supplier, not yet delivered.',
             'p1'    => 'On the list, press <strong>Show all</strong> beside "Showing:" to go back to every PO.',
             'p2'    => 'Under the tiles, every PO at a glance: how many there are, how many are still open and how many are waiting; the value issued and received this year, with last year underneath; a chart by month for the last 12 months; one by status; and the busiest organisations of the last 12 months - click one to see its purchase orders. Rejected POs never count as value, and each currency is shown on its own (pick it from Currency).',
+            // #603: choose the tiles
+            'p3'    => '<strong>Choose the tiles.</strong> Untick the ones your team does not use in <strong>Purchase orders -> Settings -> General -> Dashboard tiles</strong> (every tile is shown to start with). With several companies, choose a company under <strong>For</strong> to give it its own choice, or leave it on <strong>The same as every company</strong> - the dashboard follows the company you are working in. A tile also hides itself when no status in use has its meaning and nothing is in it.',
         ],
 
         'finding' => [
@@ -932,6 +1025,17 @@ return [
             'd3d'   => 'Just a name typed on the PO, for an organisation you will not deal with again and do not want in the supplier list. If the name you type is already one of your suppliers, the form says so and <strong>Use</strong> switches the PO to that supplier - so its spend, approval conditions and contacts work.',
         ],
 
+        // #603 part 1
+        'organisations' => [
+            'title' => 'Contacts and other organisations on a PO',
+            'lead'  => 'Who to talk to at the supplier, and who else is involved.',
+            'p1'    => '<strong>Contacts.</strong> A PO with a supplier from your list shows that supplier\'s contacts, each with their roles (account manager, sales, service and support, accounts and billing), an email link and a phone number. <strong>Make main</strong> picks the PO\'s <strong>main contact</strong>: Send fills them in first and the PDF is addressed for their attention. Contacts and their roles are kept in <strong>Contracts -> Contacts</strong>; the list of roles is <strong>Contracts -> Settings -> Contact roles</strong>.',
+            'p2'    => '<strong>Other organisations.</strong> Press <strong>Add</strong> on the <strong>Other organisations</strong> card to add a reseller, the manufacturer, an installer, a service provider or a finance company, with what it does on this PO and a contact. Choose one of your suppliers (and one of its contacts), or type a one-off organisation with its contact\'s name, email and phone.',
+            'p3'    => '<strong>Add to suppliers</strong> saves a one-off organisation - on the card, or a PO\'s own one-off organisation - in Contracts -> Suppliers, with its contact, so it is never typed again. If a supplier of that name is already there, the PO is linked to it instead.',
+            'note1' => 'Only the supplier is paid on a purchase order: the other organisations carry no amount, and never count towards a supplier\'s spend or a budget. When a second supplier is paid, raise a second PO.',
+            'p4'    => 'They are on the PO\'s History, the list\'s search finds a PO by them, Send can copy their contacts, and a supplier\'s page in Contracts lists the POs it is involved in ("As Manufacturer"). The roles are <strong>Purchase orders -> Settings -> Organisation roles</strong>; <strong>Settings -> General -> Other organisations on a PO</strong> (on to start with) switches the card off.',
+        ],
+
         'lines' => [
             'title' => 'Line items or a total',
             'lead'  => 'Whether a PO has lines is one setting for the whole module.',
@@ -953,10 +1057,14 @@ return [
         'statuses' => [
             'title' => 'Statuses and what they mean',
             'lead'  => 'Rename them, add your own and put them in order - each has a meaning the module acts on.',
-            'p1'    => 'On <strong>Purchase orders -> Settings -> Statuses</strong>, press <strong>Add</strong> or the pencil beside a status. Each status has a <strong>meaning</strong>: new, waiting for documents, in approval, returned for corrections, rejected, approved, ordered, delivered or archived. The dashboard, "overdue", budgets and the approval engine work from the meaning, so they keep working whatever you call it.',
+            'p1'    => 'On <strong>Purchase orders -> Settings -> Statuses</strong>, press <strong>Add</strong> or the pencil beside a status. Each status has a <strong>meaning</strong>: new, waiting for documents, in approval, returned for corrections, rejected, approved, ordered, partially delivered, delivered, completed or archived. The dashboard, "overdue", budgets and the approval engine work from the meaning, so they keep working whatever you call it.',
             'p2'    => 'Two statuses can share a meaning: <em>Awaiting supervisor approval</em> and <em>Awaiting manager approval</em> both mean "in approval", and an approval step can set which one a PO shows.',
             'p3'    => 'To move a PO, edit it and change <strong>Status</strong>. While it is in approval its status follows the approval and cannot be changed by hand.',
             'note1' => 'A status in use cannot be deleted - untick <strong>In use</strong> to retire it.',
+            // Discussion #603: use only the stages you need, safely.
+            'p4'    => '<strong>Use only the stages you need.</strong> Untick <strong>In use</strong> on any status you do not want - a team that only registers, approves and completes POs can switch off Ordered, Partially delivered and Delivered. Nothing is lost: POs already in a status keep it. FreeITSM refuses to switch off a status an active approval chain uses for one of its steps (it names the chain), or the last status in use that approvals need (in approval, approved, returned or rejected).',
+            // #603: several companies - one shared list, tailored per company
+            'p5'    => '<strong>Several companies?</strong> Every company uses the one shared list. Choose a company under <strong>Company</strong> above the list to tailor it: <strong>Hide</strong> a shared status that company does not use, or <strong>Add</strong> a status of its own (with one of the same meanings, so reports and the dashboard still compare like with like). A company\'s POs are only ever moved into its own statuses - by Send, receiving and the approvals too - and a PO already in a status that is then hidden keeps it. Hiding is refused while that company\'s approvals depend on the status.',
         ],
 
         'overdue' => [
@@ -975,6 +1083,8 @@ return [
             's3'    => 'Press <strong>Add</strong>.',
             'p1'    => 'The <strong>original is locked</strong>: a later file - even one with the same name - is kept beside it and never replaces it. Every document is kept in Files, in a folder only people who can see the PO may open, with its versions and SHA-256 fingerprint, and every download is recorded.',
             'note1' => 'The PO\'s folder in Files cannot be shared by hand - who can open the documents always follows who can see the PO.',
+            // Discussion #603: open a document without downloading it.
+            'p2'    => '<strong>Click a document\'s name to open it on the page</strong>, in a window you can move and resize - PDFs, Word documents, spreadsheets, pictures and text files, without downloading them. Open several side by side to compare a quote with an invoice. <strong>Download</strong>, beside each document and in the window, still saves a copy. Opening one is recorded on the Files audit trail as a view.',
         ],
 
         'links' => [
@@ -1142,7 +1252,7 @@ return [
             'lead'  => 'After approval, for an issued PO.',
             'p1'    => '<strong>Ordered</strong> means it has gone to the supplier - Send moves it there, or edit the PO and set the status. <strong>Delivered</strong> means it arrived: set the status (or tick it when receiving lines). Reaching Delivered stamps the day, and from then the PO counts as <em>spent</em> on its budget.',
             'p2'    => 'When the invoice comes, edit the PO and type the <strong>Actual cost</strong>. The PO shows the saving (or the overspend) against its total, and its budget counts the actual cost.',
-            'p3'    => 'The dashboard has an <strong>Ordered, awaiting delivery</strong> tile.',
+            'p3'    => 'The dashboard has an <strong>Ordered, awaiting delivery</strong> tile (Ordered and Partially delivered), a <strong>Delivered</strong> tile and a <strong>Completed</strong> tile, so what is waiting for approval, what is on its way and what is finished are told apart. <strong>Open</strong> counts every PO not finished yet.',
         ],
 
         'sending' => [
@@ -1150,9 +1260,9 @@ return [
             'lead'  => 'Email an issued PO as a PDF.',
             's1'    => 'An administrator chooses the mailbox once: <strong>Purchase orders -> Settings -> General -> Send purchase orders from</strong>, and optionally your terms (printed on the PDF) and whether your logo goes on it.',
             's2'    => 'Open an issued PO and press <strong>Send</strong>. (<strong>PDF</strong> just downloads it.)',
-            's3'    => 'Choose who it goes to - the supplier\'s contacts are suggested, up to five addresses - and add a message, or press <strong>Draft</strong> for one.',
+            's3'    => 'Choose who it goes to - the supplier\'s contacts are suggested, the PO\'s <strong>main contact</strong> first - and tick anyone under <strong>Copy to</strong> (the other organisations\' contacts). Up to ten addresses. Add a message, or press <strong>Draft</strong> for one.',
             's4'    => 'Press <strong>Send</strong>.',
-            'p1'    => 'The PDF has your company\'s name and logo, the supplier\'s address, the number, dates, lines or total, tax and your terms. The exact PDF sent is filed with the PO, the PO moves to <strong>Ordered</strong>, and History records who it went to.',
+            'p1'    => 'The PDF has your company\'s name and logo, the supplier\'s address (for the attention of the main contact, when the PO has one), the number, dates, lines or total, tax and your terms. The exact PDF sent is filed with the PO, the PO moves to <strong>Ordered</strong>, and History records who it went to.',
             'note1' => 'With approval chains set up, a PO can only be sent once it is fully approved. If the email fails, the PO stays as it was and the failure is in the email send log.',
         ],
 
@@ -1169,7 +1279,7 @@ return [
         'received' => [
             'title' => 'Part deliveries (received quantity per line)',
             'lead'  => 'Recording what arrived, line by line.',
-            'p1'    => 'Switch on <strong>Received quantity per line</strong> (Purchase orders -> Settings -> General, off to start with; needs line items). An issued PO then has <strong>Receive</strong>: type how many of each line arrived. The PO shows <em>Part delivered</em> until everything is in, and you can mark it Delivered in the same step.',
+            'p1'    => 'Switch on <strong>Received quantity per line</strong> (Purchase orders -> Settings -> General, off to start with; needs line items). An issued PO then has <strong>Receive</strong>: type how many of each line arrived. The PO shows <em>Part delivered</em> until everything is in. Leave <strong>Move its status along</strong> ticked and the same step moves it to <strong>Partially delivered</strong> while something is missing, and to <strong>Delivered</strong> once everything is in (never backwards - a Completed PO stays Completed).',
         ],
 
         'companies' => [

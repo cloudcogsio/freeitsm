@@ -6,9 +6,9 @@
  * reading and writing alike. Every value is validated by PurchaseOrdersService or the
  * shared NumberingEngine - the manifest declares no setting_keys, so this is the only way in.
  *
- * GET  view=general | numbering | statuses | approvals | categories | tax | budgets
+ * GET  view=general | numbering | statuses | approvals | categories | org_roles (#603) | tax | budgets
  * POST action=save_general | save_numbering | list_save | list_delete | value_save | value_delete
- *      | save_status | delete_status | chain_* | category_* | tax_* | save_budget_settings
+ *      | save_status | delete_status | hide_status (#603) | chain_* | category_* | org_role_* (#603) | tax_* | save_budget_settings
  *
  * 7.0.0 stage 3: the numbering actions (save_numbering, list_*, value_*) number POs, or with
  * which=budget the budgets (Settings -> Budgets) - the same code on the budgets' own
@@ -63,6 +63,25 @@ $approvalsView = function () use ($conn) {
         'currencies' => Money::favourites(),
     ];
 };
+// Settings -> Statuses. #603: with several companies, the companies too - each company hides
+// shared statuses and adds its own (answer 2a). Only the companies this person can reach.
+$statusesView = function () use ($conn) {
+    $multi = isMultiTenant($conn) && PurchaseOrdersService::statusCompaniesReady($conn);
+    $companies = [];
+    if ($multi) {
+        $reach = getAccessibleTenantIds($conn, (int)$_SESSION['analyst_id']);
+        foreach ($conn->query("SELECT id, name FROM tenants WHERE is_active = 1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC) as $t) {
+            if (in_array((int)$t['id'], $reach, true)) $companies[] = ['id' => (int)$t['id'], 'name' => $t['name']];
+        }
+    }
+    return ['statuses' => PurchaseOrdersService::statuses($conn), 'stages' => PurchaseOrdersService::STAGES, 'multi' => $multi, 'companies' => $companies];
+};
+/** A company this person can reach, or a validation error (#603: a company's statuses). */
+$reachable = function ($tid) use ($conn) {
+    $tid = (int)$tid;
+    if (!$tid || !analystCanAccessTenant($conn, (int)$_SESSION['analyst_id'], $tid)) throw new ServiceError('validation', 'invalid_field', 'Choose a company from the list.');
+    return $tid;
+};
 /** The engine speaks InvalidArgumentException; the screens want its message. */
 $engine = function (callable $f) {
     try { return $f(); } catch (InvalidArgumentException $e) { throw new ServiceError('validation', 'invalid_field', $e->getMessage()); }
@@ -82,16 +101,20 @@ try {
                 $ok(['settings' => PurchaseOrdersService::settings($conn), 'currencies' => Money::favourites(),
                      'mailboxes' => $conn->query("SELECT id, name FROM target_mailboxes WHERE is_active = 1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),   // 7.0.0 stage 3
                      // several companies: each one's own mailbox and terms (only drawn when there is more than one)
-                     'multi' => isMultiTenant($conn), 'companies' => isMultiTenant($conn) ? PurchaseOrdersService::companySendSettings($conn) : []]);
+                     'multi' => isMultiTenant($conn), 'companies' => isMultiTenant($conn) ? PurchaseOrdersService::companySendSettings($conn) : [],
+                     'tiles' => PurchaseOrdersService::DASHBOARD_TILES]);   // #603: the Dashboard tiles to tick
             case 'numbering':
                 requireCapabilityJson(Cap::PURCHASE_ORDERS_NUMBERING, $conn);
                 $ok($numberingView());
             case 'statuses':
                 requireCapabilityJson(Cap::PURCHASE_ORDERS_STATUSES, $conn);
-                $ok(['statuses' => PurchaseOrdersService::statuses($conn), 'stages' => PurchaseOrdersService::STAGES]);
+                $ok($statusesView());
             case 'approvals':   // 7.0.0 stage 2
                 requireCapabilityJson(Cap::PURCHASE_ORDERS_APPROVALS, $conn);
                 $ok($approvalsView());
+            case 'org_roles':   // #603: the roles another organisation can have on a PO
+                requireCapabilityJson(Cap::PURCHASE_ORDERS_ORG_ROLES, $conn);
+                $ok(['roles' => PurchaseOrderParties::roles($conn), 'ready' => PurchaseOrderParties::ready($conn)]);
             case 'categories':
                 requireCapabilityJson(Cap::PURCHASE_ORDERS_CATEGORIES, $conn);
                 $ok(['categories' => PurchaseOrdersService::categories($conn), 'ready' => PurchaseOrdersService::stage2Ready($conn)]);
@@ -124,6 +147,8 @@ try {
             requireCapabilityJson(Cap::PURCHASE_ORDERS_GENERAL, $conn);
             $saved = PurchaseOrdersService::saveSettings($conn, $in);
             if (isset($in['companies']) && is_array($in['companies']) && isMultiTenant($conn)) PurchaseOrdersService::saveCompanySendSettings($conn, $in['companies']);
+            // #603: each company's own Dashboard tiles - [{tenant_id, hidden: [keys] | null = the install's}]
+            if (isset($in['company_tiles']) && is_array($in['company_tiles']) && isMultiTenant($conn)) PurchaseOrdersService::saveCompanyDashboardTiles($conn, $in['company_tiles']);
             $ok(['settings' => $saved]);
 
         case 'save_numbering':
@@ -226,12 +251,17 @@ try {
 
         case 'save_status':
             requireCapabilityJson(Cap::PURCHASE_ORDERS_STATUSES, $conn);
+            if (!empty($in['tenant_id'])) $in['tenant_id'] = $reachable($in['tenant_id']);   // #603: a company's own
             PurchaseOrdersService::saveStatus($conn, $in, (int)($in['id'] ?? 0) ?: null);
-            $ok(['statuses' => PurchaseOrdersService::statuses($conn)]);
+            $ok($statusesView());
         case 'delete_status':
             requireCapabilityJson(Cap::PURCHASE_ORDERS_STATUSES, $conn);
             PurchaseOrdersService::deleteStatus($conn, (int)($in['id'] ?? 0));
-            $ok(['statuses' => PurchaseOrdersService::statuses($conn)]);
+            $ok($statusesView());
+        case 'hide_status':   // #603: a shared status hidden from one company, or shown again
+            requireCapabilityJson(Cap::PURCHASE_ORDERS_STATUSES, $conn);
+            PurchaseOrdersService::hideStatus($conn, (int)($in['id'] ?? 0), $reachable($in['tenant_id'] ?? 0), !empty($in['hidden']));
+            $ok($statusesView());
 
         // 7.0.0 stage 2: approval chains. Editing a chain never touches a PO already in
         // approval - each approval keeps its own copy of the chain (decision 6).
@@ -258,6 +288,18 @@ try {
                                                         'record_on_reject' => !empty($in['record_on_reject'])]);
             $ok($approvalsView());
 
+        case 'org_role_save':   // #603
+            requireCapabilityJson(Cap::PURCHASE_ORDERS_ORG_ROLES, $conn);
+            PurchaseOrderParties::saveRole($conn, $in, (int)($in['id'] ?? 0) ?: null);
+            $ok(['roles' => PurchaseOrderParties::roles($conn)]);
+        case 'org_role_delete':
+            requireCapabilityJson(Cap::PURCHASE_ORDERS_ORG_ROLES, $conn);
+            PurchaseOrderParties::deleteRole($conn, (int)($in['id'] ?? 0));
+            $ok(['roles' => PurchaseOrderParties::roles($conn)]);
+        case 'org_role_move':
+            requireCapabilityJson(Cap::PURCHASE_ORDERS_ORG_ROLES, $conn);
+            PurchaseOrderParties::moveRole($conn, (int)($in['id'] ?? 0), (int)($in['dir'] ?? 1));
+            $ok(['roles' => PurchaseOrderParties::roles($conn)]);
         case 'category_save':
             requireCapabilityJson(Cap::PURCHASE_ORDERS_CATEGORIES, $conn);
             PurchaseOrdersService::saveCategory($conn, $in, (int)($in['id'] ?? 0) ?: null);

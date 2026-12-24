@@ -12,6 +12,9 @@
 
 return [
     'inventory_source' => 'Źródło',
+    'info_tip' => [
+        'more' => 'Więcej na ten temat',
+    ],
     'task_panel' => [
         'title' => 'Zadanie',
         'open_in_tasks' => 'Otwórz w Zadaniach',
@@ -224,6 +227,7 @@ return [
         'type_company' => 'Firma',
         'type_supplier' => 'Dostawca',
         'type_purchase_order' => 'Zamówienie zakupu',
+        'type_shipment' => 'Przesyłka',
         'type_supplier_contact' => 'Kontakt dostawcy',
         'type_ci' => 'Element konfiguracji',
         'type_asset' => 'Zasób',
@@ -240,6 +244,7 @@ return [
         'group_supplier' => 'Dostawcy',
         'group_supplier_contact' => 'Kontakty dostawców',
         'group_purchase_order' => 'Zamówienia zakupu',
+        'group_shipment' => 'Przesyłki',
         'group_asset' => 'Zasoby',
         'group_ci' => 'Elementy konfiguracji',
         'group_document' => 'Dokumenty',
@@ -326,6 +331,10 @@ return [
         'purchase-orders' => [
             'name' => 'Zamówienia zakupu',
             'description' => 'Rejestruj, śledź i wyszukuj zamówienia zakupu, które otrzymujesz lub wystawiasz, wraz z ich dokumentami',
+        ],
+        'logistics' => [
+            'name' => 'Logistyka',
+            'description' => 'Wysyłaj, odbieraj i przemieszczaj zasoby - kurierzy, śledzenie i miejsce pobytu każdego zasobu w czasie transportu',
         ],
         'domains' => [
             'name' => 'Domeny',
@@ -732,6 +741,10 @@ return [
                 'awaiting' => 'Zamówienie zakupu czeka na Twoją akceptację',
                 'decided' => 'Podjęto decyzję w sprawie wysłanego przez Ciebie zamówienia zakupu',
             ],
+            'shipment' => [
+                'delivered' => 'Utworzona przez Ciebie przesyłka została dostarczona - potwierdź jej odbiór',
+                'exception' => 'Utworzona przez Ciebie przesyłka ma problem z doręczeniem',
+            ],
             'storage' => [
                 'changed' => 'Zmieniło się miejsce przechowywania zapisanych plików',
             ],
@@ -830,6 +843,10 @@ return [
                 'awaiting' => 'Zamówienie zakupu dociera do etapu akceptacji, o którym decyduję',
                 'decided' => 'Zamówienie zakupu, które wysłałem do akceptacji lub zarejestrowałem, zostało zaakceptowane, zwrócone do poprawy lub odrzucone',
             ],
+            'shipment' => [
+                'delivered' => 'Utworzona przeze mnie przesyłka zostaje dostarczona przez kuriera (abym mógł potwierdzić odbiór)',
+                'exception' => 'Utworzona przeze mnie przesyłka ma problem z doręczeniem',
+            ],
             'storage' => [
                 'changed' => 'Zmienia się miejsce przechowywania zapisanych plików albo zaczyna się lub kończy przenoszenie między lokalizacjami (administratorzy)',
             ],
@@ -875,6 +892,7 @@ return [
     'account' => [
         'mail_check' => 'Sprawdź nowe e-maile',
         'preferences' => 'Preferencje',
+        'trust_center' => 'Trust Center',
         'appearance' => 'Wygląd',
         'change_password' => 'Zmień hasło',
         'mfa' => 'Uwierzytelnianie wieloskładnikowe',
@@ -1027,12 +1045,22 @@ return [
         'cancel' => 'Anuluj',
         'failed' => 'To się nie udało.',
     ],
+    'shipment_panel' => [
+        'title' => 'Przesyłki',
+        'none' => 'Jeszcze nie w żadnej przesyłce.',
+        'end_location' => 'lokalizacja',
+        'end_person' => 'osoba',
+        'end_address' => 'adres',
+        'pill_tip' => 'Przesyłka: {title}',
+    ],
     'po_panel' => [
         'title' => 'Zamówienia zakupu',
         'none' => 'Brak zamówień zakupu.',
         'spent' => 'Wydano dotąd: {spent}',
         'spent_of' => 'Wydano dotąd: {spent} z {value}',
         'pill_tip' => 'Zamówienie zakupu: {title}',
+        'involved_as' => 'Jako {role}',
+        'involved' => 'Zaangażowany',
     ],
     'preview' => [
         'unavailable' => 'Tego rekordu nie można tu wyświetlić.',
@@ -1067,6 +1095,11 @@ return [
         'their_ref' => 'Ich numer',
         'po_date' => 'Data PO',
         'total' => 'Łącznie',
+        'ship_route' => 'Z -> Do',
+        'ship_courier' => 'Kurier',
+        'ship_tracking' => 'Śledzenie',
+        'ship_expected' => 'Oczekiwana',
+        'ship_assets' => 'Zasoby',
         'health' => 'Kondycja',
         'starts' => 'Początek',
         'target_end' => 'Planowany koniec',

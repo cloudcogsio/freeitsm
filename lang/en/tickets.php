@@ -2455,6 +2455,17 @@ return [
             'agent_name_full'      => 'Their full name',
             'agent_name_widget'    => 'The widget\'s name',
             'agent_name_help'      => 'The first reply also tells the visitor that the analyst has joined the chat, and from then on the AI says nothing.',
+            // GH #605: pictures from the articles, and ending the chat.
+            'show_pictures'        => 'Show pictures from the articles in answers',
+            'show_pictures_help'   => 'The AI may show up to three pictures from the public articles its answer is built from, and the visitor can click one to enlarge it. A picture is shown only to the chat it was chosen for, and only while its article stays public.',
+            'ai_label_visitors'      => 'Tell visitors when an answer comes from AI',
+            'ai_label_visitors_help' => 'On by default. Each AI answer carries a small "AI" tag, and the chat opens with a line saying answers come from an AI assistant. Many laws, the EU AI Act among them, require people to be told when they are talking to an AI - think carefully before switching it off.',
+            'end_heading'          => 'Ending the chat',
+            'allow_end_chat'       => 'Let the visitor end the chat',
+            'allow_end_chat_help'  => 'Shows an End chat button, and the AI offers to end the chat once the problem is solved or the visitor says goodbye. An ended chat takes no more messages; Start a new chat begins a new conversation and a new ticket.',
+            'end_status'           => 'When the visitor ends the chat, set the ticket to',
+            'end_status_leave'     => 'Leave it as it is',
+            'end_status_help'      => 'Only while nobody from the team has been asked for or has joined - a ticket a person is working on is never changed. Either way, the ticket\'s history says the visitor ended the chat.',
         ],
 
         // Mailboxes tab — OAuth success banner.
@@ -3540,6 +3551,8 @@ return [
 
     // tickets/dashboard/index.php + library.php — ticket dashboard + widget library
     'dashboard' => [
+        'sla_response_met' => 'Response target met (%)',   // roadmap item 6: the SLA compliance widget
+        'sla_resolution_met' => 'Resolution target met (%)',
         'page_title'              => 'Service Desk - Ticket Dashboard',
         'empty_title'             => 'No widgets yet',
         'empty_body'              => 'Use the <strong>Add</strong> button in the top right to pick widgets from the library.',

@@ -40,6 +40,8 @@
     // GH #580: true once a person has been asked for or has joined (poll.php's handed_off).
     // From then on the AI says nothing, so the visitor must not see its typing dots.
     var handedOff = false;
+    // GH #605: the AI's offer to end the chat is shown once, as a button under its answer.
+    var endOfferShown = false;
 
     /** The full address of one of the web chat endpoints, next to this script. */
     function api(path) { return BASE + path; }
@@ -49,6 +51,112 @@
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
+    }
+
+    // ---- formatting (GH #605) ---------------------------------------------
+    // TRAP: everything is ESCAPED FIRST (esc), and only the tags below are added back -
+    // never the visitor's or the AI's own markup. Links are http/https only (no
+    // javascript:, data:, relative paths) and open in a new tab, so the chat stays open.
+    // This widget runs on other people's websites and anyone can type into it.
+
+    /** A safe link to an http(s) address, opening in a new tab. Both arguments are already escaped. */
+    function linkHtml(href, text) {
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer nofollow">' + text + '</a>';
+    }
+
+    /**
+     * Inline formatting on ESCAPED text: `code`, [text](https://...), bare https:// links,
+     * **bold** / __bold__ and *italic* / _italic_. Code and links are set aside first so
+     * nothing inside them is formatted again.
+     */
+    function inlineMd(s, withEmphasis) {
+        var keep = [];
+        function hold(html) { keep.push(html); return '\u0000' + (keep.length - 1) + '\u0000'; }
+        if (withEmphasis) {
+            // GH #605: ![description](picture:REF) - a Knowledge picture the server chose for this
+            // answer: REF is N (a stored picture) or eA-HASH (one embedded in article A, which
+            // is every picture added in the editor). Drawn as a slot; loadPictures() fetches it
+            // through image.php with the token.
+            s = s.replace(/!\[([^\]\n]*)\]\(picture:(\d{1,10}|e\d{1,10}-[0-9a-f]{40})\)/g, function (m, alt, id) {
+                return hold('<span class="pic" data-pic="' + id + '" data-alt="' + alt + '"><span class="pic-alt">' + (alt || 'Picture') + '</span></span>');
+            });
+        }
+        s = s.replace(/`([^`\n]+)`/g, function (m, c) { return hold('<code>' + c + '</code>'); });
+        s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, function (m, t, u) { return hold(linkHtml(u, t)); });
+        s = s.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, function (m, pre, u) {
+            var tail = '';
+            // A full stop or bracket after an address belongs to the sentence, not the address.
+            while (/[.,;:!?)]$/.test(u)) { tail = u.slice(-1) + tail; u = u.slice(0, -1); }
+            return pre + hold(linkHtml(u, u)) + tail;
+        });
+        if (withEmphasis) {
+            s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+            s = s.replace(/(^|[\s(])\*(?!\s)([^*\n]+?)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+            s = s.replace(/(^|[\s(])_(?!\s)([^_\n]+?)_(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
+        }
+        return s.replace(/\u0000(\d+)\u0000/g, function (m, i) { return keep[+i]; });
+    }
+
+    /** A person's reply: as typed (line breaks kept by the bubble's CSS), with web addresses made clickable. */
+    function plainWithLinks(text) {
+        return inlineMd(esc(text), false);
+    }
+
+    /**
+     * An AI answer written in Markdown, as safe HTML: headings, paragraphs, bold, italic,
+     * code, links, and bulleted (-, *, +) or numbered lists - nested by indentation.
+     */
+    function markdownHtml(text) {
+        var lines = esc(String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\t/g, '    ')).split('\n');
+        var out = '';
+        var para = [];
+        var stack = [];   // open lists: {indent, tag}
+        function flushPara() {
+            if (para.length) { out += '<p>' + para.join('<br>') + '</p>'; para = []; }
+        }
+        function closeTo(indent) {
+            while (stack.length && stack[stack.length - 1].indent > indent) { out += '</li></' + stack.pop().tag + '>'; }
+        }
+        function closeAll() { closeTo(-1); }
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            var item = line.match(/^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/);
+            var head = line.match(/^\s*(#{1,6})\s+(.*)$/);
+            if (item) {
+                flushPara();
+                var indent = item[1].length;
+                var tag = /\d/.test(item[2]) ? 'ol' : 'ul';
+                closeTo(indent);
+                var top = stack[stack.length - 1];
+                if (!top || indent > top.indent) {
+                    stack.push({ indent: indent, tag: tag });
+                    out += '<' + tag + '><li>';
+                } else if (top.tag !== tag) {
+                    out += '</li></' + stack.pop().tag + '>';
+                    stack.push({ indent: indent, tag: tag });
+                    out += '<' + tag + '><li>';
+                } else {
+                    out += '</li><li>';
+                }
+                out += inlineMd(item[3], true);
+            } else if (head) {
+                flushPara(); closeAll();
+                out += '<p class="mh">' + inlineMd(head[2], true) + '</p>';
+            } else if (/^\s*$/.test(line)) {
+                flushPara();
+                // A blank line between list items keeps the list open; anything else closes it.
+                var next = i + 1 < lines.length ? lines[i + 1] : '';
+                if (!/^(\s*)([-*+]|\d{1,3}[.)])\s+/.test(next)) { closeAll(); }
+            } else if (stack.length && /^\s+\S/.test(line)) {
+                // An indented line under a list item continues that item.
+                out += '<br>' + inlineMd(line.replace(/^\s+/, ''), true);
+            } else {
+                closeAll();
+                para.push(inlineMd(line, true));
+            }
+        }
+        flushPara(); closeAll();
+        return out;
     }
 
     // ---- shadow-DOM shell + styles ---------------------------------------
@@ -91,6 +199,31 @@
         '.msg.visitor .bubble { background: ' + accent + '; color: #fff; border-bottom-right-radius: 4px; }' +
         '.msg.agent .bubble { background: #fff; color: #1a1a1a; border: 1px solid #e3e6ea; border-bottom-left-radius: 4px; }' +
         '.msg .who { display: block; font-size: 11px; opacity: .6; margin: 0 0 2px 2px; }' +
+        // Roadmap item 5 stage 2: the "AI" tag on an AI answer (cfg.ai_label). It sits BESIDE the
+        // name, not inside it - the name is faded (opacity) and a child cannot be less faded.
+        '.who-row { display: flex; align-items: center; gap: 6px; margin: 0 0 2px 2px; } .who-row .who { margin: 0; }' +
+        '.ai-tag { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700;' +
+        '  letter-spacing: .04em; line-height: 15px; vertical-align: 1px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }' +
+        // GH #605: formatted AI answers and clickable links.
+        '.msg .bubble.rich { white-space: normal; max-width: 88%; }' +
+        '.md p { margin: 0 0 6px; } .md p:last-child { margin-bottom: 0; }' +
+        '.md .mh { font-weight: 700; }' +
+        '.md ul, .md ol { margin: 2px 0 6px; padding-left: 20px; } .md li { margin: 2px 0; }' +
+        '.md li > ul, .md li > ol { margin: 2px 0; }' +
+        '.md code { font: 12px/1.4 Consolas, Menlo, monospace; background: #f1f3f5; border-radius: 4px; padding: 1px 4px; }' +
+        '.bubble a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }' +
+        // GH #605: pictures in answers, and the enlarged view.
+        '.md .pic { display: block; margin: 6px 0; }' +
+        '.md .pic img { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; border: 1px solid #e3e6ea; cursor: zoom-in; }' +
+        '.md .pic .pic-alt { display: inline-block; font-size: 12px; color: #6b7280; font-style: italic; }' +
+        '.lb { position: fixed; inset: 0; z-index: 2147483001; display: none; background: rgba(15,23,42,.86); }' +
+        '.lb.open { display: block; }' +
+        '.lb-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 48px 24px 24px; }' +
+        '.lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: #fff; cursor: zoom-in; }' +
+        '.lb.zoomed .lb-stage { align-items: flex-start; justify-content: flex-start; }' +
+        '.lb.zoomed .lb-stage img { max-width: none; max-height: none; cursor: zoom-out; }' +
+        '.lb-close { position: absolute; top: 10px; right: 14px; z-index: 1; border: 0; background: transparent; color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }' +
+        '.msg.agent .bubble a { color: ' + accent + '; }' +
         '.foot { border-top: 1px solid #e8eaed; padding: 10px; background: #fff; }' +
         '.foot form { display: flex; gap: 8px; align-items: flex-end; }' +
         '.foot textarea { flex: 1; resize: none; border: 1px solid #d3d7dd; border-radius: 10px; padding: 9px 11px;' +
@@ -104,6 +237,13 @@
         '  border-radius: 10px; padding: 8px 10px; cursor: pointer; font: 600 13px inherit; }' +
         '.esc button:hover { background: #f2f6ff; }' +
         '.esc button:disabled { opacity: .5; cursor: default; }' +
+        // GH #605: the AI's End chat offer under its answer, and Start a new chat.
+        '.end-offer { display: flex; justify-content: flex-start; margin: -4px 0 10px; }' +
+        '.end-offer button, .foot .new-chat { border: 1px solid ' + accent + '; background: #fff; color: ' + accent + ';' +
+        '  border-radius: 10px; padding: 7px 12px; cursor: pointer; font: 600 13px inherit; }' +
+        '.end-offer button:hover, .foot .new-chat:hover { background: #f2f6ff; }' +
+        '.end-offer button:disabled { opacity: .5; cursor: default; }' +
+        '.foot .new-chat { width: 100%; padding: 10px; }' +
         '.intro { padding: 16px; }' +
         '.intro p { margin: 0 0 12px; color: #444; }' +
         '.intro label { display: block; font-size: 12px; font-weight: 600; color: #333; margin: 10px 0 4px; }' +
@@ -175,11 +315,14 @@
      * the widget offers them - empty otherwise.
      */
     function escBarHtml() {
-        if (!cfg || !cfg.ai_enabled || (!cfg.ai_offer_agent && !cfg.ai_offer_email)) { return ''; }
-        var b = '<div class="esc">';
-        if (cfg.ai_offer_agent) { b += '<button class="esc-agent">Talk to a person</button>'; }
-        if (cfg.ai_offer_email) { b += '<button class="esc-email">Email me back</button>'; }
-        return b + '</div>';
+        if (!cfg) { return ''; }
+        var ai = cfg.ai_enabled && !handedOff;
+        var b = '';
+        if (ai && cfg.ai_offer_agent) { b += '<button class="esc-agent">Talk to a person</button>'; }
+        if (ai && cfg.ai_offer_email) { b += '<button class="esc-email">Email me back</button>'; }
+        // GH #605: End chat, when the widget lets the visitor end it - with or without AI.
+        if (cfg.allow_end_chat) { b += '<button class="esc-end">End chat</button>'; }
+        return b ? '<div class="esc">' + b + '</div>' : '';
     }
 
     /**
@@ -203,6 +346,7 @@
         });
         var ea = el('.esc-agent'); if (ea) { ea.addEventListener('click', function () { onEscalate('agent'); }); }
         var ee = el('.esc-email'); if (ee) { ee.addEventListener('click', function () { onEscalate('email'); }); }
+        var en = el('.esc-end'); if (en) { en.addEventListener('click', onEndChat); }
         ta.focus();
         if (cfg && cfg.greeting) {
             addMessage({ from: 'agent', name: cfg.name, body: cfg.greeting }, false);
@@ -211,12 +355,100 @@
         if (cfg && cfg.is_open === false && cfg.offline_message) {
             addMessage({ kind: 'system', body: cfg.offline_message }, false);
         }
+        // Roadmap item 5 stage 2: before the first question, say who answers. Only while the
+        // AI answers at all - a closed widget takes the message as a ticket and the AI is silent.
+        if (cfg && cfg.ai_label && cfg.is_open !== false) {
+            addMessage({ kind: 'system', body: cfg.ai_offer_agent
+                ? 'Answers here come from an AI assistant. You can ask for a person at any time.'
+                : 'Answers here come from an AI assistant.' }, false);
+        }
     }
 
-    /** Removes the escalation buttons once the visitor has chosen one. */
+    /**
+     * Removes the Talk to a person / Email me back offer once the visitor has chosen one or a
+     * person has been asked for - End chat stays (GH #605); the bar goes when it is empty.
+     */
     function hideEscBar() {
+        ['.esc-agent', '.esc-email'].forEach(function (sel) {
+            var b = el(sel);
+            if (b && b.parentNode) { b.parentNode.removeChild(b); }
+        });
+        var bar = el('.esc');
+        if (bar && !bar.children.length && bar.parentNode) { bar.parentNode.removeChild(bar); }
+    }
+
+    /** Takes the whole button bar away - the chat has ended or been closed. */
+    function removeEscBar() {
         var bar = el('.esc');
         if (bar && bar.parentNode) { bar.parentNode.removeChild(bar); }
+    }
+
+    /**
+     * GH #605: the AI offered to end the chat - an End chat button under its answer, once.
+     */
+    function showEndOffer() {
+        if (endOfferShown || closed || !cfg || !cfg.allow_end_chat) { return; }
+        var body = el('.body');
+        if (!body) { return; }
+        endOfferShown = true;
+        var row = document.createElement('div');
+        row.className = 'end-offer';
+        row.innerHTML = '<button class="end-offer-btn">End chat</button>';
+        body.appendChild(row);
+        row.querySelector('button').addEventListener('click', onEndChat);
+        scrollDown();
+    }
+
+    /**
+     * GH #605: the visitor ends the chat through end.php. The conversation then takes no
+     * more messages, and Start a new chat begins a new one (a new ticket).
+     */
+    function onEndChat() {
+        if (!token || closed) { return; }
+        if (!window.confirm('End this chat?')) { return; }
+        var buttons = root.querySelectorAll('.esc-end, .end-offer-btn');
+        for (var i = 0; i < buttons.length; i++) { buttons[i].disabled = true; }
+        fetch(api('end.php'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: KEY, token: token })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d.success) {
+                for (var j = 0; j < buttons.length; j++) { buttons[j].disabled = false; }
+                addMessage({ kind: 'system', body: d.error || 'Could not end the chat just now.' });
+                return;
+            }
+            poll();   // brings the "You ended the chat." note and the ended state
+        }).catch(function () {
+            for (var k = 0; k < buttons.length; k++) { buttons[k].disabled = false; }
+            addMessage({ kind: 'system', body: 'Network error \u2014 please try again.' });
+        });
+    }
+
+    /**
+     * The chat is over - ended by the visitor, or closed by the service desk: the message box
+     * becomes Start a new chat, and this browser forgets the old conversation.
+     */
+    function showEndedState(note) {
+        closed = true;
+        stopPolling();
+        hideTyping();
+        removeEscBar();
+        var offers = root.querySelectorAll('.end-offer');
+        for (var i = 0; i < offers.length; i++) { offers[i].parentNode.removeChild(offers[i]); }
+        if (note) { addMessage({ kind: 'system', body: note }); }
+        try { sessionStorage.removeItem(STORE_KEY); } catch (e) {}
+        var foot = el('.foot');
+        if (foot) {
+            foot.innerHTML = '<button class="new-chat">Start a new chat</button>';
+            foot.querySelector('.new-chat').addEventListener('click', startNewChat);
+        }
+    }
+
+    /** GH #605: a fresh conversation - and so a new ticket - after the last one ended. */
+    function startNewChat() {
+        token = null; lastId = 0; closed = false; handedOff = false; endOfferShown = false; started = false;
+        pollInFlight = false; sendInFlight = false;
+        if (cfg && cfg.require_email) { renderIntro(); } else { onStart(); }
     }
 
     /** Draws the start form that asks for the visitor's name and email before the chat begins. */
@@ -230,6 +462,74 @@
             '  <button class="start">Start chat</button>' +
             '</div>';
         el('.start').addEventListener('click', onStart);
+    }
+
+    // ---- pictures from the articles (GH #605) ------------------------------
+    // TRAP: fetched with the chat token in the request BODY and shown from a blob - never an
+    // address with the token in it (it would land in logs and history). image.php serves a
+    // picture only to the conversation it was chosen for.
+    var picCache = {};
+
+    /** Fetches one picture (once per chat) as a blob address; resolves null when it is not available. */
+    function fetchPicture(id) {
+        if (picCache[id]) { return picCache[id]; }
+        picCache[id] = fetch(api('image.php'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: KEY, token: token, id: String(id) })
+        }).then(function (r) {
+            if (!r.ok) { return null; }
+            return r.blob().then(function (b) { return /^image\//.test(b.type) ? URL.createObjectURL(b) : null; });
+        }).catch(function () { return null; });
+        return picCache[id];
+    }
+
+    /** Replaces each picture slot in a message with its picture; a picture that cannot be had keeps its description. */
+    function loadPictures(row) {
+        var slots = row.querySelectorAll('.pic[data-pic]');
+        for (var i = 0; i < slots.length; i++) {
+            (function (slot) {
+                fetchPicture(slot.getAttribute('data-pic')).then(function (url) {
+                    if (!url) { slot.className = 'pic pic-missing'; return; }
+                    var img = document.createElement('img');
+                    img.src = url;
+                    img.alt = slot.getAttribute('data-alt') || '';
+                    img.title = 'Click to enlarge';
+                    img.addEventListener('load', scrollDown);
+                    img.addEventListener('click', function () { openLightbox(url, img.alt); });
+                    slot.innerHTML = '';
+                    slot.appendChild(img);
+                });
+            })(slots[i]);
+        }
+    }
+
+    /** The enlarged picture: fits the screen; a click zooms to full size (scroll to move around); Esc, x or the backdrop closes it. */
+    function openLightbox(url, alt) {
+        var lb = el('.lb');
+        if (!lb) {
+            lb = document.createElement('div');
+            lb.className = 'lb';
+            lb.innerHTML = '<button class="lb-close" aria-label="Close">&times;</button><div class="lb-stage"><img alt=""></div>';
+            root.appendChild(lb);
+            lb.addEventListener('click', function (e) {
+                if (e.target === lb || e.target.classList.contains('lb-stage') || e.target.classList.contains('lb-close')) { closeLightbox(); }
+            });
+            lb.querySelector('img').addEventListener('click', function (e) {
+                e.stopPropagation();
+                lb.classList.toggle('zoomed');
+            });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeLightbox(); } });
+        }
+        var img = lb.querySelector('img');
+        img.src = url; img.alt = alt || '';
+        lb.classList.remove('zoomed');
+        lb.classList.add('open');
+    }
+
+    /** Closes the enlarged picture. */
+    function closeLightbox() {
+        var lb = el('.lb');
+        if (lb) { lb.classList.remove('open', 'zoomed'); }
     }
 
     /**
@@ -250,7 +550,20 @@
         var row = document.createElement('div');
         row.className = 'msg ' + (m.from === 'agent' ? 'agent' : 'visitor');
         var who = (m.from === 'agent' && m.name) ? '<span class="who">' + esc(m.name) + '</span>' : '';
-        row.innerHTML = '<div class="bubble">' + who + esc(m.body) + '</div>';
+        // GH #605: the AI writes Markdown - show it formatted. A person's words (the visitor's,
+        // an analyst's) are shown as typed, with web addresses made clickable.
+        if (m.kind === 'ai') {
+            // Roadmap item 5 stage 2: say the answer came from AI (on unless the widget turns it off).
+            // TRAP: the tag goes on kind 'ai' only - never on an analyst's reply, which is a person.
+            if (cfg && cfg.ai_label) {
+                var tag = '<span class="ai-tag" title="This answer was written by an AI assistant">AI</span>';
+                who = '<span class="who-row">' + (m.name ? '<span class="who">' + esc(m.name) + '</span>' : '') + tag + '</span>';
+            }
+            row.innerHTML = '<div class="bubble rich">' + who + '<div class="md">' + markdownHtml(m.body) + '</div></div>';
+            loadPictures(row);   // GH #605
+        } else {
+            row.innerHTML = '<div class="bubble">' + who + plainWithLinks(m.body) + '</div>';
+        }
         body.appendChild(row);
         if (scroll !== false) { scrollDown(); }
     }
@@ -370,6 +683,7 @@
             if (d.ai === false) { hideTyping(); }
             if (d.handed_off) { handedOff = true; }
             poll(); // pull the reply straight back so it shows immediately
+            // GH #605: the AI's End chat offer shows after its answer (the poll adds the answer).
         }).catch(function () {
             if (btn) { btn.disabled = false; }
             sendInFlight = false;
@@ -405,19 +719,12 @@
                 // GH #525: once a person has been asked for (or has joined), the offer goes.
                 if (d.handed_off) { handedOff = true; hideEscBar(); }
                 if (typeof d.last_id === 'number') { lastId = d.last_id; }
+                if (d.end_offered && !d.closed) { showEndOffer(); }   // GH #605
                 if (d.closed && !closed) {
-                    closed = true;
-                    var body = el('.body');
-                    if (body) {
-                        var n = document.createElement('div');
-                        n.className = 'notice';
-                        n.textContent = 'This conversation has been closed.';
-                        body.appendChild(n);
-                        scrollDown();
-                    }
-                    var ta = el('.foot textarea'); if (ta) { ta.disabled = true; }
-                    var sb = el('.foot .send'); if (sb) { sb.disabled = true; }
-                    stopPolling();
+                    // GH #605: "You ended the chat." is already in the transcript when the
+                    // visitor ended it; a chat closed by the service desk says so here.
+                    // A widget without AI reads the ticket's messages, not the transcript, so it says it here.
+                    showEndedState(d.ended ? (cfg && cfg.ai_enabled ? '' : 'You ended the chat.') : 'This conversation has been closed.');
                 }
             }).catch(function () { pollInFlight = false; /* transient */ });
     }

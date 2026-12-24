@@ -775,6 +775,30 @@ return [
         'check'    => ['rows', 'webchat_widgets', 'ai_max_replies > 0'],
     ],
     [
+        'id'       => 'tickets.webchat_end_chat',   // GH #605
+        'module'   => 'tickets',
+        'tier'     => 'extra',
+        'category' => 'customer',
+        'title'    => 'Visitors end the chat when they are done',
+        'what'     => 'A web chat widget\'s "Let the visitor end the chat": an End chat button, and the AI offers it once the problem is solved or the visitor says goodbye. You can have the ticket set to a status of your choice when they end it - never while a person is involved.',
+        'why'      => 'A resolved conversation is closed cleanly instead of sitting open, and the next question starts a fresh ticket.',
+        'done'     => 'A web chat widget lets the visitor end the chat.',
+        'link'     => 'tickets/settings/#webchat',
+        'check'    => ['rows', 'webchat_widgets', 'allow_end_chat = 1'],
+    ],
+    [
+        'id'       => 'tickets.webchat_pictures',   // GH #605
+        'module'   => 'tickets',
+        'tier'     => 'extra',
+        'category' => 'customer',
+        'title'    => 'Show the screenshot, not just the steps',
+        'what'     => 'A web chat widget\'s "Show pictures from the articles in answers": the AI shows up to three pictures from the public articles its answer is built from, and the visitor clicks one to enlarge it. Each picture goes only to the chat it was chosen for.',
+        'why'      => '"Click the blue icon in the corner" lands far better with the picture beside it - the same help your articles already give, at the moment it is needed.',
+        'done'     => 'A web chat widget shows pictures from the articles.',
+        'link'     => 'tickets/settings/#webchat',
+        'check'    => ['rows', 'webchat_widgets', 'show_article_images = 1'],
+    ],
+    [
         'id'       => 'tickets.webchat_origins',
         'module'   => 'tickets',
         'tier'     => 'extra',

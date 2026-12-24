@@ -88,6 +88,7 @@ $primaryKeys = [
     'ai_activity_text'          => 'log_id',        // the AI activity log's optional prompt store
     'ticket_message_translations' => ['email_id', 'lang'],   // one translation per message per language
     'catalogue_item_audiences' => ['item_id', 'principal_type', 'principal_id'],   // #598
+    'logistics_shipment_assets' => ['shipment_id', 'asset_id'],   // #554
     'system_settings'           => 'setting_key',
     'morningChecks_Checks'      => 'CheckID',
     'morningChecks_Results'     => 'ResultID',
@@ -899,6 +900,20 @@ try {
         }
     }
 
+    // Enterprise readiness roadmap item 6: the SLA compliance widget, offered in the dashboard's
+    // widget library on existing installs too - once, by its aggregate, never twice.
+    // TRAP: this sits above $tableExists (defined further down), so the table is probed directly.
+    $slaWidgetTable = false;
+    try { $conn->query("SELECT 1 FROM ticket_dashboard_widgets LIMIT 0"); $slaWidgetTable = true; } catch (Throwable $e) {}
+    if ($slaWidgetTable) {
+        if (!(int)$conn->query("SELECT COUNT(*) FROM ticket_dashboard_widgets WHERE aggregate_property = 'sla_compliance'")->fetchColumn()) {
+            $ord = (int)$conn->query("SELECT COALESCE(MAX(display_order), 0) + 1 FROM ticket_dashboard_widgets")->fetchColumn();
+            $conn->prepare("INSERT INTO ticket_dashboard_widgets (title, description, chart_type, aggregate_property, is_status_filterable, date_range, display_order)
+                            VALUES ('SLA compliance by priority', '% of response and resolution targets met, tickets closed in the last 30 days', 'bar', 'sla_compliance', 0, '30d', ?)")->execute([$ord]);
+            $results[] = ['table' => 'ticket_dashboard_widgets', 'status' => 'seeded', 'details' => ['Added the SLA compliance widget']];
+        }
+    }
+
     // Migration: convert old aggregate_property values to new format with time_grouping
     $tktWidgetCheck = $conn->prepare("SELECT COUNT(*) as cnt FROM information_schema.tables WHERE table_schema = ? AND table_name = 'ticket_dashboard_widgets'");
     $tktWidgetCheck->execute([DB_NAME]);
@@ -1013,6 +1028,62 @@ try {
         }
     }
 
+    // Logistics (#554): the purposes, per direction, and the states with the MEANING the
+    // module acts on (wiki Asset-Logistics-Design). Into empty tables only, like the others -
+    // a team renames, adds and switches off its own.
+    if ($tableExists('logistics_purposes')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM logistics_purposes")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO logistics_purposes (name, direction, needs_ack, display_order) VALUES
+                ('New joiner',          'out',      0, 10),
+                ('Repair',              'out',      0, 20),
+                ('Replacement',         'out',      0, 30),
+                ('Lease / rental return','out',     0, 40),
+                ('Other',               'out',      0, 50),
+                ('Employee exit / asset recovery', 'in', 0, 60),
+                ('Repair return',       'in',       0, 70),
+                ('Purchase',            'in',       0, 80),
+                ('Lease',               'in',       0, 90),
+                ('Other',               'in',       0, 100),
+                ('Between offices',     'transfer', 0, 110)");
+            $results[] = ['table' => 'logistics_purposes', 'status' => 'seeded', 'details' => ['Inserted 11 default shipment purposes']];
+        }
+    }
+    if ($tableExists('logistics_states')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM logistics_states")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO logistics_states (name, meaning, colour, is_default, display_order) VALUES
+                ('Draft',              'draft',      '#64748b', 1, 10),
+                ('Ready for dispatch', 'ready',      '#2563eb', 0, 20),
+                ('Dispatched',         'in_transit', '#7c3aed', 0, 30),
+                ('In transit',         'in_transit', '#9333ea', 0, 40),
+                ('Out for delivery',   'in_transit', '#a855f7', 0, 50),
+                ('Delivered',          'delivered',  '#0891b2', 0, 60),
+                ('Received',           'received',   '#16a34a', 0, 70),
+                ('Delivery exception', 'exception',  '#dc2626', 0, 80),
+                ('Closed',             'closed',     '#475569', 0, 90),
+                ('Cancelled',          'cancelled',  '#94a3b8', 0, 100)");
+            $results[] = ['table' => 'logistics_states', 'status' => 'seeded', 'details' => ['Inserted 10 default shipment states']];
+        }
+    }
+    // Logistics: which Supplier types are couriers (LogisticsService::SETTING_COURIER_TYPES).
+    // ONCE - only while the setting has never been written: reuse a type already called Courier
+    // (or Couriers), else add one, and tick it. After that it is the team's choice, by id.
+    if ($tableExists('logistics_services') && $tableExists('supplier_types')) {
+        $set = $conn->prepare("SELECT COUNT(*) FROM system_settings WHERE setting_key = 'logistics_courier_supplier_types'");
+        $set->execute();
+        if ((int) $set->fetchColumn() === 0) {
+            $typeId = (int) $conn->query("SELECT id FROM supplier_types WHERE LOWER(TRIM(name)) IN ('courier', 'couriers') ORDER BY id LIMIT 1")->fetchColumn();
+            $made = false;
+            if ($typeId === 0) {
+                $order = (int) $conn->query("SELECT COALESCE(MAX(display_order), 0) + 10 FROM supplier_types")->fetchColumn();
+                $conn->prepare("INSERT INTO supplier_types (name, description, display_order) VALUES ('Courier', 'Carries shipments - offered as a courier in Logistics', ?)")->execute([$order]);
+                $typeId = (int) $conn->lastInsertId();
+                $made = true;
+            }
+            $conn->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('logistics_courier_supplier_types', ?)")->execute([json_encode([$typeId])]);
+            $results[] = ['table' => 'supplier_types', 'status' => 'seeded', 'details' => [$made ? 'Added the Courier supplier type for Logistics' : 'Marked the existing Courier supplier type for Logistics']];
+        }
+    }
+
     // Purchase order statuses (7.0.0, discussion #559): @acelr22's nine, each with the
     // fixed STAGE the module acts on - so a team can rename them or add its own without
     // breaking anything. Into an empty table only, like the others.
@@ -1034,14 +1105,40 @@ try {
         // 7.0.0 stage 3 (#533): Ordered and Delivered. A status for each meaning the list does
         // not have yet, at the end - a team that already made its own (or renamed ours) is
         // left alone, because this looks for the MEANING, not the name.
-        foreach ([['ordered', 'Ordered', '#0891b2'], ['delivered', 'Delivered', '#0d9488']] as [$stage, $name, $colour]) {
+        // Discussion #603: Partially delivered (after Ordered) and Completed (after Delivered),
+        // the same way - by meaning, placed straight after the status they follow.
+        foreach ([['ordered', 'Ordered', '#0891b2', null], ['delivered', 'Delivered', '#0d9488', null],
+                  ['part_delivered', 'Partially delivered', '#0e7490', 'ordered'], ['closed', 'Completed', '#15803d', 'delivered']] as [$stage, $name, $colour, $after]) {
             $has = $conn->prepare("SELECT 1 FROM purchase_order_statuses WHERE stage = ? LIMIT 1");
             $has->execute([$stage]);
             if ($has->fetchColumn()) continue;
             $pos = (int)$conn->query("SELECT COALESCE(MAX(display_order), 0) + 10 FROM purchase_order_statuses")->fetchColumn();
+            if ($after) {
+                $prev = $conn->prepare("SELECT MAX(display_order) FROM purchase_order_statuses WHERE stage = ?");
+                $prev->execute([$after]);
+                $p = $prev->fetchColumn();
+                if ($p !== null && $p !== false) {
+                    // Make room: everything after the one it follows moves down one place.
+                    $conn->prepare("UPDATE purchase_order_statuses SET display_order = display_order + 1 WHERE display_order > ?")->execute([(int)$p]);
+                    $pos = (int)$p + 1;
+                }
+            }
             $conn->prepare("INSERT INTO purchase_order_statuses (name, stage, colour, is_default, display_order) VALUES (?, ?, ?, 0, ?)")->execute([$name, $stage, $colour, $pos]);
             $results[] = ['table' => 'purchase_order_statuses', 'status' => 'seeded', 'details' => ["Added the status $name"]];
         }
+    }
+
+    // Discussion #603: starter lists for the roles another organisation can have on a PO, and
+    // what a supplier's contact does for us. Into an empty table only - renamed, added to or
+    // switched off in Purchase orders -> Settings and Contracts -> Settings.
+    foreach ([
+        'purchase_order_org_roles' => ['Reseller', 'Manufacturer', 'Service provider', 'Installer', 'Finance company'],
+        'contact_roles'            => ['Account manager', 'Sales', 'Service and support', 'Accounts and billing'],
+    ] as $tbl => $names) {
+        if (!$tableExists($tbl) || (int)$conn->query("SELECT COUNT(*) FROM $tbl")->fetchColumn() > 0) continue;
+        $ins = $conn->prepare("INSERT INTO $tbl (name, display_order) VALUES (?, ?)");
+        foreach ($names as $i => $n) $ins->execute([$n, ($i + 1) * 10]);
+        $results[] = ['table' => $tbl, 'status' => 'seeded', 'details' => ['Inserted ' . count($names) . ' starter roles']];
     }
 
     // PO categories (7.0.0 stage 2): a short starter list, renamed or added to in
@@ -1432,6 +1529,8 @@ try {
         ['virt_placements',       'fk_virt_placements_vm',     'virt_vms',         'vm_id',                 'id', 'CASCADE'],
         // GH #201: the link history goes only if the asset itself does (a merge moves it first).
         ['asset_ci_links',         'fk_asset_ci_links_asset',      'assets',            'asset_id',              'id', 'CASCADE'],
+        // #607: a VM's asset link goes with the asset (a merge moves it first).
+        ['asset_vm_links',         'fk_asset_vm_links_asset',      'assets',            'asset_id',              'id', 'CASCADE'],
         ['asset_review_items',     'fk_asset_review_other',        'assets',            'other_asset_id',        'id', 'CASCADE'],
         ['asset_merges',           'fk_asset_merges_into',         'assets',            'into_asset_id',         'id', 'CASCADE'],
         ['asset_protected_fields', 'fk_asset_protected_asset',     'assets',            'asset_id',              'id', 'CASCADE'],
@@ -3519,6 +3618,16 @@ try {
         ['purchase_order_lines',         'fk_po_lines_po',            "ALTER TABLE purchase_order_lines ADD CONSTRAINT fk_po_lines_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
         ['purchase_order_audit',         'fk_po_audit_po',            "ALTER TABLE purchase_order_audit ADD CONSTRAINT fk_po_audit_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
         ['purchase_order_links',         'fk_po_links_po',            "ALTER TABLE purchase_order_links ADD CONSTRAINT fk_po_links_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        // Discussion #603: a company's own statuses go with the company; the other organisations
+        // on a PO go with the PO; a contact, role or supplier removed just leaves the row without it.
+        ['purchase_order_statuses',      'fk_po_statuses_tenant',     "ALTER TABLE purchase_order_statuses ADD CONSTRAINT fk_po_statuses_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE"],
+        ['purchase_orders',              'fk_purchase_orders_main_contact', "ALTER TABLE purchase_orders ADD CONSTRAINT fk_purchase_orders_main_contact FOREIGN KEY (main_contact_id) REFERENCES contacts (id) ON DELETE SET NULL"],
+        ['purchase_order_parties',       'fk_po_parties_po',          "ALTER TABLE purchase_order_parties ADD CONSTRAINT fk_po_parties_po FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders (id) ON DELETE CASCADE"],
+        ['purchase_order_parties',       'fk_po_parties_role',        "ALTER TABLE purchase_order_parties ADD CONSTRAINT fk_po_parties_role FOREIGN KEY (role_id) REFERENCES purchase_order_org_roles (id) ON DELETE SET NULL"],
+        ['purchase_order_parties',       'fk_po_parties_supplier',    "ALTER TABLE purchase_order_parties ADD CONSTRAINT fk_po_parties_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (id) ON DELETE SET NULL"],
+        ['purchase_order_parties',       'fk_po_parties_contact',     "ALTER TABLE purchase_order_parties ADD CONSTRAINT fk_po_parties_contact FOREIGN KEY (contact_id) REFERENCES contacts (id) ON DELETE SET NULL"],
+        ['contact_role_links',           'fk_contact_role_links_contact', "ALTER TABLE contact_role_links ADD CONSTRAINT fk_contact_role_links_contact FOREIGN KEY (contact_id) REFERENCES contacts (id) ON DELETE CASCADE"],
+        ['contact_role_links',           'fk_contact_role_links_role', "ALTER TABLE contact_role_links ADD CONSTRAINT fk_contact_role_links_role FOREIGN KEY (role_id) REFERENCES contact_roles (id) ON DELETE CASCADE"],
         // Approvals (7.0.0, PO stage 2): sign-offs and history go with their approval.
         ['approval_signoffs',            'fk_approval_signoffs_approval', "ALTER TABLE approval_signoffs ADD CONSTRAINT fk_approval_signoffs_approval FOREIGN KEY (approval_id) REFERENCES approvals (id) ON DELETE CASCADE"],
         ['approval_events',              'fk_approval_events_approval',   "ALTER TABLE approval_events ADD CONSTRAINT fk_approval_events_approval FOREIGN KEY (approval_id) REFERENCES approvals (id) ON DELETE CASCADE"],
@@ -3602,6 +3711,8 @@ try {
         ['project_raid', 'fk_praid_escalated_by', "ALTER TABLE project_raid ADD CONSTRAINT fk_praid_escalated_by FOREIGN KEY (escalated_by_id) REFERENCES analysts (id) ON DELETE SET NULL"],
         ['change_checklists', 'fk_change_checklists_change', "ALTER TABLE change_checklists ADD CONSTRAINT fk_change_checklists_change FOREIGN KEY (change_id) REFERENCES changes (id) ON DELETE CASCADE"],   // GH #558
         ['catalogue_item_audiences', 'fk_catalogue_item_aud_item', "ALTER TABLE catalogue_item_audiences ADD CONSTRAINT fk_catalogue_item_aud_item FOREIGN KEY (item_id) REFERENCES catalogue_items (id) ON DELETE CASCADE"],   // #598
+        ['logistics_shipment_assets', 'fk_logistics_shipment_assets_shipment', "ALTER TABLE logistics_shipment_assets ADD CONSTRAINT fk_logistics_shipment_assets_shipment FOREIGN KEY (shipment_id) REFERENCES logistics_shipments(id) ON DELETE CASCADE"],   // #554
+        ['logistics_shipment_links', 'fk_logistics_links_shipment', "ALTER TABLE logistics_shipment_links ADD CONSTRAINT fk_logistics_links_shipment FOREIGN KEY (shipment_id) REFERENCES logistics_shipments(id) ON DELETE CASCADE"],   // #554
         ['ticket_message_translations', 'fk_ticket_msg_tr_email', "ALTER TABLE ticket_message_translations ADD CONSTRAINT fk_ticket_msg_tr_email FOREIGN KEY (email_id) REFERENCES emails (id) ON DELETE CASCADE"],   // translate a message
         ['ai_activity_text', 'fk_ai_activity_text_log', "ALTER TABLE ai_activity_text ADD CONSTRAINT fk_ai_activity_text_log FOREIGN KEY (log_id) REFERENCES ai_activity_log (id) ON DELETE CASCADE"],   // AI activity log
         ['contract_transfers', 'fk_contract_transfers_contract', "ALTER TABLE contract_transfers ADD CONSTRAINT fk_contract_transfers_contract FOREIGN KEY (contract_id) REFERENCES contracts (id) ON DELETE CASCADE"],

@@ -40,6 +40,11 @@ $conv = webchatLoadConversation($conn, $token, (int) $widget['channel_id']);
 if (!$conv) {
     webchatFail('Chat session not found — please refresh and start again', 404);
 }
+// GH #605: an ended chat takes no more messages - a new chat is a new ticket.
+require_once '../../includes/webchat/end_chat.php';
+if (webchatIsEnded($conv)) {
+    webchatFail('This chat has ended. Start a new chat to carry on.', 409);
+}
 
 webchatRateLimitSend($conn, (int) ($conv['ticket_id'] ?? 0));
 
@@ -125,7 +130,17 @@ if ($aiShouldAnswer) {
     // already routes the ticket (see webchatIngestMessage). Otherwise this client's
     // visitor can be answered out of another client's knowledge base.
     $aiTenantId = ($channel['tenant_id'] ?? null) !== null ? (int) $channel['tenant_id'] : null;
-    $r = webchatAiReply($conn, $message, $history, $aiTenantId, $personOffered);
+    $endAllowed = webchatEndAllowed($conn, $widget);   // GH #605
+    $withPictures = webchatImagesAllowed($conn, $widget);   // GH #605: pictures from the articles
+    $r = webchatAiReply($conn, $message, $history, $aiTenantId, $personOffered, $endAllowed, $withPictures);
+    // GH #605: the AI offers to end the chat with a token the code acts on - never shown.
+    if ($r['ok']) {
+        [$r['answer'], $offersEnd] = webchatStripEndOffer($r['answer']);
+        if ($offersEnd && $endAllowed && str_contains($r['answer'], WEBCHAT_HANDOFF_TOKEN) === false) {
+            webchatMarkEndOffered($conn, $conv);
+            $resp['end_offered'] = true;
+        }
+    }
     // GH #525: the visitor asked for a person, or agreed to one - the AI answers with the
     // hand-off token instead of words, and the code does the handing over.
     if ($r['ok'] && str_contains($r['answer'], WEBCHAT_HANDOFF_TOKEN)) {
@@ -140,11 +155,14 @@ if ($aiShouldAnswer) {
             // what the visitor was told. Linked by source_email_id so poll's mirror step
             // doesn't echo it back into the transcript a second time.
             $botName = ($widget['name'] ?? '') !== '' ? $widget['name'] . ' (AI)' : 'Assistant (AI)';
-            $srcId   = webchatInsertOutbound($conn, (int) $conv['ticket_id'], $channel, $r['answer'], $botName);
+            // GH #605: the analyst's copy says "[picture: ...]" where the visitor sees the picture.
+            $srcId   = webchatInsertOutbound($conn, (int) $conv['ticket_id'], $channel, webchatAnswerForTicket($r['answer']), $botName);
             webchatAddMessage($conn, (int) $conv['id'], 'ai', $r['answer'], $srcId);
         } else {
             webchatAddMessage($conn, (int) $conv['id'], 'ai', $r['answer']);
         }
+        // GH #605: the pictures this answer shows may now be fetched by this conversation only.
+        webchatRememberAnswerPictures($conn, (int) $conv['id'], $r['pictures'] ?? []);
     }
 } elseif (!$isOpen && $offline !== '') {
     // Closed: no live answer — acknowledge with the offline message.
