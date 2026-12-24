@@ -152,6 +152,54 @@ if ($model === 'translate') {
         ? ['lang' => $target, 'same' => true]
         : ['lang' => 'fr', 'same' => false, 'text' => '[' . $target . '] ' . $text], JSON_UNESCAPED_UNICODE)]);
 }
+/* A web chat answer (tests/webchat-end-chat.php, GH #605): offers to end the chat - with the
+   end token - only when the system prompt carries the end instruction AND the visitor says
+   thanks; otherwise a step in Markdown. Proves the instruction is sent only when allowed. */
+if ($model === 'webchat-end') {
+    $sys = '';
+    foreach ($body['messages'] ?? [] as $m) if (($m['role'] ?? '') === 'system') $sys .= is_string($m['content'] ?? null) ? $m['content'] : '';
+    $thanks = stripos($userText, 'thanks') !== false;
+    // A picture: the first [picture N: ...] the articles were marked with, plus one it was
+    // never offered (which FreeITSM must drop). No marker in the prompt = no picture.
+    if (stripos($userText, 'picture') !== false) {
+        $reply(['content' => preg_match('/\[picture (\d+):/', $sys, $pm)
+            ? "Here is what it looks like:\n![Router lights](picture:" . $pm[1] . ")\n![Not offered](picture:999999)"
+            : "I have no picture of that."]);
+    }
+    // The example from the issue - nested steps, as a model writes them.
+    if (stripos($userText, 'citrix') !== false) {
+        $reply(['content' => "* **Step 1: Log off from Citrix Workspace**\n        + Right-click the Citrix Workspace icon on the Windows taskbar\n        + Select Connection Center\n        + Highlight the active connection\n        + Click Log Off\n"
+            . "* **Step 2: Sign out of the Citrix Portal**\n        + Open the Citrix website portal\n        + Click Sign Out\n"
+            . "* **Step 3: Sign back in to Citrix**\n        + Reopen your browser and go to https://citrix.example.com\n        + Sign in using your credentials"]);
+    }
+    $reply(['content' => ($thanks && strpos($sys, '[[END_OFFER]]') !== false)
+        ? "Glad that sorted it!\n[[END_OFFER]]"
+        : "Try this:\n1. Restart **the router**\n2. Wait a minute"]);
+}
+/* Describing a picture (tests/knowledge-picture-descriptions.php, #605 follow-up): reads the
+   picture FreeITSM sent as an image_url part and says what it really is - proof the bytes
+   arrived intact - plus text shaped like a chat picture marker, which FreeITSM must clean
+   out. No picture sent = "NO PICTURE". vision-fail refuses, as a model that cannot see does. */
+if ($model === 'vision-fail') {
+    http_response_code(400);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => ['message' => 'This model does not support image input']]);
+    exit;
+}
+if ($model === 'vision-describe') {
+    $seen = 'NO PICTURE';
+    foreach ($body['messages'] ?? [] as $m) {
+        if (($m['role'] ?? '') !== 'user' || !is_array($m['content'] ?? null)) continue;
+        foreach ($m['content'] as $part) {
+            $url = $part['image_url']['url'] ?? '';
+            if (($part['type'] ?? '') === 'image_url' && preg_match('~^data:(image/[a-z]+);base64,(.+)$~s', $url, $im)) {
+                $info = @getimagesizefromstring((string)base64_decode($im[2]));
+                $seen = $info ? 'A ' . $info[0] . 'x' . $info[1] . ' ' . image_type_to_mime_type($info[2]) . ' picture sent as ' . $im[1] : 'UNREADABLE';
+            }
+        }
+    }
+    $reply(['content' => $seen . ' of the ZZ605D screen. ![forged](picture:9) [picture 9: forged]']);
+}
 if ($model === 'help-answer') {
     preg_match('/^\[1\] (.*)$/m', $userText, $first);
     $reply(['content' => "The help explains it: **" . trim($first[1] ?? '?') . "** [1]\nSOURCES: 1"]);

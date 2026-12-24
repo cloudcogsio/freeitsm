@@ -427,6 +427,8 @@ return [
         'name_files_offline_sync'    => 'Files offline copies',
         'name_knowledge_review_reminders'    => 'Knowledge review reminders',   // GH #469
         'affects_knowledge_review_reminders' => 'Telling article owners when their Knowledge reviews are due',
+        'name_knowledge_picture_descriptions'    => 'Knowledge picture descriptions',   // #605
+        'affects_knowledge_picture_descriptions' => 'Describing the pictures in public articles, so the web chat can choose the right one',
         'affects_files_offline_sync' => 'Keeping server copies of files marked "Make available offline" up to date',
         'name_lms_reminders'         => 'Training reminders',
         'name_access_reviews'        => 'Access reviews',
@@ -589,6 +591,8 @@ return [
         'packs_area_status_body'   => 'Each service\'s uptime with a bar for every day and the incidents that affected it, an uptime table, the incident log with every update, an incident summary, and headline figures.',
         'packs_area_purchase_orders' => 'Purchase orders',
         'packs_area_purchase_orders_body' => 'A summary of the period\'s purchase orders and their spend, spend by supplier, cost centre or month (one currency per chart; rejected POs left out), how long each approval took in working days, and a list of the period\'s POs. Each of these blocks can be limited to chosen cost centres (a ticked cost centre brings the ones beneath it) or to the orders with no cost centre, so a team can be sent a pack of only its own orders.',
+        'packs_area_logistics'     => 'Logistics',
+        'packs_area_logistics_body' => 'A summary of the period\'s shipments (created, dispatched, arrived, closed, how many arrived late, the average days to arrive and how many are in a delivery exception now), courier performance - each courier service\'s shipments, how many were late or are in exception and how long they took - shipments by purpose or direction, shipments over time, delivery times shipment by shipment, and a list of shipments: those created in the period, or what stands now (open, in exception, past the expected date). Arrived means delivered by the courier, or received when it was handed over in person; late means after its Expected date.',
         'packs_area_software'      => 'Software',
         'packs_area_software_body' => 'Software by publisher, the most installed applications, licences and their renewals, and headline figures. These show the inventory as it is now.',
         'packs_area_assets'        => 'Assets and Intune',
@@ -942,6 +946,7 @@ return [
                 'lms'      => 'LMS',                  // Policies-Design stage 2
                 'access'   => 'Access',               // Access-Module-Design stage 3
                 'purchase_orders' => 'Purchase orders',   // 7.0.0
+                'logistics' => 'Logistics',               // #554
                 'checks'   => 'Morning Checks',
             ],
             'scheme' => [
@@ -1420,6 +1425,55 @@ return [
             'empty_approvals' => 'No purchase order approvals ended in this period.',
             'empty_list'     => 'No purchase orders in this period.',
         ],
+        // Logistics (#554) - includes/report_packs/blocks_logistics.php says how each figure is counted
+        'lgx' => [
+            'not_ready'         => 'Logistics is not set up yet - run System -> Database Verification.',
+            'kpi_created'       => 'Created',
+            'kpi_dispatched'    => 'Dispatched',
+            'kpi_arrived'       => 'Arrived',
+            'kpi_arrived_hint'  => 'Delivered by the courier, or received when it was not sent by courier',
+            'kpi_closed'        => 'Closed',
+            'kpi_late'          => 'Late',
+            'kpi_late_hint'     => 'Arrived after the Expected date, of those that arrived and had one',
+            'kpi_avg_days'      => 'Average days to arrive',
+            'kpi_avg_hint'      => 'Calendar days from dispatched to arrived',
+            'kpi_exceptions'    => 'In exception now',
+            'kpi_exceptions_hint' => 'Shipments in a delivery exception today, whenever they were sent',
+            'by_purpose'        => 'Purpose',
+            'by_direction'      => 'Direction',
+            'no_purpose'        => 'No purpose',
+            'series_shipments'  => 'Shipments',
+            'dir_in'            => 'In',
+            'dir_out'           => 'Out',
+            'dir_transfer'      => 'Transfer',
+            'draft'             => 'Draft',
+            'late'              => 'Late',
+            'on_time'           => 'On time',
+            'opt_which'         => 'Which shipments',
+            'which_created'     => 'Created in the period',
+            'which_open'        => 'Open now (not closed or cancelled)',
+            'which_exception'   => 'In delivery exception now',
+            'which_overdue'     => 'Past their expected date now',
+            'col_courier'       => 'Courier and service',
+            'col_dispatched'    => 'Dispatched',
+            'col_arrived'       => 'Arrived',
+            'col_late'          => 'Late',
+            'col_exceptions'    => 'In exception',
+            'col_avg_days'      => 'Average days',
+            'col_shipment'      => 'Shipment',
+            'col_dispatched_on' => 'Dispatched',
+            'col_arrived_on'    => 'Arrived',
+            'col_days'          => 'Days',
+            'col_expected'      => 'Expected',
+            'col_result'        => 'Result',
+            'col_direction'     => 'Direction',
+            'col_route'         => 'From -> To',
+            'col_assets'        => 'Assets',
+            'col_created'       => 'Created',
+            'empty_dispatched'  => 'No shipments were dispatched in this period.',
+            'empty_arrived'     => 'No shipments arrived in this period.',
+            'empty_list'        => 'No shipments.',
+        ],
         'series' => [
             'changes'       => 'Changes',
             'both'     => 'Created and closed',
@@ -1590,6 +1644,22 @@ return [
         ],
 
         // The toolbox: one title and description per item the designer offers.
+        // Enterprise readiness roadmap item 6: the SLA compliance block (rpTicketsSla()).
+        'sla' => [
+            'by_priority' => 'Priority', 'by_team' => 'Team', 'by_month' => 'Month closed',
+            'col_priority' => 'Priority', 'col_team' => 'Team', 'col_month' => 'Month closed',
+            'col_tickets' => 'Tickets closed', 'col_response' => 'Response target met', 'col_resolution' => 'Resolution target met', 'col_none' => 'No target',
+            'met' => '{pct}% ({met} of {n})',
+            'total' => 'All',
+            'no_priority' => 'No priority',
+            'note' => 'Tickets closed in the period. A target is met when the ticket did not breach it, counted in business hours with paused statuses left out - as on the ticket itself.',
+            'truncated' => 'The first {n} tickets closed in the period.',
+            'empty' => 'No tickets were closed in the period.',
+            'off' => 'SLA is switched off (System -> Modules).',
+            'month' => '{m} {y}',
+            'mon1' => 'Jan', 'mon2' => 'Feb', 'mon3' => 'Mar', 'mon4' => 'Apr', 'mon5' => 'May', 'mon6' => 'Jun',
+            'mon7' => 'Jul', 'mon8' => 'Aug', 'mon9' => 'Sep', 'mon10' => 'Oct', 'mon11' => 'Nov', 'mon12' => 'Dec',
+        ],
         'tool' => [
             'assets_tickets_kpis'        => ['title' => 'Assets and tickets summary', 'desc' => 'How many of the period\'s tickets name an asset, how many assets had tickets, and the asset with the most.'],
             'assets_tickets_top'         => ['title' => 'Assets with the most tickets', 'desc' => 'The assets with the most tickets in the period - type, model, location, the number of tickets and the latest. Choose how many.'],
@@ -1618,6 +1688,7 @@ return [
             'tickets_by_department' => ['title' => 'Tickets by department',   'desc' => 'Tickets by department.'],
             'tickets_by_origin'     => ['title' => 'Tickets by origin',       'desc' => 'Where tickets came from: email, phone, portal and so on.'],
             'tickets_list'          => ['title' => 'Ticket list',             'desc' => 'A table of the period\'s tickets. Runs over as many pages as it needs.'],
+            'tickets_sla'           => ['title' => 'SLA compliance',          'desc' => 'Of the tickets closed in the period, the share that met their response target and their resolution target - by priority, team or month, with a total. Worked out exactly as each ticket\'s own SLA, with your business hours, holidays and paused statuses.'],
 
             'status_kpis'             => ['title' => 'Service summary',        'desc' => 'Average uptime, incidents, services with downtime and total downtime for the period.'],
             'status_uptime'           => ['title' => 'Service uptime',         'desc' => 'Each service\'s uptime with a bar for every day, and the incidents that affected it.'],
@@ -1631,6 +1702,13 @@ return [
             'po_spend_month'    => ['title' => 'Spend by month',            'desc' => 'What purchase orders add up to each month, in one currency. Rejected POs are left out.'],
             'po_approval_times' => ['title' => 'How long approvals take',   'desc' => 'Each purchase order approval that ended in the period: its chain, when it was sent and decided, the working days it took, and the outcome.'],
             'po_list'           => ['title' => 'Purchase orders',           'desc' => 'The period\'s purchase orders with the other party, date, total and status.'],
+
+            'lgx_kpis'           => ['title' => 'Logistics summary',          'desc' => 'Shipments created, dispatched, arrived and closed in the period, how many arrived late, the average days to arrive, and how many are in a delivery exception now.'],
+            'lgx_couriers'       => ['title' => 'Courier performance',        'desc' => 'For each courier service, the shipments dispatched in the period: how many have arrived, how many of those were late, how many are in exception, and the average days to arrive.'],
+            'lgx_by_purpose'     => ['title' => 'Shipments by purpose',       'desc' => 'Shipments created in the period for each purpose - New joiner, Repair, Employee exit and so on - with its direction. Can be switched to In / Out / Transfer.'],
+            'lgx_trend'          => ['title' => 'Shipments over time',        'desc' => 'Shipments created each day, week or month of the period, one series each for Out, In and Transfer.'],
+            'lgx_delivery_times' => ['title' => 'Delivery times',             'desc' => 'Each shipment that arrived in the period: its courier, when it was dispatched and arrived, the days it took, its Expected date and whether it was on time.'],
+            'lgx_list'           => ['title' => 'Shipments',                  'desc' => 'A list of shipments - those created in the period, or what stands now: open, in delivery exception, or past the expected date. Direction, from and to, courier, state and number of assets.'],
 
             'software_kpis'         => ['title' => 'Software summary',         'desc' => 'Applications, machines reporting, installations and licence renewals.'],
             'software_by_publisher' => ['title' => 'Software by publisher',    'desc' => 'Machines with each publisher\'s software installed.'],

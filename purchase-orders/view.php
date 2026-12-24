@@ -36,7 +36,7 @@ if ($poId > 0) {
     <title><?php echo htmlspecialchars(pageTitle('purchase-orders')); ?></title>
     <link rel="stylesheet" href="../assets/css/theme.css?v=32">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../assets/css/purchase-orders.css?v=28">
+    <link rel="stylesheet" href="../assets/css/purchase-orders.css?v=30">
     <link rel="stylesheet" href="../assets/css/mobile.css?v=196">
     <link rel="stylesheet" href="../assets/css/page-shell.css?v=1">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
@@ -76,9 +76,20 @@ if ($poId > 0) {
     <div class="po-wrap page-shell-main">
         <a class="po-back" href="./">&larr; <?php echo htmlspecialchars(t('purchase-orders.view.back')); ?></a>
         <div id="poView"><div class="po-card"><div class="po-empty small">...</div></div></div>
+        <?php if ($poId > 0 && analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analyst_id'], 'logistics')): /* Logistics #554: the shipments linked to this record (linked from the shipment's own page) */ ?>
+        <div id="poShipments" class="lg-linked-shipments"></div>
+        <link rel="stylesheet" href="../assets/css/po-links.css?v=1">
+        <script src="../assets/js/shipment-links.js?v=3"></script>
+        <script>ShipmentLinks.mount(document.getElementById('poShipments'), { kind: 'purchase_order', id: <?php echo (int)$poId; ?>, base: '../', hideEmpty: true });</script>
+        <?php endif; ?>
     </div>
     <script src="../assets/js/pdf-writer.js?v=4"></script><?php /* 7.0.0 slice 6: the signed approval PDF, made from the record's own data */ ?>
-    <script src="../assets/js/purchase-orders.js?v=34"></script>
+    <?php /* Discussion #603: the shared viewer, for opening a document in a floating window instead of downloading it. */ ?>
+    <link rel="stylesheet" href="../assets/css/float-window.css?v=3">
+    <script src="../assets/js/float-window.js?v=3"></script>
+    <script src="../assets/js/files-icons.js?v=4"></script>
+    <script src="../assets/js/files-viewer.js?v=13"></script>
+    <script src="../assets/js/purchase-orders.js?v=37"></script>
     <script src="../assets/js/purchase-orders-assistant.js?v=2"></script>
     <script src="../assets/js/mobile.js?v=87"></script>
 </body>

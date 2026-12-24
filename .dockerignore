@@ -23,3 +23,28 @@ node_modules/
 # the web root of the official image. Every one of them now refuses to run
 # unless PHP_SAPI is 'cli', but the cheapest defence is not shipping them at all.
 tests/
+
+# --- Security: never ship these in the image web root -----------------------
+# The Dockerfile's `COPY . /var/www/html/` puts everything not listed here into
+# the web root, where only the dotfile/extension deny rules stand between a
+# visitor and the file.
+
+# TRAP: database/ is NOT listed here, and must not be. The app reads it at run
+# time inside the image: Database Verification parses database/freeitsm.sql
+# (includes/db_verify_column_parse.php, db_verify_index_parse.php), deleting a
+# record reads its foreign keys from it (includes/record_delete.php), and
+# System -> Demo Data imports database/demo-data/. It is kept off the WEB by
+# database/.htaccess and database/web.config instead (PR #609 review).
+
+# nginx deployment config — documentation for other installs, not part of the app.
+deploy/
+
+# Sample-data generators and their .docx output. A development tool, like tests/.
+samples/
+
+# CI workflows.
+.github/
+
+# Local secrets. docker-compose.yml reads .env for DB passwords — WITHOUT this
+# line `COPY .` bakes it into the image and the web root.
+.env

@@ -7,6 +7,71 @@
 return array (
   'schemas' => 
   array (
+    // #554: /shipments - apiSerializeShipment() in resources/logistics.php.
+    'Shipment' => [
+      'type' => 'object',
+      'description' => 'A Logistics shipment: one consignment with one tracking reference. assets, links and history come on GET /shipments/{id} and on every write.',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'reference' => ['type' => 'string', 'description' => 'SHP-00012'],
+        'direction' => ['type' => 'string', 'enum' => ['in', 'out', 'transfer']],
+        'title' => ['type' => 'string', 'nullable' => true, 'description' => 'What is in it'],
+        'purpose' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true], 'needs_acknowledgement' => ['type' => 'boolean']]],
+        'state' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true], 'meaning' => ['type' => 'string'], 'colour' => ['type' => 'string', 'nullable' => true]]],
+        'handover' => ['type' => 'string', 'nullable' => true, 'description' => 'door_pickup, courier_dropoff, office or handover'],
+        'from' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string', 'nullable' => true, 'description' => 'location, person or address'], 'id' => ['type' => 'integer', 'nullable' => true], 'label' => ['type' => 'string', 'nullable' => true]]],
+        'to' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string', 'nullable' => true, 'description' => 'location, person or address'], 'id' => ['type' => 'integer', 'nullable' => true], 'label' => ['type' => 'string', 'nullable' => true]]],
+        'courier' => ['type' => 'object', 'nullable' => true, 'properties' => ['service_id' => ['type' => 'integer', 'nullable' => true], 'service' => ['type' => 'string', 'nullable' => true], 'supplier_id' => ['type' => 'integer', 'nullable' => true], 'supplier' => ['type' => 'string', 'nullable' => true]]],
+        'tracking_ref' => ['type' => 'string', 'nullable' => true],
+        'tracking_url' => ['type' => 'string', 'nullable' => true, 'description' => "The courier's public tracking page for this reference"],
+        'dispatched_date' => ['type' => 'string', 'format' => 'date', 'nullable' => true],
+        'expected_date' => ['type' => 'string', 'format' => 'date', 'nullable' => true],
+        'delivered_date' => ['type' => 'string', 'format' => 'date', 'nullable' => true],
+        'received_date' => ['type' => 'string', 'format' => 'date', 'nullable' => true],
+        'acknowledged_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'notes' => ['type' => 'string', 'nullable' => true],
+        'asset_count' => ['type' => 'integer'],
+        'company_id' => ['type' => 'integer', 'nullable' => true],
+        'created_by' => ['type' => 'string', 'nullable' => true],
+        'created_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'updated_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'closed_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'assets' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'asset_tag' => ['type' => 'string', 'nullable' => true],
+          'service_tag' => ['type' => 'string', 'nullable' => true], 'model' => ['type' => 'string', 'nullable' => true],
+          'location' => ['type' => 'string', 'nullable' => true], 'status' => ['type' => 'string', 'nullable' => true]]]],
+        'links' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'id' => ['type' => 'integer'], 'type' => ['type' => 'string', 'enum' => ['ticket', 'purchase_order', 'jml_case']],
+          'entity_id' => ['type' => 'integer'], 'label' => ['type' => 'string']]]],
+        'history' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'field' => ['type' => 'string'], 'old_value' => ['type' => 'string', 'nullable' => true], 'new_value' => ['type' => 'string', 'nullable' => true],
+          'by' => ['type' => 'string', 'nullable' => true], 'at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true]]]],
+      ],
+    ],
+    'ShipmentTrack' => [
+      'type' => 'object',
+      'description' => 'Quick Track: the shipments with a tracking reference, and each courier service\'s tracking page for it.',
+      'properties' => [
+        'shipments' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Shipment']],
+        'tracking_pages' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['service_id' => ['type' => 'integer'], 'service' => ['type' => 'string'], 'url' => ['type' => 'string']]]],
+      ],
+    ],
+    'ShipmentState' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'meaning' => ['type' => 'string', 'enum' => ['draft', 'ready', 'in_transit', 'delivered', 'received', 'exception', 'closed', 'cancelled']],
+        'colour' => ['type' => 'string', 'nullable' => true], 'is_default' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean'], 'display_order' => ['type' => 'integer']],
+    ],
+    'ShipmentPurpose' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'direction' => ['type' => 'string', 'enum' => ['in', 'out', 'transfer']],
+        'needs_acknowledgement' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean'], 'display_order' => ['type' => 'integer']],
+    ],
+    'CourierService' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'supplier_id' => ['type' => 'integer'], 'supplier' => ['type' => 'string', 'nullable' => true],
+        'tracking_url' => ['type' => 'string', 'nullable' => true, 'description' => 'The tracking page address; {ref} marks where the reference goes'],
+        'is_default' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']],
+    ],
     // 7.0.0 (discussion #559): /purchase-orders - apiSerializePurchaseOrder() in resources/purchase_orders.php.
     'PurchaseOrder' => [
       'type' => 'object',
@@ -64,14 +129,23 @@ return array (
           'version' => ['type' => 'integer'], 'versions' => ['type' => 'integer'], 'uploaded_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
           'uploaded_by' => ['type' => 'string', 'nullable' => true], 'sha256' => ['type' => 'string', 'nullable' => true],
           'original' => ['type' => 'boolean', 'description' => 'The original PO document: locked, never replaced.']]]],
+        // #603 part 1 - single PO only, read-only
+        'main_contact' => ['type' => 'object', 'nullable' => true, 'description' => 'The supplier\'s contact for this PO (Send offers them first). Set on screen.', 'properties' => [
+          'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'email' => ['type' => 'string', 'nullable' => true]]],
+        'other_organisations' => ['type' => 'array', 'description' => 'Other organisations involved - a reseller, the manufacturer, an installer. They carry no money: only the supplier is paid on a PO.', 'items' => ['type' => 'object', 'properties' => [
+          'id' => ['type' => 'integer'], 'role' => ['type' => 'string', 'nullable' => true], 'supplier_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'A supplier from the directory; null for a one-off.'],
+          'name' => ['type' => 'string', 'nullable' => true], 'one_off' => ['type' => 'boolean'],
+          'contact' => ['type' => 'object', 'nullable' => true, 'properties' => ['name' => ['type' => 'string'], 'email' => ['type' => 'string', 'nullable' => true], 'phone' => ['type' => 'string', 'nullable' => true]]]]]],
       ],
     ],
     'PurchaseOrderStatus' => [
       'type' => 'object',
       'properties' => [
         'id' => ['type' => 'integer'], 'name' => ['type' => 'string'],
-        'stage' => ['type' => 'string', 'enum' => ['new', 'documents', 'approval', 'returned', 'rejected', 'approved', 'ordered', 'delivered', 'archived']],
+        'stage' => ['type' => 'string', 'enum' => ['new', 'documents', 'approval', 'returned', 'rejected', 'approved', 'ordered', 'part_delivered', 'delivered', 'closed', 'archived']],
         'colour' => ['type' => 'string', 'nullable' => true], 'is_default' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean'],
+        'company_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'Discussion #603: null = shared by every company; set = that company\'s own status.'],
+        'hidden_for_company_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'The companies that hide this shared status - a PO of theirs cannot be moved into it.'],
       ],
     ],
     // 7.0.0 stage 3 (#533)
@@ -225,6 +299,19 @@ return array (
     ],
     // GH #287: a project's document - metadata only; the bytes come from content_url (documents.download).
     'ProjectDocument' => [
+      'type'=>'object',
+      'properties'=>[
+        'id'=>['type'=>'integer'], 'kind'=>['type'=>'string','enum'=>['file','link']],
+        'title'=>['type'=>'string'], 'description'=>['type'=>'string','nullable'=>true],
+        'original_name'=>['type'=>'string','nullable'=>true], 'mime_type'=>['type'=>'string','nullable'=>true],
+        'size_bytes'=>['type'=>'integer','nullable'=>true], 'sha256'=>['type'=>'string','nullable'=>true],
+        'external_url'=>['type'=>'string','nullable'=>true], 'client_reference'=>['type'=>'string','nullable'=>true],
+        'uploaded_by'=>['type'=>'object','nullable'=>true,'properties'=>['id'=>['type'=>'integer'],'name'=>['type'=>'string','nullable'=>true]]],
+        'uploaded_at'=>['type'=>'string','format'=>'date-time','nullable'=>true], 'content_url'=>['type'=>'string'],
+      ],
+    ],
+    // GH #606: a contract's document - the same fields as a project's (one serializer, apiSerializeDocumentAt).
+    'ContractDocument' => [
       'type'=>'object',
       'properties'=>[
         'id'=>['type'=>'integer'], 'kind'=>['type'=>'string','enum'=>['file','link']],
@@ -16510,6 +16597,21 @@ return array (
   ),
   'responses' => 
   array (
+    // #554: /shipments
+    'GET /shipments' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Shipment']],
+    'POST /shipments' => ['$ref' => '#/components/schemas/Shipment'],
+    'GET /shipments/track' => ['$ref' => '#/components/schemas/ShipmentTrack'],
+    'GET /shipments/{id}' => ['$ref' => '#/components/schemas/Shipment'],
+    'PATCH /shipments/{id}' => ['$ref' => '#/components/schemas/Shipment'],
+    'POST /shipments/{id}/state' => ['$ref' => '#/components/schemas/Shipment'],
+    'POST /shipments/{id}/assets' => ['$ref' => '#/components/schemas/Shipment'],
+    'DELETE /shipments/{id}/assets/{asset_id}' => ['$ref' => '#/components/schemas/Shipment'],
+    'POST /shipments/{id}/acknowledge' => ['$ref' => '#/components/schemas/Shipment'],
+    'POST /shipments/{id}/links' => ['$ref' => '#/components/schemas/Shipment'],
+    'DELETE /shipments/{id}/links/{link_id}' => ['$ref' => '#/components/schemas/Shipment'],
+    'GET /shipment-states' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/ShipmentState']],
+    'GET /shipment-purposes' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/ShipmentPurpose']],
+    'GET /courier-services' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/CourierService']],
     // 7.0.0: /purchase-orders
     'GET /purchase-orders' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PurchaseOrder']],
     'POST /purchase-orders' => ['$ref' => '#/components/schemas/PurchaseOrder'],
@@ -16613,6 +16715,10 @@ return array (
     'GET /projects/{id}/documents' => ['type'=>'array','items'=>['$ref'=>'#/components/schemas/ProjectDocument']],
     'POST /projects/{id}/documents' => ['$ref'=>'#/components/schemas/ProjectDocument'],
     'POST /projects/{id}/documents/{document_id}/link' => ['$ref'=>'#/components/schemas/ProjectDocument'],
+    // GH #606: a contract's documents have exactly a project's fields (apiSerializeDocumentAt), content_url under the contract.
+    'GET /contracts/{id}/documents' => ['type'=>'array','items'=>['$ref'=>'#/components/schemas/ContractDocument']],
+    'POST /contracts/{id}/documents' => ['$ref'=>'#/components/schemas/ContractDocument'],
+    'POST /contracts/{id}/documents/{document_id}/link' => ['$ref'=>'#/components/schemas/ContractDocument'],
     'POST /changes/{id}/attachments' => ['$ref'=>'#/components/schemas/ChangeEvidenceAttachment'],
     'GET /assets/{id}/inventory'=>['type'=>'array','items'=>['$ref'=>'#/components/schemas/AssetInventoryProvenance']],
     'GET /assets/{id}/connections'=>['$ref'=>'#/components/schemas/AssetConnections'],

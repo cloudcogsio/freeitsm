@@ -188,6 +188,11 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
             color: var(--text, #333);
         }
 
+        /* GH #611: a description typed on several lines keeps them - the same rule as a
+           supplier's comments (.view-value.multiline). TRAP: escapeHtml() keeps the line
+           breaks in the text, but HTML folds them into spaces unless this is set. */
+        .detail-group .value.multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
+
         .detail-group.full-width { grid-column: span 2; }
 
         .section-divider {
@@ -563,7 +568,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                     </div>
                     ${c.description ? `<div class="detail-group full-width">
                         <label>${escapeHtml(window.t('contracts.detail.description'))}</label>
-                        <div class="value">${escapeHtml(c.description)}</div>
+                        <div class="value multiline">${escapeHtml(c.description)}</div>
                     </div>` : ''}
                     ${c.party_type === 'customer' ? `<div class="detail-group">
                         <label>${escapeHtml(window.t('contracts.party.customer'))}</label>
@@ -1503,7 +1508,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
     <script>window.CT_SHOW_DOMAINS = <?php echo $ctShowDomains ? 'true' : 'false'; ?>; window.CT_SHOW_PROJECTS = <?php echo $ctShowProjects ? 'true' : 'false'; ?>; window.CT_SHOW_POS = <?php echo $ctShowPos ? 'true' : 'false'; ?>; /* 7.0.0 */ /* GH #217 */ window.CT_SHOW_ASSETS = <?php echo $ctShowAssets ? 'true' : 'false'; ?>; window.CT_SHOW_TASKS = <?php echo $ctShowTasks ? 'true' : 'false'; ?>; window.CT_SHOW_CALENDAR = <?php echo $ctShowCalendar ? 'true' : 'false'; ?>; window.CT_SHOW_SOFTWARE = <?php echo $ctShowSoftware ? 'true' : 'false'; ?>; /* GH #577 */ window.CT_BASE = <?php echo json_encode(BASE_URL); ?>;</script>
     <script src="../assets/js/domain-links.js?v=2"></script>
     <script src="../assets/js/project-links.js?v=1"></script>
-    <script src="../assets/js/po-links.js?v=2"></script>
+    <script src="../assets/js/po-links.js?v=3"></script>
     <?php require_once __DIR__ . '/../includes/contracts/dp_fields.php'; echo contractDpBootstrap(); /* GH #569 */ ?>
     <script src="../assets/js/contract-dp.js?v=2"></script>
     <script src="../assets/js/mobile.js?v=87"></script>

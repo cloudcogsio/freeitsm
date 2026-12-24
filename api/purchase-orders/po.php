@@ -9,11 +9,14 @@
  *      action=lookups (statuses, settings, numbering lists, companies)
  *      action=suppliers&q | people&tenant_id&q | contracts&q | linked&type&entity_id
  *      action=requesters&q (people who can be a PO's Requested by - 7.0.0 stage 2)
+ *      action=supplier_contacts&supplier_id (#603: a supplier's contacts, for the Other organisations dialog)
  * POST action=save (id?) | delete&id | link&id&type&ref | unlink&id&link_id | upload (multipart: id, file, original)
  *      action=add_supplier&name
  *      Approvals (7.0.0 stage 2): decide_approval&id&decision&typed_name&comment (anyone the
  *      step waits on - the service checks) | override_approval (an administrator) |
  *      send_approval&id&chain_id? | resubmit_approval&id&note | withdraw_approval&id&reason (Register)
+ *      #603 part 1 (Register): main_contact&id&contact_id | party_save&id&party_id?&role_id&(supplier_id&contact_id | name&contact_*)
+ *      | party_remove&id&party_id | party_to_supplier&id&party_id | own_to_supplier&id
  *
  * @wiki Purchase-Orders-Developer-Guide
  */
@@ -55,6 +58,10 @@ try {
                  'send' => PurchaseOrdersService::supplierSendInfo($conn, (int)($_GET['id'] ?? 0)),   // 7.0.0 stage 3
                  'lines_make' => PurchaseOrdersService::linesReady($conn) && analystCanAccessModule($conn, $analystId, 'assets'),
                  'received_qty' => PurchaseOrdersService::linesReady($conn) && PurchaseOrdersService::settings($conn)['received_qty'],
+                 // #603 part 1: the Contacts and Other organisations cards
+                 'parties_ready' => PurchaseOrderParties::ready($conn), 'other_orgs' => PurchaseOrdersService::settings($conn)['other_orgs'],
+                 'can_contracts' => analystCanAccessModule($conn, $analystId, 'contracts'),   // links to a supplier's page only for those who can open it
+                 'org_roles' => PurchaseOrderParties::roles($conn, true),
                  // 7.0.0 stage 4: Ask AI on the PO - shown once an AI is set up for purchase orders
                  'ask_ai' => (function () use ($conn) { require_once '../../includes/services/purchase_order_assistant.php'; return PurchaseOrderAssistant::ready($conn) && PurchaseOrderAssistant::chatReady($conn); })()]);
         case 'history':
@@ -110,6 +117,8 @@ try {
                 if (count($items) >= 30) break;
             }
             $ok(['items' => $items]);
+        case 'supplier_contacts':   // #603: a directory supplier's contacts - the Other organisations dialog picks one
+            $ok(['items' => PurchaseOrderParties::contacts($conn, (int)($_GET['supplier_id'] ?? 0) ?: null)]);
         case 'supplier_match':   // a one-off organisation's name that is already a supplier - the form offers to use it
             $m = PurchaseOrdersService::matchSupplier($conn, (string)($_GET['q'] ?? ''));
             $ok(['match' => $m ? ['id' => $m['id'], 'name' => $m['name']] : null]);
@@ -155,12 +164,27 @@ try {
             require_once '../../includes/files/storage.php';
             $size = (int)$v['size_bytes'];
             while (ob_get_level()) ob_end_clean();
-            $begin = function () use ($conn, $analystId, $v, $size) {
-                filesAudit($conn, $analystId, 'download', ['folder_id' => null, 'item_id' => (int)$v['item_id'], 'version_id' => (int)$v['id'], 'item_name' => $v['name']],
+            // Discussion #603: ?inline=1 is the document opened in the shared viewer (FilesViewer,
+            // a floating window) instead of downloaded. Same permission check (documentVersion),
+            // audited as a view. Only the Files allowlist goes out as its own type - everything
+            // else stays an attachment the viewer fetches and draws itself (Word, Excel, text).
+            // TRAP: keep the sandbox CSP and nosniff - this URL can be opened directly.
+            $inline = !empty($_GET['inline']);
+            $begin = function () use ($conn, $analystId, $v, $size, $inline) {
+                filesAudit($conn, $analystId, $inline ? 'view' : 'download', ['folder_id' => null, 'item_id' => (int)$v['item_id'], 'version_id' => (int)$v['id'], 'item_name' => $v['name']],
                            ['version' => (int)$v['version_no'], 'size' => $size, 'via' => 'purchase-orders']);
                 $safe = str_replace(['"', "\r", "\n"], '', $v['name']) ?: 'file';
-                header('Content-Type: application/octet-stream');
-                header('Content-Disposition: attachment; filename="' . $safe . '"');
+                if ($inline) {
+                    require_once '../../includes/files/view_types.php';
+                    $type = FILES_VIEW_INLINE_TYPES[strtolower((string)pathinfo($v['name'], PATHINFO_EXTENSION))] ?? null;
+                    header('Content-Type: ' . ($type ?: 'application/octet-stream'));
+                    header('Content-Disposition: ' . ($type ? 'inline' : 'attachment'));
+                    header("Content-Security-Policy: sandbox; default-src 'none'; media-src 'self'; img-src 'self'");
+                    header('Cache-Control: private, no-store');
+                } else {
+                    header('Content-Type: application/octet-stream');
+                    header('Content-Disposition: attachment; filename="' . $safe . '"');
+                }
                 header('X-Content-Type-Options: nosniff');
                 header('Content-Length: ' . $size);
             };
@@ -232,6 +256,18 @@ try {
                 throw new ServiceError('validation', 'upload_failed', 'Choose a file to upload.');
             }
             $ok(['documents' => PurchaseOrdersService::addDocument($conn, $ctx, $id, $f['tmp_name'], (string)$f['name'], !empty($in['original']))]);
+        // #603 part 1: the supplier's contact for this PO, and the other organisations on it.
+        case 'main_contact':
+            PurchaseOrderParties::setMainContact($conn, $ctx, $id, (int)($in['contact_id'] ?? 0) ?: null);
+            $ok(['po' => PurchaseOrdersService::get($conn, $ctx, $id)]);
+        case 'party_save':
+            $ok(['parties' => PurchaseOrderParties::save($conn, $ctx, $id, $in, (int)($in['party_id'] ?? 0) ?: null)]);
+        case 'party_remove':
+            $ok(['parties' => PurchaseOrderParties::remove($conn, $ctx, $id, (int)($in['party_id'] ?? 0))]);
+        case 'party_to_supplier':   // Add to suppliers: a one-off organisation into the directory
+            $ok(PurchaseOrderParties::toSupplier($conn, $ctx, $id, (int)($in['party_id'] ?? 0)));
+        case 'own_to_supplier':     // ...and the PO's own one-off organisation
+            $ok(PurchaseOrderParties::ownToSupplier($conn, $ctx, $id));
         case 'add_supplier':
             $name = trim((string)($in['name'] ?? ''));
             if ($name === '' || mb_strlen($name) > 255) throw new ServiceError('validation', 'invalid_field', 'Type the supplier\'s name.');

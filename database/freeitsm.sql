@@ -2927,6 +2927,18 @@ CREATE TABLE IF NOT EXISTS `webchat_widgets` (
     -- GH #525: whose name an analyst's reply shows in the chat - their first name, their
     -- full name, or the widget's name (as before 5.20).
     `agent_name_mode`  VARCHAR(10) NOT NULL DEFAULT 'first',
+    -- GH #605: may the visitor end the chat (an End chat button, and the AI offers it when
+    -- the problem is solved), and the status the ticket takes when they do - only while no
+    -- person has been asked for or has joined. NULL = leave the ticket as it is.
+    `allow_end_chat`     TINYINT(1) NOT NULL DEFAULT 0,
+    `end_chat_status_id` INT NULL,
+    -- GH #605: the AI may show pictures from the PUBLIC articles its answer was built from
+    -- (served only to that conversation - webchat_answer_images, api/webchat/image.php).
+    `show_article_images` TINYINT(1) NOT NULL DEFAULT 0,
+    -- Roadmap item 5 stage 2: tell visitors an answer came from AI - an "AI" tag on each AI
+    -- answer and a line as the chat opens. ON by default, existing widgets included: people
+    -- must be told they are talking to an AI (EU AI Act, article 50).
+    `ai_label`           TINYINT(1) NOT NULL DEFAULT 1,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_webchat_widget_key` (`widget_key`),
@@ -3177,6 +3189,9 @@ CREATE TABLE IF NOT EXISTS `webchat_conversations` (
     `handoff_datetime`         DATETIME NULL,
     `handoff_offered_datetime` DATETIME NULL,
     `agent_joined_datetime`    DATETIME NULL,
+    -- GH #605: the AI offered to end the chat, and the visitor ended it (no more messages).
+    `end_offered_datetime`     DATETIME NULL,
+    `ended_datetime`           DATETIME NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_webchat_conversation_token` (`token`),
     KEY `ix_webchat_conversation_channel` (`channel_id`),
@@ -4404,6 +4419,30 @@ CREATE TABLE IF NOT EXISTS `asset_ci_links` (
     CONSTRAINT `fk_asset_ci_links_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Virtual machines turned into assets (#607), from Assets -> Servers or, when the
+-- setting is on, after each sync. One VM, one asset, both ways (the two UNIQUE keys).
+-- vm_key is the Servers page's own vm_id for the row, unique across every source:
+-- vCenter's VM id (vm-123), proxmox-<connection>-<vmid>, vcloud-<connection>-<uuid>,
+-- hyperv-<connection>-<VM Id>. vm_name is the VM's name when it was linked, kept so
+-- the asset can still say which VM it was after the source stops reporting it.
+-- linked_how: created (a person made the asset) | matched (a person's run found an
+-- asset of the same name and linked it) | auto (the after-sync setting).
+-- Facts about the VM are NEVER copied here: the asset page reads them live.
+CREATE TABLE IF NOT EXISTS `asset_vm_links` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `asset_id`         INT NOT NULL,
+    `vm_key`           VARCHAR(191) NOT NULL,
+    `source`           VARCHAR(20) NOT NULL,
+    `vm_name`          VARCHAR(255) NULL,
+    `linked_how`       VARCHAR(10) NOT NULL DEFAULT 'created',
+    `linked_by_id`     INT NULL,
+    `linked_datetime`  DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_asset_vm_links_vm` (`vm_key`),
+    UNIQUE KEY `uq_asset_vm_links_asset` (`asset_id`),
+    CONSTRAINT `fk_asset_vm_links_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Reconciliation you can review (GH #200 part D): the cases matching already refuses
 -- to guess about - two assets sharing a serial, a reused hostname, an ambiguous match,
 -- a peripheral a tool reported that matches no asset - kept for a person to decide.
@@ -4773,7 +4812,8 @@ INSERT IGNORE INTO `ticket_dashboard_widgets` (`id`, `title`, `description`, `ch
 (12, 'Created vs closed (monthly)',   'Compare ticket creation and closure rates by month',        'line',     'created_vs_closed', NULL,       0, NULL, '12m',        NULL, 'month', 12),
 (13, 'Monthly created by status',     'Monthly ticket creation broken down by current status',     'bar',      'created',           'status',   0, NULL, '12m',        NULL, 'month', 13),
 (14, 'Monthly created by priority',   'Monthly ticket creation broken down by priority',           'bar',      'created',           'priority', 0, NULL, '12m',        NULL, 'month', 14),
-(15, 'Dept breakdown by priority',    'Tickets per department broken down by priority level',      'bar',      'department',        'priority', 1, NULL, NULL,         NULL, NULL,    15);
+(15, 'Dept breakdown by priority',    'Tickets per department broken down by priority level',      'bar',      'department',        'priority', 1, NULL, NULL,         NULL, NULL,    15),
+(16, 'SLA compliance by priority',    '% of response and resolution targets met, tickets closed in the last 30 days', 'bar', 'sla_compliance', NULL, 0, NULL, '30d', NULL, NULL, 16);   -- roadmap item 6
 
 CREATE TABLE IF NOT EXISTS `software_dashboard_widgets` (
     `id`                        INT NOT NULL AUTO_INCREMENT,
@@ -7858,6 +7898,30 @@ CREATE TABLE IF NOT EXISTS `contacts` (
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_contacts_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #603: what a supplier's contact does for us (Contracts -> Settings -> Contact
+-- roles). Seeded: Account manager, Sales, Service and support, Accounts and billing. A contact
+-- can have several roles, or none (contact_role_links).
+CREATE TABLE IF NOT EXISTS `contact_roles` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
+    `description`       VARCHAR(255) NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `contact_role_links` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `contact_id`        INT NOT NULL,
+    `role_id`           INT NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_contact_role_links` (`contact_id`, `role_id`),
+    KEY `idx_contact_role_links_role` (`role_id`),
+    CONSTRAINT `fk_contact_role_links_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_contact_role_links_role` FOREIGN KEY (`role_id`) REFERENCES `contact_roles` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `contract_statuses` (
@@ -11808,6 +11872,138 @@ CREATE TABLE IF NOT EXISTS `project_number_counters` (
     PRIMARY KEY (`counter_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ==========================================================
+-- LOGISTICS (#554, wiki Asset-Logistics-Design): shipments - one consignment, one tracking
+-- reference - In, Out or Transfer (between two FreeITSM Locations), with the assets in them,
+-- a courier (a Supplier) and one of its services, a purpose and a state. The service is the
+-- only writer: includes/services/logistics.php.
+-- ==========================================================
+
+-- A courier's service ("Blue Dart - Express"): the courier is a Supplier (Contracts), so no
+-- courier list of its own. tracking_url holds {ref} where the tracking reference goes.
+CREATE TABLE IF NOT EXISTS `logistics_services` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `supplier_id`      INT NOT NULL,
+    `name`             VARCHAR(100) NOT NULL,
+    `tracking_url`     VARCHAR(500) NULL,
+    `is_default`       TINYINT(1) NOT NULL DEFAULT 0,
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `display_order`    INT NOT NULL DEFAULT 0,
+    `created_datetime` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
+    PRIMARY KEY (`id`),
+    KEY `idx_logistics_services_supplier` (`supplier_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Why something is shipped, per direction (in | out | transfer). needs_ack: the person must
+-- acknowledge receipt before the shipment can close (agreed 21 Dec: per purpose, off by default).
+CREATE TABLE IF NOT EXISTS `logistics_purposes` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `name`             VARCHAR(100) NOT NULL,
+    `direction`        VARCHAR(10) NOT NULL,
+    `needs_ack`        TINYINT(1) NOT NULL DEFAULT 0,
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `display_order`    INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- States carry a fixed MEANING the module acts on, so they can be renamed and added to:
+-- draft | ready | in_transit | delivered (the courier says so) | received (physically, by
+-- your staff) | exception | closed | cancelled. asset_status_id: what the shipment's assets'
+-- status becomes on reaching it (NULL = leave it).
+CREATE TABLE IF NOT EXISTS `logistics_states` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `name`             VARCHAR(60) NOT NULL,
+    `meaning`          VARCHAR(20) NOT NULL,
+    `asset_status_id`  INT NULL,
+    `colour`           VARCHAR(7) NULL,
+    `is_default`       TINYINT(1) NOT NULL DEFAULT 0,
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `display_order`    INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A shipment. Each end is a Location, a person or a typed address (from_type / to_type).
+-- received_applied: the assets' Location / holder were changed on receipt - once.
+CREATE TABLE IF NOT EXISTS `logistics_shipments` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`             INT NULL,
+    `direction`             VARCHAR(10) NOT NULL,
+    `purpose_id`            INT NULL,
+    `state_id`              INT NULL,
+    `mode`                  VARCHAR(20) NULL,
+    `title`                 VARCHAR(200) NULL,
+    `from_type`             VARCHAR(10) NULL,
+    `from_location_id`      INT NULL,
+    `from_user_id`          INT NULL,
+    `from_address`          VARCHAR(1000) NULL,
+    `to_type`               VARCHAR(10) NULL,
+    `to_location_id`        INT NULL,
+    `to_user_id`            INT NULL,
+    `to_address`            VARCHAR(1000) NULL,
+    `service_id`            INT NULL,
+    `supplier_id`           INT NULL,
+    `tracking_ref`          VARCHAR(100) NULL,
+    `dispatched_date`       DATE NULL,
+    `expected_date`         DATE NULL,
+    `delivered_date`        DATE NULL,
+    `received_date`         DATE NULL,
+    `acknowledged_datetime` DATETIME NULL,
+    `received_applied`      TINYINT(1) NOT NULL DEFAULT 0,
+    `notes`                 TEXT NULL,
+    `created_by_analyst_id` INT NULL,
+    `created_datetime`      DATETIME NOT NULL,
+    `updated_datetime`      DATETIME NULL,
+    `closed_datetime`       DATETIME NULL,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
+    PRIMARY KEY (`id`),
+    KEY `idx_logistics_shipments_tenant` (`tenant_id`),
+    KEY `idx_logistics_shipments_state` (`state_id`),
+    KEY `idx_logistics_shipments_tracking` (`tracking_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The assets in a shipment.
+CREATE TABLE IF NOT EXISTS `logistics_shipment_assets` (
+    `shipment_id`      INT NOT NULL,
+    `asset_id`         INT NOT NULL,
+    `added_datetime`   DATETIME NULL,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
+    PRIMARY KEY (`shipment_id`, `asset_id`),
+    KEY `idx_logistics_shipment_assets_asset` (`asset_id`),
+    CONSTRAINT `fk_logistics_shipment_assets_shipment` FOREIGN KEY (`shipment_id`) REFERENCES `logistics_shipments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Every change to a shipment, field by field.
+CREATE TABLE IF NOT EXISTS `logistics_audit` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `shipment_id`      INT NOT NULL,
+    `analyst_id`       INT NULL,
+    `field_name`       VARCHAR(100) NOT NULL,
+    `old_value`        VARCHAR(1000) NULL,
+    `new_value`        VARCHAR(1000) NULL,
+    `created_datetime` DATETIME NOT NULL,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer
+    PRIMARY KEY (`id`),
+    KEY `idx_logistics_audit_shipment` (`shipment_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- What a shipment is linked to (22 Dec 2026, the design's "Linked to"): a ticket, a purchase
+-- order or a Starters & leavers case - LogisticsService::LINK_TYPES. Each side is shown on the
+-- other (the ticket's Links strip, the PO and case pages).
+CREATE TABLE IF NOT EXISTS `logistics_shipment_links` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `shipment_id`      INT NOT NULL,
+    `entity_type`      VARCHAR(30) NOT NULL,
+    `entity_id`        INT NOT NULL,
+    `linked_by`        INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_logistics_links` (`shipment_id`, `entity_type`, `entity_id`),
+    KEY `idx_logistics_links_entity` (`entity_type`, `entity_id`),
+    CONSTRAINT `fk_logistics_links_shipment` FOREIGN KEY (`shipment_id`) REFERENCES `logistics_shipments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---- Purchase orders (6.10.0, discussion #559) - includes/services/purchase_orders.php ----
 -- Statuses carry a fixed STAGE the module acts on (like change_statuses.stage), so they can
 -- be renamed and added to without breaking anything: new | documents | approval | returned |
@@ -11818,6 +12014,21 @@ CREATE TABLE IF NOT EXISTS `purchase_order_statuses` (
     `stage`             VARCHAR(20) NOT NULL DEFAULT 'new',
     `colour`            VARCHAR(7) NULL,
     `is_default`        TINYINT(1) NOT NULL DEFAULT 0,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
+    `tenant_id`         INT NULL,   -- discussion #603: NULL = shared by every company; set = that company's own (it hides shared ones in tenant_config_hidden, entity_type 'po_status')
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_po_statuses_tenant` (`tenant_id`),
+    CONSTRAINT `fk_po_statuses_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #603: the roles another organisation can have on a PO (Purchase orders ->
+-- Settings -> Organisation roles). Seeded: Reseller, Manufacturer, Service provider,
+-- Installer, Finance company.
+CREATE TABLE IF NOT EXISTS `purchase_order_org_roles` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `name`              VARCHAR(60) NOT NULL,
     `display_order`     INT NOT NULL DEFAULT 0,
     `is_active`         TINYINT(1) NOT NULL DEFAULT 1,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
@@ -11864,6 +12075,7 @@ CREATE TABLE IF NOT EXISTS `purchase_orders` (
     `actual_cost`              DECIMAL(18,2) NULL,  -- 7.0.0 stage 3 (#533): what it finally cost, gross...
     `actual_net`               DECIMAL(18,2) NULL,  --   ...and net (split by the PO's own net/total ratio)
     `delivered_date`           DATE NULL,           -- stamped when it reaches a Delivered status: what budgets count as spent
+    `main_contact_id`          INT NULL,            -- discussion #603: the supplier's contact for this PO (Send offers them first)
     `created_datetime`         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime`         DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `is_demo`                  TINYINT(1) NOT NULL DEFAULT 0,
@@ -11879,7 +12091,37 @@ CREATE TABLE IF NOT EXISTS `purchase_orders` (
     KEY `idx_purchase_orders_category` (`category_id`),
     KEY `idx_purchase_orders_requested_by` (`requested_by_user_id`),
     KEY `idx_purchase_orders_budget` (`budget_id`),
-    CONSTRAINT `fk_purchase_orders_status` FOREIGN KEY (`status_id`) REFERENCES `purchase_order_statuses` (`id`) ON DELETE SET NULL
+    KEY `idx_purchase_orders_main_contact` (`main_contact_id`),
+    CONSTRAINT `fk_purchase_orders_status` FOREIGN KEY (`status_id`) REFERENCES `purchase_order_statuses` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_purchase_orders_main_contact` FOREIGN KEY (`main_contact_id`) REFERENCES `contacts` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #603: the other organisations involved in a PO besides the one it is with - a
+-- reseller, the manufacturer, an installer - each with a role and, optionally, a contact. Only
+-- the PO's own supplier is paid on it (answer 1a): these carry no money. A directory supplier
+-- (supplier_id) or a one-off typed on the PO (name + contact_* until Add to suppliers).
+CREATE TABLE IF NOT EXISTS `purchase_order_parties` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `purchase_order_id` INT NOT NULL,
+    `role_id`           INT NULL,
+    `supplier_id`       INT NULL,
+    `name`              VARCHAR(255) NULL,
+    `contact_id`        INT NULL,
+    `contact_name`      VARCHAR(150) NULL,
+    `contact_email`     VARCHAR(255) NULL,
+    `contact_phone`     VARCHAR(50) NULL,
+    `display_order`     INT NOT NULL DEFAULT 0,
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_po_parties_po` (`purchase_order_id`),
+    KEY `idx_po_parties_supplier` (`supplier_id`),
+    KEY `idx_po_parties_role` (`role_id`),
+    KEY `idx_po_parties_contact` (`contact_id`),
+    CONSTRAINT `fk_po_parties_po` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_po_parties_role` FOREIGN KEY (`role_id`) REFERENCES `purchase_order_org_roles` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_po_parties_supplier` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_po_parties_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Optional line items (Purchase orders -> Settings -> Use line items).
@@ -12193,6 +12435,7 @@ CREATE TABLE IF NOT EXISTS `purchase_order_company_settings` (
     `tenant_id`         INT NOT NULL,
     `send_mailbox_id`   INT NULL,
     `send_terms`        TEXT NULL,
+    `dashboard_tiles`   VARCHAR(500) NULL,   -- discussion #603: the tiles this company hides (JSON list of keys); NULL = the install's choice
     `updated_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`tenant_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -12766,6 +13009,50 @@ CREATE TABLE IF NOT EXISTS `webchat_ai_articles` (
     PRIMARY KEY (`id`),
     KEY `idx_webchat_ai_articles_article` (`article_id`, `article_rank`, `created_datetime`),
     KEY `idx_webchat_ai_articles_conversation` (`conversation_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #605: the Knowledge pictures a web chat conversation may be shown - each one the AI
+-- chose from the articles its answer was built from. api/webchat/image.php serves a picture
+-- only to the conversation that holds a row for it (and only while the widget's setting is
+-- on and the article is still public). includes/webchat/images.php
+CREATE TABLE IF NOT EXISTS `webchat_answer_images` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `conversation_id`  INT NOT NULL,
+    `image_id`         INT NOT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_webchat_answer_image` (`conversation_id`, `image_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #605 follow-up: the same for pictures EMBEDDED in an article (data: addresses - every
+-- picture added in the article editor), named by the article and the sha1 of the picture's
+-- base64. Served by decoding it from the article as it is now. includes/webchat/images.php
+CREATE TABLE IF NOT EXISTS `webchat_answer_embedded_images` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `conversation_id`  INT NOT NULL,
+    `article_id`       INT NOT NULL,
+    `picture_hash`     CHAR(40) NOT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_webchat_answer_embedded` (`conversation_id`, `article_id`, `picture_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- #605 follow-up: what an optional picture-description model (Knowledge -> Settings -> AI,
+-- knowledge_vision) saw in each picture of a PUBLIC article, so the web chat AI can choose a
+-- picture by what it shows. Keyed by the PICTURE: "e:<sha1 of its base64>" (embedded in an
+-- article - every picture added in the editor) or "s:<knowledge_images id>". description NULL
+-- = not described yet / failed (error says why); tried at most 3 times.
+-- includes/knowledge/picture_descriptions.php, cron/knowledge_picture_descriptions.php
+CREATE TABLE IF NOT EXISTS `knowledge_picture_descriptions` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `picture_key`      VARCHAR(60) NOT NULL,
+    `description`      VARCHAR(400) NULL,
+    `model`            VARCHAR(150) NULL,
+    `error`            VARCHAR(255) NULL,
+    `attempts`         TINYINT NOT NULL DEFAULT 0,
+    `updated_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_knowledge_picture_key` (`picture_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- GH #505 stage 3: a portal decision waiting on somebody - a member giving access up

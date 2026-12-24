@@ -22,6 +22,9 @@ function apiV1PermissionCatalog(): array {
                 'update'  => 'Update ticket fields (status, priority, assignment, company, …)',
                 'delete'  => 'Move tickets to the trash (soft delete)',
                 'restore' => 'Restore tickets from the trash',
+                // Enterprise readiness roadmap item 1: migrating from another service desk. Back-dating
+                // changes SLA figures and reports, so it is never part of "create" (includes/ticket_import.php).
+                'import'  => 'Migrate tickets: set their original created and closed dates, and attach files',
             ],
         ],
         'ticket_notes' => [
@@ -382,6 +385,14 @@ function apiV1PermissionCatalog(): array {
                 'create' => 'Register purchase orders - the key\'s analyst must also have Register and edit purchase orders',
                 'update' => 'Change purchase orders and their lines - the key\'s analyst must also have Register and edit purchase orders',
                 'delete' => 'Delete a purchase order - the key\'s analyst must also have Delete purchase orders',
+            ],
+        ],
+        'logistics' => [
+            'label'   => 'Logistics',
+            'actions' => [
+                'read'   => 'List and view shipments (company-scoped) with their assets, links and history, track a reference, and read the states, purposes and courier services',
+                'create' => 'Create shipments - the key\'s analyst must also have Create and edit shipments',
+                'update' => 'Change shipments, move them through their states, add and remove assets and links, record acknowledgement - the key\'s analyst must also have Create and edit shipments',
             ],
         ],
         'projects' => [

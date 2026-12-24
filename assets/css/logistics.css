@@ -1,0 +1,140 @@
+/* Logistics (#554) - the shipments list, Quick Track, one shipment. Tokens only. */
+.logistics-header .header-nav { flex: 1; justify-content: center; justify-content: safe center; margin-left: 0; }
+.logistics-header .header-nav .nav-btn { min-width: 115px; justify-content: center; }
+
+.lg-wrap { padding: var(--space-4, 16px) var(--space-6, 24px); }
+.lg-card { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius-lg, 8px); padding: var(--space-4, 16px); margin-bottom: var(--space-4, 16px); }
+.lg-card h1 { font-size: var(--font-size-2xl, 20px); margin: 0 0 var(--space-3, 12px); }
+.lg-card h2 { font-size: var(--font-size-lg, 15px); margin: 0 0 var(--space-2, 8px); }
+.lg-bar { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); align-items: center; margin-bottom: var(--space-3, 12px); }
+.lg-bar input[type=search], .lg-bar input[type=text] { flex: 1 1 260px; min-width: 0; }
+.lg-bar input, .lg-bar select, .lg-grid input, .lg-grid select, .lg-grid textarea, .lg-end select, .lg-end textarea, .lg-pick input {
+    padding: var(--space-2, 8px) var(--space-2, 8px); border: 1px solid var(--border, #ccc); border-radius: var(--radius-md, 6px);
+    background: var(--surface, #fff); color: var(--text, #333); font-size: var(--font-size-md, 13px); box-sizing: border-box; }
+.lg-check { display: inline-flex; align-items: center; gap: var(--space-1, 4px); font-size: var(--font-size-md, 13px); }
+.lg-dim { color: var(--text-muted, #666); font-size: var(--font-size-sm, 12px); }
+.lg-empty { padding: var(--space-6, 24px); text-align: center; color: var(--text-muted, #666); }
+.lg-error { color: var(--danger-text, #b91c1c); margin: var(--space-2, 8px) 0; }
+.lg-back { display: inline-block; margin-bottom: var(--space-2, 8px); color: var(--text-muted, #666); text-decoration: none; font-size: var(--font-size-md, 13px); }
+
+.lg-table { width: 100%; border-collapse: collapse; background: var(--surface, #fff); font-size: var(--font-size-md, 13px); }
+.lg-table th { text-align: left; color: var(--text-muted, #666); font-weight: 600; padding: var(--space-2, 8px); border-bottom: 1px solid var(--border, #e5e7eb); }
+.lg-table td { padding: var(--space-2, 8px); border-bottom: 1px solid var(--border, #e5e7eb); vertical-align: top; }
+.lg-table .n { text-align: right; }
+.lg-name { font-weight: 600; }
+a.lg-name { color: var(--text); text-decoration: none; }
+a.lg-name:hover { text-decoration: underline; }
+.lg-sub { display: block; color: var(--text-muted, #666); font-size: var(--font-size-sm, 12px); }
+/* A state pill in the state's own colour (Settings), on a tinted background. */
+.lg-pill { --lg-pill: var(--text-muted, #64748b); display: inline-block; padding: var(--space-1, 4px) var(--space-2, 8px); border-radius: var(--radius-full, 999px);
+    font-size: var(--font-size-sm, 12px); font-weight: 600; color: var(--lg-pill); background: color-mix(in srgb, var(--lg-pill) 14%, transparent); }
+
+.lg-quick-list { margin: 0 0 var(--space-2, 8px); padding-left: var(--space-5, 20px); }
+.lg-quick-list li { margin-bottom: var(--space-1, 4px); }
+
+.lg-view { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--space-4, 16px); align-items: start; }
+.lg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3, 12px); }
+.lg-grid .form-group, .lg-end { display: flex; flex-direction: column; gap: var(--space-1, 4px); }
+.lg-grid label, .lg-end > label { font-weight: 600; font-size: var(--font-size-md, 13px); }
+.lg-span2 { grid-column: 1 / -1; }
+.lg-dirs { border: none; padding: 0; margin: 0 0 var(--space-3, 12px); display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.lg-dirs legend { font-weight: 600; font-size: var(--font-size-md, 13px); margin-bottom: var(--space-1, 4px); }
+.lg-dir { flex: 1 1 180px; display: flex; flex-wrap: wrap; gap: var(--space-1, 4px) var(--space-2, 8px); align-items: baseline; padding: var(--space-2, 8px) var(--space-3, 12px);
+    border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius-md, 6px); cursor: pointer; }
+.lg-dir .lg-dim { flex-basis: 100%; }
+.lg-actions { display: flex; justify-content: flex-start; gap: var(--space-2, 8px); margin-top: var(--space-3, 12px); }
+.lg-pick { position: relative; }
+.lg-pick input { width: 100%; }
+.lg-pick-list { position: absolute; z-index: 20; left: 0; right: 0; background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb);
+    border-radius: var(--radius-md, 6px); box-shadow: var(--shadow-md, 0 4px 12px rgba(0,0,0,.12)); max-height: 260px; overflow-y: auto; }
+.lg-pick-list button, .lg-pick-list .lg-busy { display: block; width: 100%; text-align: left; padding: var(--space-2, 8px) var(--space-3, 12px); border: 0;
+    background: transparent; color: var(--text, #333); font-size: var(--font-size-md, 13px); cursor: pointer; }
+.lg-pick-list button:hover { background: var(--surface-2, #f4f4f5); }
+.lg-pick-list span { display: block; color: var(--text-muted, #666); font-size: var(--font-size-sm, 12px); }
+.lg-pick-list .lg-busy { cursor: default; color: var(--text-muted, #666); }
+.lg-link { background: none; border: 0; padding: 0; color: var(--link, #2563eb); cursor: pointer; font-size: var(--font-size-sm, 12px); }
+.lg-history { list-style: none; margin: 0; padding: 0; font-size: var(--font-size-md, 13px); }
+.lg-history li { padding: var(--space-2, 8px) 0; border-bottom: 1px solid var(--border, #e5e7eb); }
+.lg-history .lg-dim { display: block; }
+
+@media (max-width: 900px) {
+    .lg-view { grid-template-columns: 1fr; }
+    .lg-grid, .lg-view-new .lg-grid { grid-template-columns: 1fr; }
+    .lg-view-new .lg-end { grid-column: auto; }
+    .lg-wrap { padding: var(--space-3, 12px); }
+}
+
+.lg-state-top { display: flex; align-items: center; gap: var(--space-3, 12px); flex-wrap: wrap; margin-bottom: var(--space-3, 12px); }
+.lg-grid .form-hint { color: var(--text-muted, #666); font-size: var(--font-size-sm, 12px); }
+
+/* Settings (#554) - the house settings layout (UI-Style-Guide; copied from purchase-orders.css .po-settings):
+   full width, a section header with Add at its right, a table of records with icon actions, the shared .modal. */
+.lg-settings.container { max-width: none; width: 100%; margin: 0; padding: var(--space-4, 16px) var(--space-8, 32px) var(--space-8, 32px); box-sizing: border-box; background: var(--app-bg); }
+.lg-settings .tab-content { font-size: var(--font-size-lg, 14px); color: var(--text); }
+.lg-settings .section-header { align-items: flex-start; gap: var(--space-4, 16px); margin-bottom: var(--space-2, 8px); }
+.lg-settings .section-header h2 { margin: 0; }
+.lg-set-intro { margin: var(--space-1, 4px) 0 0; font-size: var(--font-size-md, 13px); color: var(--text-dim); line-height: 1.5; }
+.lg-set-table { width: 100%; border-collapse: collapse; margin-top: var(--space-4, 16px); background: var(--surface); }
+.lg-set-table th { text-align: left; font-size: var(--font-size-md, 13px); font-weight: 600; color: var(--text-muted); background: var(--surface-2); padding: var(--space-3, 12px); border-bottom: 1px solid var(--border); }
+.lg-set-table td { padding: var(--space-3, 12px); border-bottom: 1px solid var(--border-soft); vertical-align: middle; color: var(--text); }
+.lg-set-table tr:last-child td { border-bottom: 0; }
+.lg-set-table .table-action-btn + .table-action-btn { margin-left: var(--space-1, 4px); }
+.lg-set-table .table-action-btn:disabled { opacity: .35; cursor: default; }
+.lg-set-nowrap { white-space: nowrap; }
+.lg-set-url { font-size: var(--font-size-md, 13px); color: var(--text-dim); word-break: break-all; }
+.lg-set-dim { color: var(--text-dim); }
+.lg-set-empty { color: var(--text-dim); text-align: center; }
+.lg-set-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--space-2, 8px); vertical-align: 0; }
+.lg-set-state, .lg-set-pill { display: inline-block; font-size: var(--font-size-sm, 12px); font-weight: 600; padding: var(--space-1, 4px) var(--space-2, 8px); border-radius: var(--radius-pill, 999px); background: var(--surface-hover); color: var(--text-muted); }
+.lg-set-state.on { background: var(--success-bg); color: var(--success-text); }
+.lg-set-modal { max-width: 460px; }
+.lg-set-hint { margin: var(--space-1, 4px) 0 0; font-size: var(--font-size-md, 13px); color: var(--text-dim); line-height: 1.5; }
+.lg-set-check { display: flex; align-items: center; gap: var(--space-2, 8px); margin: var(--space-2, 8px) 0 0; font-size: var(--font-size-lg, 14px); color: var(--text); cursor: pointer; }
+@media (max-width: 768px) {
+    .lg-settings.container { padding: var(--space-3, 12px); }
+    .lg-set-table { display: block; overflow-x: auto; }
+}
+
+/* ---- The Dashboard (dashboard.php): tiles that open the list filtered (index.php?tile=), as in Purchase orders */
+.lg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3, 12px); margin-bottom: var(--space-5, 20px); }
+.lg-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl, 10px); padding: var(--space-3, 12px) var(--space-4, 16px);
+           color: var(--text); text-decoration: none; display: flex; flex-direction: column; gap: var(--space-1, 4px); }
+.lg-tile:hover { border-color: var(--lgx-accent, var(--primary)); }
+.lg-tile-n { font-size: var(--font-size-4xl, 24px); font-weight: 700; line-height: 1; }
+.lg-tile-l { font-size: var(--font-size-md, 13px); color: var(--text-muted); line-height: 1.3; }
+.lg-tile.warn .lg-tile-n { color: var(--danger-text); }
+/* The list's "Showing: <tile>" line, with Show all */
+.lg-showing { font-size: var(--font-size-md, 13px); color: var(--text-muted); }
+.lg-showing button { border: 0; background: none; color: var(--lgx-accent, var(--primary)); cursor: pointer; font: inherit; padding: 0 0 0 var(--space-1, 4px); }
+
+/* ---- Settings, Couriers' services: which Supplier types are couriers (ticks under the table) */
+.lg-set-types { margin-top: var(--space-6, 24px); padding-top: var(--space-4, 16px); border-top: 1px solid var(--border); }
+.lg-set-types h3 { margin: 0 0 var(--space-1, 4px); font-size: var(--font-size-xl, 16px); }
+.lg-set-typelist { display: flex; flex-wrap: wrap; gap: var(--space-1, 4px) var(--space-5, 20px); }
+
+/* ---- One shipment (view.php): the form card as Purchase orders' (head band, tight 4-column grid when new) */
+.lg-card-form { padding: 0; overflow: hidden; }
+.lg-card-head { display: flex; align-items: center; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border-bottom: 1px solid var(--border); }
+.lg-card .lg-card-head h1 { margin: 0; font-size: var(--font-size-xl, 16px); }
+.lg-card-body { padding: var(--space-3, 12px) var(--space-4, 16px) var(--space-4, 16px); }
+.lg-grid .form-group { margin: 0; }              /* the shared .form-group margin doubled the grid's gap */
+.lg-grid > [hidden] { display: none; }           /* .lg-grid .form-group is flex, which would beat [hidden] */
+.lg-view-new { grid-template-columns: minmax(0, 1fr); }
+.lg-view-new .lg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lg-view-new .lg-end { grid-column: span 2; }
+.lg-view-new .lg-title-group { grid-column: span 2; }   /* beside Purpose and How it is handed over */
+.lg-pick { margin-top: var(--space-2, 8px); }
+@media (max-width: 900px) {   /* after the rules above, so a phone gets one column */
+    .lg-view-new .lg-grid { grid-template-columns: 1fr; }
+    .lg-view-new .lg-end, .lg-view-new .lg-title-group { grid-column: auto; }
+}
+
+/* ---- One shipment: Linked records (a ticket, a purchase order, a starter or leaver) */
+.lg-links { list-style: none; margin: 0 0 var(--space-2, 8px); padding: 0; }
+.lg-links li { display: flex; align-items: center; gap: var(--space-2, 8px); padding: var(--space-2, 8px) 0; border-bottom: 1px solid var(--border); }
+.lg-links li a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-md, 13px); }
+.lg-link-type { flex-shrink: 0; font-size: var(--font-size-sm, 12px); color: var(--text-muted); min-width: 92px; }
+.lg-link-add { display: flex; gap: var(--space-2, 8px); align-items: flex-start; margin-bottom: var(--space-2, 8px); }
+.lg-link-add select { flex: 0 0 auto; }
+.lg-link-add .lg-pick { flex: 1; margin-top: 0; }
+.lg-link-add select, .lg-link-add input { padding: var(--space-2, 8px); border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: var(--surface); color: var(--text); font-size: var(--font-size-md, 13px); box-sizing: border-box; }

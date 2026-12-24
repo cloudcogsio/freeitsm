@@ -89,6 +89,32 @@ return [
         'check'    => ['rows', 'system_settings', "setting_key = 'ai_activity_keep_days'"],
     ],
     [
+        // The Trust Center (Enterprise readiness roadmap item 5, 22 Dec 2026)
+        'id'       => 'system.trust_center',
+        'module'   => 'system',
+        'tier'     => 'extra',
+        'category' => 'ai',
+        'title'    => 'Given your auditor the facts in one page',
+        'what'     => 'System -> Trust Center: which AI features are on and where each sends, what the AI activity log keeps, confidential tickets and AI, two-step sign-in, encryption and the ways in - read live from your settings, printable as a PDF, and openable by people you name without making them administrators.',
+        'why'      => 'A DPIA, a supplier questionnaire or an AI Act review asks the same questions every time. The answers are already in your settings; this page reads them out.',
+        'done'     => 'Someone has chosen who can open the Trust Center and saved it.',
+        'link'     => 'system/trust-center/',
+        'check'    => ['rows', 'system_settings', "setting_key = 'trust_center_access'"],
+    ],
+    [
+        // AI transparency stage 2 (roadmap item 5, 23 Dec 2026): the portal's How AI is used page
+        'id'       => 'system.portal_ai_page',
+        'module'   => 'system',
+        'tier'     => 'extra',
+        'category' => 'ai',
+        'title'    => 'Told the people you support how AI is used',
+        'what'     => 'System -> Self-service portal -> Show a "How AI is used" page: a portal tab telling requesters which AI features are on, where each one sends, whether confidential requests are kept from AI and what is recorded - read live from your settings, never the security facts.',
+        'why'      => 'People increasingly ask whether their request is read by an AI. The answer is in your settings; this page gives it to them without a ticket.',
+        'done'     => 'The How AI is used page is switched on for the portal.',
+        'link'     => 'system/self-service/',
+        'check'    => ['rows', 'system_settings', "setting_key = 'self_service_ai_page' AND setting_value = '1'"],
+    ],
+    [
         'id'       => 'system.api_key_expiry',
         'module'   => 'system',
         'tier'     => 'extra',

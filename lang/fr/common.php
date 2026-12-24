@@ -12,6 +12,9 @@
 
 return [
     'inventory_source' => 'Source',
+    'info_tip' => [
+        'more' => 'En savoir plus',
+    ],
     'task_panel' => [
         'title' => 'Tâche',
         'open_in_tasks' => 'Ouvrir dans Tâches',
@@ -224,6 +227,7 @@ return [
         'type_company' => 'Entreprise',
         'type_supplier' => 'Fournisseur',
         'type_purchase_order' => 'Bon de commande',
+        'type_shipment' => 'Expédition',
         'type_supplier_contact' => 'Contact fournisseur',
         'type_ci' => 'Élément de configuration',
         'type_asset' => 'Actif',
@@ -240,6 +244,7 @@ return [
         'group_supplier' => 'Fournisseurs',
         'group_supplier_contact' => 'Contacts fournisseurs',
         'group_purchase_order' => 'Bons de commande',
+        'group_shipment' => 'Expéditions',
         'group_asset' => 'Actifs',
         'group_ci' => 'Éléments de configuration',
         'group_document' => 'Documents',
@@ -326,6 +331,10 @@ return [
         'purchase-orders' => [
             'name' => 'Bons de commande',
             'description' => 'Enregistrez, suivez et retrouvez les bons de commande que vous recevez ou émettez, avec leurs documents',
+        ],
+        'logistics' => [
+            'name' => 'Logistique',
+            'description' => 'Envoyer, récupérer et déplacer des actifs - transporteurs, suivi, et où se trouve chaque actif pendant son trajet',
         ],
         'domains' => [
             'name' => 'Domaines',
@@ -732,6 +741,10 @@ return [
                 'awaiting' => 'Un bon de commande attend votre approbation',
                 'decided' => 'Un bon de commande que vous avez envoyé a été tranché',
             ],
+            'shipment' => [
+                'delivered' => 'Une expédition que vous avez créée a été livrée - confirmez sa réception',
+                'exception' => 'Une expédition que vous avez créée a un incident de livraison',
+            ],
             'storage' => [
                 'changed' => 'L\'emplacement des fichiers stockés a changé',
             ],
@@ -830,6 +843,10 @@ return [
                 'awaiting' => 'Un bon de commande atteint une étape d\'approbation que je décide',
                 'decided' => 'Un bon de commande que j\'ai envoyé pour approbation ou enregistré est approuvé, renvoyé pour corrections ou refusé',
             ],
+            'shipment' => [
+                'delivered' => 'Une expédition que j\'ai créée est livrée par le transporteur (pour que je puisse confirmer sa réception)',
+                'exception' => 'Une expédition que j\'ai créée passe en incident de livraison',
+            ],
             'storage' => [
                 'changed' => 'L\'emplacement des fichiers stockés change, ou un déplacement entre emplacements de stockage commence ou se termine (administrateurs)',
             ],
@@ -875,6 +892,7 @@ return [
     'account' => [
         'mail_check' => 'Vérifier les nouveaux e-mails',
         'preferences' => 'Préférences',
+        'trust_center' => 'Trust Center',
         'appearance' => 'Apparence',
         'change_password' => 'Changer le mot de passe',
         'mfa' => 'Authentification multifacteur',
@@ -1013,12 +1031,22 @@ return [
         'cancel' => 'Annuler',
         'failed' => 'Cela n\'a pas fonctionné.',
     ],
+    'shipment_panel' => [
+        'title' => 'Expéditions',
+        'none' => 'Dans aucune expédition pour l\'instant.',
+        'end_location' => 'un emplacement',
+        'end_person' => 'une personne',
+        'end_address' => 'une adresse',
+        'pill_tip' => 'Expédition : {title}',
+    ],
     'po_panel' => [
         'title' => 'Bons de commande',
         'none' => 'Aucun bon de commande pour l\'instant.',
         'spent' => 'Dépensé à ce jour : {spent}',
         'spent_of' => 'Dépensé à ce jour : {spent} sur {value}',
         'pill_tip' => 'Bon de commande : {title}',
+        'involved_as' => 'En tant que {role}',
+        'involved' => 'Concerné',
     ],
     'preview' => [
         'unavailable' => 'Cet enregistrement ne peut pas être affiché ici.',
@@ -1053,6 +1081,11 @@ return [
         'their_ref' => 'Leur numéro',
         'po_date' => 'Date du BC',
         'total' => 'Total',
+        'ship_route' => 'De -> Vers',
+        'ship_courier' => 'Transporteur',
+        'ship_tracking' => 'Suivi',
+        'ship_expected' => 'Prévue',
+        'ship_assets' => 'Actifs',
         'health' => 'Santé',
         'starts' => 'Début',
         'target_end' => 'Fin prévue',

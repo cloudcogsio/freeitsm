@@ -35,6 +35,7 @@ require_once __DIR__ . '/blocks_tickets.php';
 require_once __DIR__ . '/blocks_status.php';
 require_once __DIR__ . '/blocks_software.php';
 require_once __DIR__ . '/blocks_purchase_orders.php';   // 7.0.0 PO stage 2
+require_once __DIR__ . '/blocks_logistics.php';   // #554, 22 Dec 2026
 require_once __DIR__ . '/blocks_assets.php';
 require_once __DIR__ . '/blocks_projects.php';
 require_once __DIR__ . '/blocks_changes.php';   // Change Management
@@ -180,6 +181,17 @@ function rpHandlers(): array
         'tickets.kpis' => [
             'module' => 'tickets', 'kind' => 'kpi', 'fn' => 'rpTicketsKpis', 'opts' => [],
         ],
+        // Enterprise readiness roadmap item 6: SLA compliance, by priority, team or month.
+        'tickets.sla' => [
+            'module' => 'tickets', 'kind' => 'table', 'fn' => 'rpTicketsSla',
+            'opts' => [
+                'by' => rpOptSelect(t('reporting.packs.opt.by'), [
+                    'priority' => t('reporting.packs.sla.by_priority'),
+                    'team'     => t('reporting.packs.sla.by_team'),
+                    'month'    => t('reporting.packs.sla.by_month'),
+                ], 'priority'),
+            ],
+        ],
         'tickets.list' => [
             'module' => 'tickets', 'kind' => 'table', 'fn' => 'rpTicketsList',
             'opts' => [
@@ -269,6 +281,44 @@ function rpHandlers(): array
         ],
         'po.list' => [
             'module' => 'purchase-orders', 'kind' => 'table', 'fn' => 'rpPoList', 'opts' => rpPoCostCentreOpts(),
+        ],
+
+        // ── Logistics (#554) ────────────────────────────────────────────
+        'lgx.kpis' => [
+            'module' => 'logistics', 'kind' => 'kpi', 'fn' => 'rpLgxKpis', 'opts' => [],
+        ],
+        'lgx.couriers' => [
+            'module' => 'logistics', 'kind' => 'table', 'fn' => 'rpLgxCouriers', 'opts' => [],
+        ],
+        'lgx.breakdown' => [
+            'module' => 'logistics', 'kind' => 'chart', 'fn' => 'rpLgxBreakdown',
+            'opts' => [
+                'by'    => rpOptSelect(t('reporting.packs.opt.by'), ['purpose' => t('reporting.packs.lgx.by_purpose'), 'direction' => t('reporting.packs.lgx.by_direction')], 'purpose'),
+                'chart' => rpChartOpt('hbar'),
+                'limit' => rpOptInt(t('reporting.packs.opt.limit'), 3, 50, 12),
+            ],
+        ],
+        'lgx.trend' => [
+            'module' => 'logistics', 'kind' => 'chart', 'fn' => 'rpLgxTrend',
+            'opts' => [
+                'grouping' => rpOptSelect(t('reporting.packs.opt.grouping'), $grouping, 'auto'),
+                'chart'    => rpOptSelect(t('reporting.packs.opt.chart'), ['bar' => t('reporting.packs.chart.bar'), 'line' => t('reporting.packs.chart.line')], 'bar'),
+            ],
+        ],
+        'lgx.delivery_times' => [
+            'module' => 'logistics', 'kind' => 'table', 'fn' => 'rpLgxDeliveryTimes', 'opts' => [],
+        ],
+        'lgx.list' => [
+            'module' => 'logistics', 'kind' => 'table', 'fn' => 'rpLgxList',
+            'opts' => [
+                'which' => rpOptSelect(t('reporting.packs.lgx.opt_which'), [
+                    'created'   => t('reporting.packs.lgx.which_created'),
+                    'open'      => t('reporting.packs.lgx.which_open'),
+                    'exception' => t('reporting.packs.lgx.which_exception'),
+                    'overdue'   => t('reporting.packs.lgx.which_overdue'),
+                ], 'created'),
+                'limit' => rpOptInt(t('reporting.packs.opt.rows'), 10, 1000, 500),
+            ],
         ],
 
         // ── Assets and Intune ───────────────────────────────────────────
@@ -600,6 +650,11 @@ function rpHandlers(): array
 /**
  * The toolbox: [key => [handler, preset opts, area, default span, keywords]].
  * Titles and descriptions come from lang/en/reporting.php (packs.tool.<key>).
+ *
+ * TRAP: a NEW area also needs its line in AREAS in assets/js/report-packs/designer.js and its
+ *   label (packs.designer.area.<area>) - the designer draws only the areas it lists, so blocks
+ *   in an unlisted area are silently missing from the toolbox (Logistics, 22 Dec 2026, was caught
+ *   before release). tests/report-packs-logistics.php checks every area here is in that list.
  */
 function rpToolboxItems(): array
 {
@@ -622,6 +677,7 @@ function rpToolboxItems(): array
         'tickets_by_department' => ['handler' => 'tickets.breakdown', 'area' => 'tickets', 'span' => 6, 'opts' => ['by' => 'department', 'chart' => 'bar'], 'kw' => 'department'],
         'tickets_by_origin'   => ['handler' => 'tickets.breakdown', 'area' => 'tickets', 'span' => 6,  'opts' => ['by' => 'origin',   'chart' => 'pie'], 'kw' => 'origin channel source email phone portal'],
         'tickets_list'        => ['handler' => 'tickets.list',      'area' => 'tickets', 'span' => 12, 'opts' => [], 'kw' => 'table list rows tickets'],
+        'tickets_sla'         => ['handler' => 'tickets.sla',       'area' => 'tickets', 'span' => 12, 'opts' => ['by' => 'priority'], 'kw' => 'sla service level response resolution target met breached compliance'],
 
         // Service Status
         'status_kpis'             => ['handler' => 'status.kpis',             'area' => 'status', 'span' => 12, 'opts' => [], 'kw' => 'summary outage downtime incidents availability'],
@@ -637,6 +693,14 @@ function rpToolboxItems(): array
         'po_spend_month'    => ['handler' => 'po.spend',          'area' => 'purchase_orders', 'span' => 12, 'opts' => ['by' => 'month', 'chart' => 'bar'], 'kw' => 'spend per month trend money'],
         'po_approval_times' => ['handler' => 'po.approval_times', 'area' => 'purchase_orders', 'span' => 12, 'opts' => [], 'kw' => 'approval how long days sign off'],
         'po_list'           => ['handler' => 'po.list',           'area' => 'purchase_orders', 'span' => 12, 'opts' => [], 'kw' => 'purchase orders list table'],
+
+        // Logistics (#554)
+        'lgx_kpis'           => ['handler' => 'lgx.kpis',           'area' => 'logistics', 'span' => 12, 'opts' => [], 'kw' => 'logistics shipments summary dispatched arrived late courier delivery'],
+        'lgx_couriers'       => ['handler' => 'lgx.couriers',       'area' => 'logistics', 'span' => 12, 'opts' => [], 'kw' => 'courier performance late on time exceptions delivery days'],
+        'lgx_by_purpose'     => ['handler' => 'lgx.breakdown',      'area' => 'logistics', 'span' => 12, 'opts' => ['by' => 'purpose', 'chart' => 'hbar'], 'kw' => 'shipments purpose new joiner repair leaver'],
+        'lgx_trend'          => ['handler' => 'lgx.trend',          'area' => 'logistics', 'span' => 12, 'opts' => [], 'kw' => 'shipments per month trend in out transfer'],
+        'lgx_delivery_times' => ['handler' => 'lgx.delivery_times', 'area' => 'logistics', 'span' => 12, 'opts' => [], 'kw' => 'delivery time how long late on time expected'],
+        'lgx_list'           => ['handler' => 'lgx.list',           'area' => 'logistics', 'span' => 12, 'opts' => [], 'kw' => 'shipments list table open exceptions overdue stuck'],
 
         // Software
         'software_kpis'         => ['handler' => 'software.kpis',         'area' => 'software', 'span' => 12, 'opts' => [], 'kw' => 'summary applications machines installs'],
