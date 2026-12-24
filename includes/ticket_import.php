@@ -95,16 +95,17 @@ function ticketImportAttachment(PDO $conn, int $ticketId, string $filename, stri
     $st->execute([$ticketId]);
     $emailId = (int)$st->fetchColumn();
     if (!$emailId) throw new InvalidArgumentException('This ticket has no opening message to attach files to.');
-    $subdir = (int)floor($emailId / 1000);
-    $dir = __DIR__ . '/../tickets/attachments/' . $subdir . '/' . $emailId;
-    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-        error_log('ticket import attachment: cannot create ' . $dir);
+    // The tickets store: a server folder or S3 (System -> Storage). storeSaveBytes() runs the same
+    // uploadStoreBytes() checks, and reports a store it cannot reach as a failed write.
+    require_once __DIR__ . '/storage/stores.php';
+    $stored = storeSaveBytes($conn, 'tickets', storeTicketDir($emailId), $bytes, $filename !== '' ? $filename : 'file',
+                             attachmentRejectPolicy($conn), attachmentAllowedTypes($conn));
+    if (!$stored['stored'] && $stored['reason'] === 'storage could not be reached') {
         throw new RuntimeException('The attachment could not be stored.');
     }
-    $stored = uploadStoreBytes($bytes, $filename !== '' ? $filename : 'file', $dir, attachmentRejectPolicy($conn), attachmentAllowedTypes($conn));
     if (!$stored['stored']) throw new InvalidArgumentException('The file was refused: ' . $stored['reason']);
     $conn->prepare("INSERT INTO email_attachments (email_id, filename, content_type, file_path, file_size, is_inline, created_datetime) VALUES (?, ?, ?, ?, ?, 0, UTC_TIMESTAMP())")
-         ->execute([$emailId, $stored['original_name'], $stored['mime'], $subdir . '/' . $emailId . '/' . $stored['stored_name'], $stored['size']]);
+         ->execute([$emailId, $stored['original_name'], $stored['mime'], $stored['key'], $stored['size']]);
     $id = (int)$conn->lastInsertId();
     $conn->prepare("UPDATE emails SET has_attachments = 1 WHERE id = ?")->execute([$emailId]);
     return ['id' => $id, 'filename' => $stored['original_name'], 'content_type' => $stored['mime'], 'size' => (int)$stored['size'],
