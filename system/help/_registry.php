@@ -82,6 +82,7 @@ function getHelpTopics() {
                 ['id' => 'steps',    'label' => 'Turning HTTPS on'],
                 ['id' => 'changes',  'label' => 'Changing the name or IP'],
                 ['id' => 'proxy',    'label' => 'Behind a reverse proxy'],
+                ['id' => 'testsys',  'label' => 'A test system'],   // GH #632
                 ['id' => 'trouble',  'label' => 'Troubleshooting'],
             ],
             'terms' => 'https ssl tls certificate cert padlock not secure warning container compose 443 8443 dns hosts file root authority ca group policy intune reverse proxy load balancer cloudflare tunnel x-forwarded-for cf-connecting-ip trusted_proxies real ip client address remoteip',
@@ -172,14 +173,18 @@ function getHelpTopics() {
         ],
         'links' => [   // GH #591
             'hero' => 'Links',
-            'sub'  => 'Put the other tools your team uses - password manager, tenant portals, remote access, monitoring - on a Links tab in the app launcher.',
+            'sub'  => 'Put the other tools your team uses - password manager, tenant portals, remote access, monitoring - in the app launcher and Ctrl+K, and the ones everyone needs on the self-service portal.',
             'sections' => [
                 ['id' => 'overview', 'label' => 'Overview'],
                 ['id' => 'adding',   'label' => 'Adding a link'],
+                ['id' => 'groups',   'label' => 'Groups'],
                 ['id' => 'who',      'label' => 'Who sees a link'],
+                ['id' => 'portal',   'label' => 'On the portal'],
+                ['id' => 'mine',     'label' => 'Links of your own'],
+                ['id' => 'editors',  'label' => 'Group editors and history'],
                 ['id' => 'notes',    'label' => 'Good to know'],
             ],
-            'terms' => 'links bookmarks shortcuts launcher waffle tools password manager portal remote access monitoring icon',
+            'terms' => 'links bookmarks shortcuts launcher waffle tools password manager portal remote access monitoring icon ctrl+k command palette group self-service location department payroll hr my links personal own editor editors history audit preferences',
         ],
         'colours' => [
             'hero' => 'Module colours',
@@ -365,6 +370,7 @@ function getHelpTopics() {
                 ['id' => 'display',  'label' => 'Display options'],
                 ['id' => 'tasks',    'label' => 'Tasks'],
                 ['id' => 'workcal',  'label' => 'My work calendar'],
+                ['id' => 'links',    'label' => 'Links'],   // discussion #599
             ],
             'terms' => 'my settings personal language locale translate toast popup dark mode timezone'
                      . ' my work calendar outlook caldav nextcloud icloud subscribe link which calendar sign in to my calendar'
@@ -445,13 +451,15 @@ function getHelpTopics() {
                 ['id' => 'charging',  'label' => 'Charging assets, contracts and people'],
                 ['id' => 'owner',     'label' => 'An owner and a deputy'],   // GH #160 Part B
                 ['id' => 'observers', 'label' => 'Observers'],               // 7.1
+                ['id' => 'billing',   'label' => 'Billing details (Bill to)'],   // GH #614
                 ['id' => 'import',    'label' => 'Importing and exporting'],
                 ['id' => 'api',       'label' => 'Syncing from your finance system'],
             ],
             'terms' => 'cost center centers nominal code codes finance accounting erp sap datev sage xero budget charge code'
                      . ' kostenstelle excel xlsx csv import export spreadsheet leading zero zeros 0010 hierarchy parent child'
                      . ' inactive retire sync nightly rest api charge charged asset assets contract contracts person people user users'
-                     . ' owner deputy substitute responsible budget holder verantwortlicher stellvertreter people group team approve approval',
+                     . ' owner deputy substitute responsible budget holder verantwortlicher stellvertreter people group team approve approval'
+                     . ' billing bill to invoice address site location purchase order po rechnungsadresse',
         ],
         // Chart of accounts (GH #282).
         'accounts' => [
@@ -530,6 +538,22 @@ function getHelpTopics() {
             'terms' => 'status page outage incident public transparency customers end users deflection'
                      . ' external update resolved uptime downtime service health portal'
                      . ' customers can see incidents should i turn this on',
+        ],
+        'portal-designer' => [
+            'hero' => 'Portal home page',
+            'sub'  => 'Arrange the page people land on in the self-service portal - sections, columns and blocks - with a design for each company if you need one.',
+            'sections' => [
+                ['id' => 'overview',  'label' => 'What this page does'],
+                ['id' => 'sections',  'label' => 'Sections and columns'],
+                ['id' => 'blocks',    'label' => 'Blocks'],
+                ['id' => 'looks',     'label' => 'Looks and templates'],
+                ['id' => 'style',     'label' => 'Style'],
+                ['id' => 'menu',      'label' => 'Menu'],
+                ['id' => 'companies', 'label' => 'A design for each company'],
+            ],
+            'terms' => 'self-service portal home page dashboard designer layout arrange drag drop blocks widgets'
+                     . ' sections columns two thirds one third cards classic template look heading rename terminology'
+                     . ' company per company multi-company brand style colour scheme header background cards corners shadows font buttons footer sticky',
         ],
         'portal-profile' => [
             'hero' => 'Portal profile',
@@ -695,6 +719,22 @@ function getHelpTopics() {
                      . ' symbol code decimal places thousands separator comma dot space indian lakh crore'
                      . ' favourite favourites default iso 4217 format exception preferences retired'
                      . ' contracts licences domains leases projects',
+        ],
+        // Discussion #545.
+        'profile-photos' => [
+            'hero' => 'Profile photos',
+            'sub'  => 'Photos of people and analysts beside their names - where they come from, the one rule between a hand-set photo and a directory one, and who may change them.',
+            'sections' => [
+                ['id' => 'overview', 'label' => 'What this does'],
+                ['id' => 'settings', 'label' => 'The two ticks'],
+                ['id' => 'sources',  'label' => 'Where photos come from'],
+                ['id' => 'picture',  'label' => 'What picture works'],
+                ['id' => 'who',      'label' => 'Who may change a photo'],
+                ['id' => 'leavers',  'label' => 'When someone leaves'],
+            ],
+            'terms' => 'profile photo picture avatar headshot face image initials people analysts requester'
+                     . ' microsoft 365 entra graph active directory ldap thumbnailphoto jpegphoto import sync'
+                     . ' upload remove preferences rest api hr privacy gdpr leaver anonymise',
         ],
         'date-formats' => [
             'hero' => 'Date and time formats',

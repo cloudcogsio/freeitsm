@@ -38,7 +38,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('tickets', t('tickets.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -567,6 +567,8 @@ try {
                     <p><?php echo t('tickets.help.comments.audit_body'); ?></p>
                     <?php /* GH #430 */ ?>
                     <p id="complete-history"><?php echo t('tickets.help.comments.audit_timeline_430'); ?></p>
+                    <?php /* GH #626 */ ?>
+                    <p id="edit-delete-entries"><?php echo t('tickets.help.comments.entries_626'); ?></p>
                     <p><?php echo t('tickets.help.comments.export_heading'); ?></p>
                     <p><?php echo t('tickets.help.comments.export_body'); ?></p>
 

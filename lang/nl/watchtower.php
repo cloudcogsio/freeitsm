@@ -102,6 +102,8 @@ return [
         'access' => 'Toegang',
         'purchase_orders' => 'Inkooporders',
         'logistics' => 'Logistiek',
+        'news' => 'Nieuws',
+        'major_incidents' => 'Majeure incidenten',
         'knowledge' => 'Kennis',
         'assets' => 'Assets',
         'tasks' => 'Taken',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Opzegtermijnen',
         'expiring' => '<span class="wt-attention-bold">{count}</span> contract(en) verlopen binnen 30 dagen',
         'notices' => '<span class="wt-attention-bold">{count}</span> opzegtermijn(en) naderen',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> contract(en) hebben vóór de opzegdeadline een beslissing over verlenging nodig',
         'all_clear' => 'Geen contracten die aandacht vereisen',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Uitgaven deze maand: {amount}',
         'all_clear' => 'Niets wacht',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Nu live',
+        'metric_missing' => 'Rollen in te vullen',
+        'metric_ended' => 'Beëindigd in 30 dagen',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> live majeure incident(en) met een verplichte rol die nog niemand heeft',
+        'active' => '<span class="wt-attention-bold">{count}</span> majeur incident(en) nu live',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> evaluatie(s) na het incident voorbij de vervaldatum',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> signa(a)l(en) die op een majeur incident wijzen',
+        'all_clear' => 'Geen live majeure incidenten',
+    ],
     'logistics' => [
         'metric_exception' => 'Uitzonderingen',
         'metric_overdue' => 'Te laat',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> zending(en) wachten tot de persoon de ontvangst bevestigt',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> zending(en) onderweg',
         'all_clear' => 'Niets op te volgen',
+    ],
+    'news' => [
+        'metric_overdue' => 'Te laat',
+        'metric_outstanding' => 'Te bevestigen',
+        'metric_live' => 'Live',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> bericht(en) ingepland om live te gaan',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> concept(en) nog niet gepubliceerd',
+        'all_clear' => 'Geen openstaande bevestigingen',
     ],
     'domains' => [
         'metric_30d' => '30 dagen',

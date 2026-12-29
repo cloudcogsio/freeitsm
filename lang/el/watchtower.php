@@ -102,6 +102,8 @@ return [
         'access' => 'Πρόσβαση',
         'purchase_orders' => 'Εντολές αγοράς',
         'logistics' => 'Εφοδιαστική',
+        'news' => 'Νέα',
+        'major_incidents' => 'Μείζονα περιστατικά',
         'knowledge' => 'Γνωσιακή βάση',
         'assets' => 'Πάγια',
         'tasks' => 'Εργασίες',
@@ -156,6 +158,7 @@ return [
         'metric_notices' => 'Ειδοποιήσεις',
         'expiring' => '<span class="wt-attention-bold">{count}</span> σύμβαση(εις) λήγουν εντός 30 ημερών',
         'notices' => '<span class="wt-attention-bold">{count}</span> προθεσμία(ες) ειδοποίησης πλησιάζουν',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> σύμβαση/συμβάσεις χρειάζονται απόφαση ανανέωσης πριν από την προθεσμία ειδοποίησης',
         'all_clear' => 'Καμία σύμβαση που να χρειάζεται προσοχή',
     ],
     'software' => [
@@ -189,6 +192,16 @@ return [
         'spend_month' => 'Έξοδα αυτού του μήνα: {amount}',
         'all_clear' => 'Τίποτα σε αναμονή',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Ενεργά τώρα',
+        'metric_missing' => 'Ρόλοι προς κάλυψη',
+        'metric_ended' => 'Έληξαν σε 30 ημέρες',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> ενεργό(-ά) μείζον(-ονα) περιστατικό(-ά) με απαραίτητο ρόλο που δεν τον κατέχει κανείς ακόμη',
+        'active' => '<span class="wt-attention-bold">{count}</span> μείζον(-ονα) περιστατικό(-ά) ενεργό(-ά) τώρα',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> αξιολόγηση(-εις) μετά το περιστατικό εκτός προθεσμίας',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> ένδειξη(-εις) που υποδεικνύουν μείζον περιστατικό',
+        'all_clear' => 'Κανένα ενεργό μείζον περιστατικό',
+    ],
     'logistics' => [
         'metric_exception' => 'Εξαιρέσεις',
         'metric_overdue' => 'Εκπρόθεσμες',
@@ -196,6 +209,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> αποστολή/ές αναμένουν να επιβεβαιώσει το άτομο την παραλαβή',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> αποστολή/ές καθ\' οδόν',
         'all_clear' => 'Δεν υπάρχει τίποτα να παρακολουθήσετε',
+    ],
+    'news' => [
+        'metric_overdue' => 'Εκπρόθεσμες',
+        'metric_outstanding' => 'Προς επιβεβαίωση',
+        'metric_live' => 'Ενεργές',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> είδηση(-εις) προγραμματισμένη(-ες) προς δημοσίευση',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> πρόχειρο(-α) δεν έχει(-ουν) δημοσιευτεί ακόμη',
+        'all_clear' => 'Δεν εκκρεμούν επιβεβαιώσεις',
     ],
     'domains' => [
         'metric_30d' => '30 ημέρες',

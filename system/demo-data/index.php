@@ -29,7 +29,7 @@ if (!isset($_SESSION['analyst_id'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.demo.heading'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <style>
         /* System module accent (blue-grey) */
@@ -169,6 +169,8 @@ if (!isset($_SESSION['analyst_id'])) {
             justify-content: space-between;
             align-items: center;
         }
+        /* Remove sits just left of Import (removeModule) */
+        .module-card .module-footer .pack-remove { margin-left: auto; margin-right: var(--space-2, 8px); }
 
         /* Import buttons */
         .import-btn {
@@ -375,6 +377,16 @@ if (!isset($_SESSION['analyst_id'])) {
                 <div class="error-text" id="err-problems" style="display:none"></div>
             </div>
 
+            <div class="module-card" data-module="major-incidents">
+                <h4>Major incidents</h4>
+                <p class="module-desc">3 major incidents on the demo tickets - one active now (the server room is overheating) with its roles, meeting link and running timeline, one resolved (email to customers delayed - the same story as the <strong>War Room</strong> demo&#39;s email delays room) and one stood down (network timeouts that turned out to be one floor). Import <strong>Core</strong> and <strong>Tickets</strong> first: every major incident sits on a ticket.</p>
+                <div class="module-footer">
+                    <span class="record-count">~30 records</span>
+                    <button class="import-btn" id="btn-major-incidents" onclick="importModule('major-incidents', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-major-incidents" style="display:none"></div>
+            </div>
+
             <div class="module-card" data-module="assets">
                 <h4>Assets</h4>
                 <p class="module-desc">10 assets (laptops, desktops, monitors) with types, statuses, and user assignments.</p>
@@ -473,6 +485,16 @@ if (!isset($_SESSION['analyst_id'])) {
                     <button class="import-btn" id="btn-logistics" onclick="importModule('logistics', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
                 </div>
                 <div class="error-text" id="err-logistics" style="display:none"></div>
+            </div>
+
+            <div class="module-card" data-module="news">
+                <h4>News</h4>
+                <p class="module-desc">8 stories for the portal, each with its own photo and colours: a pinned security change, an office move for one company, new starters, maintenance scheduled to go up in three days, a policy everyone must confirm (eight have, four have not), the newsletter, a phishing alert and a draft - with reads and confirmations by the demo people, and five topics. The photos are from Unsplash, free to use; each story credits its photographers. Import <strong>Core</strong> first.</p>
+                <div class="module-footer">
+                    <span class="record-count">~100 records</span>
+                    <button class="import-btn" id="btn-news" onclick="importModule('news', this)" disabled><?php echo htmlspecialchars(t('system.demo.import')); ?></button>
+                </div>
+                <div class="error-text" id="err-news" style="display:none"></div>
             </div>
 
             <div class="module-card" data-module="domains">
@@ -716,6 +738,7 @@ if (!isset($_SESSION['analyst_id'])) {
                     btn.innerHTML = checkSvg + ' ' + window.t('system.demo.imported_count', { total: data.total });
                     btn.disabled = false;
                     importedModules[module] = true;
+                    showRemove(module);
 
                     if (module === 'core') {
                         coreImported = true;
@@ -732,6 +755,66 @@ if (!isset($_SESSION['analyst_id'])) {
                 if (errEl) { errEl.textContent = window.t('system.demo.connection_failed', { message: error.message }); errEl.style.display = 'block'; }
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
+            }
+        }
+
+        /**
+         * Remove beside a pack's Import button, once it has demo data (not Core, which everything
+         * hangs off; Virtualisation has its own). The server refuses - naming the pack - while
+         * another pack's demo data still points at it (demoRemoveModule), so removing is how a
+         * pack others depend on is refreshed: remove them, re-import it, re-import them.
+         */
+        function showRemove(module) {
+            if (module === 'core' || document.getElementById('rm-' + module)) return;
+            const imp = document.getElementById('btn-' + module);
+            if (!imp) return;
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'import-btn virt-remove pack-remove';
+            rm.id = 'rm-' + module;
+            rm.textContent = window.t('system.demo.remove');
+            rm.addEventListener('click', function () { removeModule(module, rm); });
+            imp.parentNode.insertBefore(rm, imp);
+        }
+
+        async function removeModule(module, rm) {
+            const card = document.querySelector('.module-card[data-module="' + module + '"] h4');
+            const name = card ? card.textContent.trim() : module;
+            const ok = await showConfirm({
+                title: window.t('system.demo.remove_title'),
+                message: window.t('system.demo.pack_remove_confirm', { module: name }),
+                okLabel: window.t('system.demo.remove'),
+                okClass: 'danger'
+            });
+            if (!ok) return;
+            const errEl = document.getElementById('err-' + module);
+            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+            rm.disabled = true;
+            rm.textContent = window.t('system.demo.removing');
+            try {
+                const body = new FormData();
+                body.append('module', module);
+                body.append('action', 'remove');
+                const data = await (await fetch('../../api/system/import_demo_data.php', { method: 'POST', body: body })).json();
+                if (!data.success) {
+                    if (errEl) { errEl.textContent = data.error; errEl.style.display = 'block'; }
+                    rm.disabled = false;
+                    rm.textContent = window.t('system.demo.remove');
+                    return;
+                }
+                rm.remove();
+                importedModules[module] = false;
+                const imp = document.getElementById('btn-' + module);
+                if (imp) {
+                    imp.className = imp.className.includes('import-btn-lg') ? 'import-btn import-btn-lg' : 'import-btn';
+                    imp.textContent = window.t('system.demo.import');
+                    imp.disabled = !coreImported;
+                    imp.title = window.t('system.demo.removed_count', { n: data.removed });
+                }
+            } catch (error) {
+                if (errEl) { errEl.textContent = window.t('system.demo.connection_failed', { message: error.message }); errEl.style.display = 'block'; }
+                rm.disabled = false;
+                rm.textContent = window.t('system.demo.remove');
             }
         }
 
@@ -851,6 +934,7 @@ if (!isset($_SESSION['analyst_id'])) {
                             // Module buttons stay locked until Core is in — don't
                             // unlock one just because it reports rows.
                             if (coreImported) modBtn.disabled = false;
+                            showRemove(module);
                         }
                     });
                     checkBonusEligibility();

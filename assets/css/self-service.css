@@ -170,9 +170,20 @@ body.portal-app .portal-layout { padding: 0; max-width: none; margin: 0; }
 }
 .welcome-section p { color: var(--text-muted, #888); font-size: var(--font-size-lg, 14px); margin: 0; }
 
-.portal-grid {
+/* ── Portal designer layouts (GH #604, wiki Portal-Designer-Design) ─────────
+   The home page is sections (.pd-section.pd-<layout>), each with one .pd-col per
+   column, drawn from a design by self-service/index.php. These are the CLASSIC
+   look's proportions; body.ss-dashboard-cards (the Cards look) overrides them
+   further down.
+
+   TRAP: .pd-two_one under Classic is exactly the old portal grid - the rest of
+   the width beside a 350px column, a 24px gap, 22px below - and a .pd-one section
+   is a plain block, so its widgets' own margins collapse as they always did.
+   Classic must stay pixel-identical to 7.8.0 (tests/portal-home-layout.php,
+   PR-619 review); never give .pd-one or .pd-col padding, a border or display:grid
+   here. */
+.pd-two_one, .pd-one_two, .pd-halves, .pd-thirds {
     display: grid;
-    grid-template-columns: 1fr 350px;
     gap: var(--space-6, 24px);
     align-items: start;
     /* ⚠️ `gap` spaces the columns from EACH OTHER and does nothing below the
@@ -181,8 +192,18 @@ body.portal-app .portal-layout { padding: 0; max-width: none; margin: 0; }
        stacked blocks — the summary cards, Your requests and the training panel
        all use it — rather than the 24px gap beside, which is a different
        measurement doing a different job. Spotted by Ed. */
-    margin-bottom: 22px;
+    margin-bottom: var(--pd-stack, 22px);
 }
+.pd-two_one { grid-template-columns: 1fr 350px; }
+.pd-one_two { grid-template-columns: 350px 1fr; }
+.pd-halves  { grid-template-columns: 1fr 1fr; }
+.pd-thirds  { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Two widgets stacked in one column of a grid section: the page's stack rhythm. */
+.pd-section:not(.pd-one) .pd-col > * + * { margin-top: var(--pd-stack, 22px); }
+/* A section whose widgets are all hidden (no training, nothing to approve) takes
+   no room at all. The script shows a block by clearing its inline display, which
+   brings the section back. */
+.pd-section:not(:has(> .pd-col > :not(style, dialog, [hidden], [style*="display:none"], [style*="display: none"]))) { display: none; }
 
 .portal-section {
     background: var(--surface, #fff);
@@ -571,7 +592,7 @@ body.portal-app .portal-layout { padding: 0; max-width: none; margin: 0; }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-    .portal-grid { grid-template-columns: 1fr; }
+    .pd-two_one, .pd-one_two, .pd-halves, .pd-thirds { grid-template-columns: 1fr; }
     .summary-cards { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
@@ -1047,6 +1068,393 @@ body.portal-app .portal-layout { padding: 0; max-width: none; margin: 0; }
     }
 }
 
+/* ── Opt-in card dashboard (GH #604) ───────────────────────────────────── */
+/* Scoped to the dashboard and only emitted when System → Self-service portal
+ * explicitly selects Cards. The Classic dashboard and every other portal page
+ * continue to use the rules above unchanged. */
+body.ss-dashboard-cards .portal-layout {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: clamp(24px, 3vw, 40px) clamp(20px, 3vw, 36px) var(--space-8, 32px);
+}
+body.ss-dashboard-cards { background: var(--surface-2, #f4f7fa); }
+body.ss-dashboard-cards .welcome-section { margin: 0; }
+body.ss-dashboard-cards .welcome-section h1 {
+    font-size: var(--font-size-4xl, 30px);
+    letter-spacing: -.025em;
+    margin-bottom: var(--space-2, 8px);
+}
+body.ss-dashboard-cards .welcome-section p { font-size: var(--font-size-lg, 15px); }
+body.ss-dashboard-cards .portal-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3, 12px);
+    align-self: center;
+    margin: 0;
+}
+body.ss-dashboard-cards .portal-action {
+    min-width: 0;
+    min-height: 72px;
+    padding: var(--space-4, 16px);
+    border-radius: var(--radius-xl, 12px);
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .portal-action-service {
+    order: -1;
+}
+body.ss-dashboard-cards .portal-action.is-primary {
+    background: var(--ss-accent, var(--accent, #0078d4));
+    border-color: var(--ss-accent, var(--accent, #0078d4));
+    color: var(--on-accent, #fff);
+}
+body.ss-dashboard-cards .portal-action.is-primary .portal-action-title { color: inherit; }
+body.ss-dashboard-cards .portal-action.is-primary .portal-action-icon {
+    background: var(--surface, #fff);
+    color: var(--ss-accent, var(--accent, #0078d4));
+}
+body.ss-dashboard-cards .portal-action-help { order: 1; }
+body.ss-dashboard-cards .portal-action-title {
+    overflow: visible;
+    white-space: normal;
+    line-height: 1.3;
+}
+/* The column's gap spaces the widgets in Cards, so their own bottom margins go. */
+body.ss-dashboard-cards .ap-waiting,
+body.ss-dashboard-cards .summary-cards,
+body.ss-dashboard-cards #trainingSection,
+body.ss-dashboard-cards #requestsSection { margin-bottom: 0; }
+/* The ticket overview widget is styled in EVERY look, not only Cards: a design (GH #604)
+   can place it under Classic too. Only its accent colours below are Cards-specific. */
+.ticket-overview-body { padding: var(--space-5, 20px); }
+.ticket-overview-layout {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-5, 20px);
+}
+.resolution-donut {
+    display: grid;
+    place-items: center;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: conic-gradient(var(--ss-accent, var(--accent, #47758a)) 0 var(--resolved-pct, 0%), var(--surface-3, #e9eff3) var(--resolved-pct, 0%) 100%);
+}
+.resolution-donut-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    background: var(--surface, #fff);
+}
+.resolution-donut-center strong {
+    color: var(--text, #253746);
+    font-size: var(--font-size-3xl, 24px);
+    line-height: 1.1;
+}
+.resolution-donut-center span {
+    margin-top: var(--space-1, 4px);
+    color: var(--text-muted, #61717c);
+    font-size: var(--font-size-xs, 11px);
+}
+.ticket-overview-summary {
+    margin-bottom: var(--space-3, 12px);
+    color: var(--text-muted, #61717c);
+    font-size: var(--font-size-sm, 12px);
+    line-height: 1.45;
+}
+.ticket-overview-statuses { display: grid; gap: 0; }
+.ticket-overview-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3, 12px);
+    padding: var(--space-2, 8px) 0;
+    border-top: 1px solid var(--border, #e5e7eb);
+    color: var(--text, #334155);
+    font-size: var(--font-size-sm, 12px);
+}
+.ticket-overview-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-overview-row strong { color: var(--text, #253746); font-weight: 650; }
+/* The Cards look's sections: every section a grid, the columns independent stacks
+   (so the side column never moves with the number of rows in the main one), and
+   the proportions of #619's design. */
+body.ss-dashboard-cards .pd-section {
+    display: grid;
+    gap: var(--space-5, 20px) var(--space-6, 24px);
+    align-items: stretch;
+    margin-bottom: var(--space-5, 20px);
+}
+body.ss-dashboard-cards .pd-one     { grid-template-columns: minmax(0, 1fr); }
+body.ss-dashboard-cards .pd-two_one { grid-template-columns: minmax(0, 1.7fr) minmax(300px, .9fr); }
+body.ss-dashboard-cards .pd-one_two { grid-template-columns: minmax(300px, .9fr) minmax(0, 1.7fr); }
+body.ss-dashboard-cards .pd-halves  { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.ss-dashboard-cards .pd-thirds  { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.ss-dashboard-cards .pd-col {
+    display: grid;
+    align-content: start;
+    gap: var(--space-5, 20px);
+    min-width: 0;
+}
+body.ss-dashboard-cards .pd-section:not(.pd-one) .pd-col > * + * { margin-top: 0; }
+/* A column holding only the action buttons centres them on the row - level with
+   the welcome beside them, as #619 drew it. */
+body.ss-dashboard-cards .pd-col:has(> .portal-actions):not(:has(> :not(.portal-actions))) { align-content: center; }
+body.ss-dashboard-cards .portal-section {
+    border-radius: var(--radius-xl, 12px);
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .section-header {
+    min-height: 62px;
+    padding-inline: var(--space-5, 20px);
+    background: var(--surface, #fff);
+}
+body.ss-dashboard-cards .section-header h2 {
+    font-size: var(--font-size-2xl, 18px);
+    letter-spacing: -.015em;
+}
+body.ss-dashboard-cards .portal-section .ticket-table td {
+    padding-top: var(--space-4, 16px);
+    padding-bottom: var(--space-4, 16px);
+}
+body.ss-dashboard-cards .dashboard-ticket-table { table-layout: fixed; }
+body.ss-dashboard-cards .dashboard-ticket-table th,
+body.ss-dashboard-cards .dashboard-ticket-table td { vertical-align: middle; }
+body.ss-dashboard-cards .dashboard-ticket-table th:nth-child(3),
+body.ss-dashboard-cards .dashboard-ticket-table td:nth-child(3) { white-space: nowrap; }
+body.ss-dashboard-cards .dashboard-more { flex: 0 0 auto; white-space: nowrap; }
+/* Keep the two main tables flush beneath their section headers. */
+body.ss-dashboard-cards #ticketsContainer,
+body.ss-dashboard-cards #requestsContainer { margin: 0; padding: 0; }
+body.ss-dashboard-cards #ticketsContainer > .ticket-table,
+body.ss-dashboard-cards #requestsContainer > .ticket-table {
+    width: 100%;
+    margin: 0 !important;
+    border-spacing: 0;
+}
+body.ss-dashboard-cards .request-more-wrap { padding: 0 var(--space-5, 20px) var(--space-4, 16px); }
+body.ss-dashboard-cards .request-show-more {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ss-accent, var(--accent, #0078d4));
+    font: inherit;
+    font-size: var(--font-size-sm, 12px);
+    cursor: pointer;
+}
+body.ss-dashboard-cards .request-show-more:hover { text-decoration: underline; }
+body.ss-dashboard-cards .req-table tr[hidden] { display: none !important; }
+body.ss-dashboard-cards .article-grid { gap: var(--space-3, 12px); }
+body.ss-dashboard-cards .article-card {
+    padding: var(--space-4, 16px);
+    border-radius: var(--radius-lg, 10px);
+    background: var(--surface-2, #f8fafc);
+}
+
+@media (max-width: 900px) {
+    /* On a phone every section is one column, its columns stacked in order. */
+    body.ss-dashboard-cards .pd-section { grid-template-columns: minmax(0, 1fr); gap: var(--space-4, 16px); margin-bottom: var(--space-4, 16px); }
+    body.ss-dashboard-cards .pd-col { gap: var(--space-4, 16px); }
+    body.ss-dashboard-cards .summary-cards {
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+        max-width: none;
+    }
+}
+
+@media (max-width: 500px) {
+    body.ss-dashboard-cards .portal-actions { grid-template-columns: minmax(0, 1fr); }
+    body.ss-dashboard-cards .summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.ss-dashboard-cards .summary-card { min-height: 96px; gap: var(--space-3, 12px); padding: var(--space-3, 12px); }
+    body.ss-dashboard-cards .summary-icon { flex-basis: 38px; width: 38px; height: 38px; }
+}
+
+/* Refined service-desk finish for the opt-in dashboard. One brand accent,
+   stronger panel hierarchy, and a quieter welcome surface. */
+body.ss-dashboard-cards .welcome-section {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(20px, 2.3vw, 30px);
+    border: 1px solid var(--border, #dfe6eb);
+    border-left: 4px solid var(--ss-accent, #0078d4);
+    border-radius: var(--radius-xl, 14px);
+    background: linear-gradient(132deg, var(--surface, #fff), var(--surface-2, #f2f6f7));
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .welcome-section::after {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    top: -92px;
+    right: -62px;
+    width: 210px;
+    height: 210px;
+    border-radius: 50%;
+    background: radial-gradient(circle, transparent 52%, var(--ss-accent-soft, #e7f5ef) 53% 62%, transparent 63%);
+    opacity: .75;
+    pointer-events: none;
+}
+body.ss-dashboard-cards .welcome-section h1,
+body.ss-dashboard-cards .welcome-section p { position: relative; z-index: 1; }
+body.ss-dashboard-cards .welcome-section h1 {
+    max-width: 24ch;
+    font-size: clamp(28px, 2.2vw, 34px);
+    font-weight: 650;
+    letter-spacing: -.035em;
+}
+body.ss-dashboard-cards .welcome-section p {
+    max-width: 54ch;
+    color: var(--text-muted, #61717c);
+    font-size: var(--font-size-lg, 15px);
+    line-height: 1.55;
+}
+body.ss-dashboard-cards .portal-section {
+    overflow: hidden;
+    border-color: var(--border, #dce4e8);
+    border-radius: var(--radius-xl, 14px);
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .section-header {
+    background: linear-gradient(110deg, var(--surface-2, #f3f6f7), var(--surface, #fff) 72%);
+    border-bottom-color: var(--border, #dce4e8);
+}
+body.ss-dashboard-cards .section-header h2 {
+    font-weight: 650;
+    letter-spacing: -.02em;
+}
+body.ss-dashboard-cards .dashboard-ticket-overview .section-header {
+    border-bottom-color: var(--ss-accent-soft, #e1f1ea);
+}
+body.ss-dashboard-cards .portal-action {
+    min-height: 76px;
+    border-radius: var(--radius-xl, 14px);
+    box-shadow: var(--shadow-2);
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+body.ss-dashboard-cards .portal-action:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px var(--shadow);
+}
+body.ss-dashboard-cards .portal-action:focus-visible {
+    outline: 3px solid var(--ss-accent-soft, #ccecdf);
+    outline-offset: 3px;
+}
+body.ss-dashboard-cards .dashboard-ticket-table tbody tr:hover,
+body.ss-dashboard-cards .req-table tbody tr:hover {
+    background: var(--surface-2, #f5f8f8);
+}
+body.ss-dashboard-cards .article-card {
+    border-color: var(--border, #dce4e8);
+    background: linear-gradient(135deg, var(--surface-2, #f4f7f8), var(--surface, #fff));
+}
+body.ss-dashboard-cards .article-card:hover {
+    border-color: var(--ss-accent, #0078d4);
+    box-shadow: var(--shadow-2);
+}
+
+@media (max-width: 900px) {
+    body.ss-dashboard-cards .welcome-section { padding: var(--space-5, 20px); }
+    body.ss-dashboard-cards .welcome-section::after { right: -110px; opacity: .45; }
+}
+
+/* Stronger, configurable brand treatment for the Cards dashboard. The selected
+   portal header colour is the source for every custom accent in this layout. */
+body.ss-dashboard-cards {
+    --ss-dashboard-accent: var(--ss-header-bg, var(--ss-accent, #0078d4));
+    --ss-dashboard-accent-soft: color-mix(in srgb, var(--ss-dashboard-accent) 11%, var(--surface, #fff));
+    background:
+        radial-gradient(ellipse at 12% 0%, var(--ss-dashboard-accent-soft), transparent 48%),
+        var(--surface-2, #f1f5f6);
+}
+body.ss-dashboard-cards .welcome-section {
+    border-left-color: var(--ss-dashboard-accent);
+    background: linear-gradient(112deg, var(--ss-dashboard-accent-soft), var(--surface, #fff) 52%, var(--surface-2, #f1f5f6));
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .welcome-section::after {
+    width: 280px;
+    height: 280px;
+    top: -128px;
+    right: -84px;
+    background: radial-gradient(circle, transparent 49%, var(--ss-dashboard-accent-soft) 50% 60%, transparent 61%);
+    opacity: .95;
+}
+body.ss-dashboard-cards .portal-action.is-primary {
+    background: linear-gradient(135deg, var(--ss-dashboard-accent), color-mix(in srgb, var(--ss-dashboard-accent) 78%, var(--text, #173344)));
+    border-color: var(--ss-dashboard-accent);
+    color: var(--on-accent, #fff);   /* TRAP: not --ss-on-accent - white on the dark-mode accent (see the .portal-layout rule) */
+}
+body.ss-dashboard-cards .portal-action.is-primary .portal-action-icon {
+    color: var(--ss-dashboard-accent);
+}
+body.ss-dashboard-cards .portal-action:not(.is-primary) .portal-action-icon {
+    background: var(--ss-dashboard-accent-soft);
+    color: var(--ss-dashboard-accent);
+}
+body.ss-dashboard-cards .portal-section {
+    border-color: color-mix(in srgb, var(--ss-dashboard-accent) 13%, var(--border, #dce4e8));
+    box-shadow: var(--shadow-2);
+}
+body.ss-dashboard-cards .section-header {
+    background: linear-gradient(108deg, var(--ss-dashboard-accent-soft), var(--surface, #fff) 70%);
+    border-bottom: 1px solid color-mix(in srgb, var(--ss-dashboard-accent) 18%, var(--border, #dce4e8));
+}
+body.ss-dashboard-cards .dashboard-ticket-overview .section-header {
+    border-bottom-color: color-mix(in srgb, var(--ss-dashboard-accent) 25%, var(--border, #dce4e8));
+}
+body.ss-dashboard-cards .section-link,
+body.ss-dashboard-cards .ticket-link,
+body.ss-dashboard-cards .request-show-more {
+    color: var(--ss-dashboard-accent);
+}
+body.ss-dashboard-cards .resolution-donut {
+    background: conic-gradient(var(--ss-dashboard-accent) 0 var(--resolved-pct, 0%), var(--surface-3, #e9eff3) var(--resolved-pct, 0%) 100%);
+}
+body.ss-dashboard-cards .resolution-donut-center {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ss-dashboard-accent) 10%, transparent);
+}
+body.ss-dashboard-cards .dashboard-ticket-table tbody tr:hover,
+body.ss-dashboard-cards .req-table tbody tr:hover {
+    background: var(--ss-dashboard-accent-soft);
+}
+body.ss-dashboard-cards .article-card {
+    border-color: color-mix(in srgb, var(--ss-dashboard-accent) 16%, var(--border, #dce4e8));
+    background: linear-gradient(132deg, var(--ss-dashboard-accent-soft), var(--surface, #fff) 75%);
+}
+body.ss-dashboard-cards .article-card:hover {
+    border-color: var(--ss-dashboard-accent);
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--ss-dashboard-accent) 14%, transparent);
+}
+
+/* Cards dashboard section controls share one header button treatment. */
+body.ss-dashboard-cards .portal-section > .section-header { margin-bottom: 0; }
+body.ss-dashboard-cards .section-header .dashboard-more,
+body.ss-dashboard-cards .dashboard-popular .section-header .section-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: var(--space-2, 8px) var(--space-3, 12px);
+    border: 1px solid color-mix(in srgb, var(--ss-dashboard-accent) 22%, var(--border, #dce4e8));
+    border-radius: var(--radius-md, 8px);
+    background: var(--ss-dashboard-accent-soft);
+    color: var(--ss-dashboard-accent);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+body.ss-dashboard-cards .section-header .dashboard-more[hidden] { display: none; }
+body.ss-dashboard-cards .section-header .dashboard-more:hover,
+body.ss-dashboard-cards .dashboard-popular .section-header .section-link:hover {
+    background: color-mix(in srgb, var(--ss-dashboard-accent) 16%, var(--surface, #fff));
+    text-decoration: none;
+}
+
 /* ══ Incidents on the status panel (discussion #99) ════════════════════════
    Shown only when an administrator has switched this on AND somebody has
    written an external update, so most portals never render any of it. */
@@ -1141,3 +1549,99 @@ body.portal-app .portal-layout { padding: 0; max-width: none; margin: 0; }
 }
 /* GH #474: a picture in a Help Centre article opens enlarged (assets/js/article-pictures.js). */
 .kb-pictures-zoomable img { cursor: zoom-in; }
+
+/* Stack the Cards dashboard explicitly on narrow screens. Each column must
+   stretch to the available width before the shared mobile table rules apply. */
+@media (max-width: 900px) {
+    body.ss-dashboard-cards .pd-col,
+    body.ss-dashboard-cards .pd-col > .portal-section {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+}
+
+/* Mobile Cards use a feed. Remove the desktop table cell padding so each
+   ticket's reference, subject and metadata sit together. */
+@media (max-width: 768px) {
+    body.ss-dashboard-cards .pd-col .portal-section .ticket-table tbody td {
+        padding: 0;
+    }
+    body.ss-dashboard-cards .pd-col .portal-section .ticket-table tbody tr {
+        box-sizing: border-box;
+        padding: var(--space-3, 12px) var(--space-4, 16px);
+        margin: 0;
+        border: 0;
+        border-bottom: 1px solid var(--border, #e5e7eb);
+    }
+    body.ss-dashboard-cards .pd-col .portal-section .ticket-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+    body.ss-dashboard-cards .dashboard-ticket-table tbody td:nth-child(2) {
+        margin-bottom: var(--space-1, 4px);
+    }
+}
+
+/* ── Block heights (portal designer, GH #604) ──────────────────────────────
+   A block with a fixed height is drawn in .pd-h: the panel fills it, its heading
+   stays put and the rest scrolls. Automatic (the default) adds no frame at all. */
+.pd-h > .portal-section { display: flex; flex-direction: column; height: 100%; }
+.pd-h > .portal-section > :not(.section-header) { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.pd-h > .portal-section > [hidden] { display: none; }
+.pd-h-small  { height: 240px; }
+.pd-h-medium { height: 360px; }
+.pd-h-tall   { height: 520px; }
+.pd-h-xtall  { height: 720px; }
+/* A block that is hidden until it has something to show (Your requests, Training) takes
+   its frame with it - otherwise a sized frame would leave an empty gap. */
+.pd-h:has(> .portal-section[style*="display:none"], > .portal-section[style*="display: none"]) { display: none; }
+/* Fill the column (GH #604): the block stretches so its column ends level with the
+   tallest column in its section - no ragged gaps under shorter columns. The section
+   stretches its columns, a column holding a filler becomes a flex stack, and the
+   filler takes the rest. On a phone there are no neighbours, so it is Automatic. */
+.pd-section:has(.pd-h-fill) { align-items: stretch; }
+.pd-col:has(> .pd-h-fill) { display: flex; flex-direction: column; }
+/* TRAP: the Cards look makes every column a grid (body.ss-dashboard-cards .pd-col), which
+   outranks .pd-col:has() and would keep the filler at its own height - so the flex stack
+   is restated at the Cards look's weight. */
+body.ss-dashboard-cards .pd-col:has(> .pd-h-fill) { display: flex; flex-direction: column; gap: var(--space-5, 20px); }
+/* In that stack the Cards look's centred action buttons would shrink to their content. */
+body.ss-dashboard-cards .pd-col:has(> .pd-h-fill) > * { align-self: stretch; }
+.pd-h-fill { flex: 1 1 auto; min-height: 0; }
+@media (max-width: 900px) {
+    .pd-h-fill { flex: none; }
+    .pd-h-fill > .portal-section { height: auto; }
+}
+
+/* ── Ticket counts as tiles (portal designer, GH #604 - the mockup's row) ──
+   A label in small capitals, the number large, a line under it; the status tickets
+   start in is tinted while it has any. Theme tokens only, so dark mode and every
+   colour scheme follow. */
+.summary-cards.ss-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3, 12px); }
+.ss-tile {
+    padding: var(--space-4, 16px) var(--space-4, 16px) var(--space-3, 12px);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 8px);
+    min-width: 0;
+}
+.ss-tile.is-hot { background: color-mix(in srgb, var(--ss-accent, var(--accent)) 9%, var(--surface)); border-color: color-mix(in srgb, var(--ss-accent, var(--accent)) 30%, var(--border)); }
+.ss-tile-label { font-size: var(--font-size-xs, 11px); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-tile-value { font-size: var(--font-size-4xl, 24px); font-weight: 600; line-height: 1.2; color: var(--text); margin-top: var(--space-2, 8px); }
+.ss-tile.is-hot .ss-tile-value { color: var(--ss-accent-hover, var(--accent-hover)); }
+.ss-tile-sub { font-size: var(--font-size-sm, 12px); color: var(--text-muted); margin-top: var(--space-1, 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .summary-cards.ss-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Discussion #599: the home page's Links block - small tiles, each a link IT shares (System -> Links). */
+/* The band's padding plus each item's own 8px puts the tiles in line with the heading
+   (20px in) and leaves the same 28px below as the header's 20px margin + 8px above. A
+   full-width section keeps its widgets' own margins (the TRAP on .pd-section above), so
+   the block brings the page's 22px stack itself; the Cards look spaces its sections and
+   has no header margin, so it gets the padding on top instead. */
+.dl-band { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-2, 8px); padding: 0 var(--space-3, 12px) var(--space-5, 20px); }
+.pd-one .dashboard-links { margin-bottom: var(--pd-stack, 22px); }
+body.ss-dashboard-cards .pd-one .dashboard-links { margin-bottom: 0; }
+body.ss-dashboard-cards .dl-band { padding-top: var(--space-3, 12px); }
+.dl-band-item { display: flex; align-items: center; gap: var(--space-2, 8px); padding: var(--space-2, 8px); border-radius: var(--radius-lg, 8px); text-decoration: none; color: var(--text, #333); min-width: 0; }
+.dl-band-item:hover { background: var(--surface-hover, #f3f4f6); }
+.dl-band-tile { flex: 0 0 auto; width: 32px; height: 32px; border-radius: var(--radius-md, 6px); display: flex; align-items: center; justify-content: center; color: var(--on-accent, #fff); font-weight: 700; font-size: var(--font-size-md, 13px); }
+.dl-band-tile svg { width: 18px; height: 18px; }
+.dl-band-name { font-size: var(--font-size-md, 13px); font-weight: 500; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

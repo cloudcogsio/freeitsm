@@ -102,6 +102,8 @@ return [
         'access' => 'Akses',
         'purchase_orders' => 'Pesanan pembelian',
         'logistics' => 'Logistik',
+        'news' => 'Berita',
+        'major_incidents' => 'Insiden besar',
         'knowledge' => 'Pengetahuan',
         'assets' => 'Aset',
         'tasks' => 'Tugas',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Pemberitahuan',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontrak akan berakhir dalam 30 hari',
         'notices' => '<span class="wt-attention-bold">{count}</span> periode pemberitahuan sudah mendekat',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrak memerlukan keputusan perpanjangan sebelum tenggat pemberitahuan',
         'all_clear' => 'Tidak ada kontrak yang memerlukan perhatian',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Pengeluaran bulan ini: {amount}',
         'all_clear' => 'Tidak ada yang menunggu',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Aktif sekarang',
+        'metric_missing' => 'Peran yang perlu diisi',
+        'metric_ended' => 'Berakhir dalam 30 hari',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> insiden besar aktif dengan peran wajib yang belum dipegang siapa pun',
+        'active' => '<span class="wt-attention-bold">{count}</span> insiden besar aktif sekarang',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> peninjauan pasca-insiden melewati tanggal jatuh tempo',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> sinyal yang menyarankan insiden besar',
+        'all_clear' => 'Tidak ada insiden besar yang aktif',
+    ],
     'logistics' => [
         'metric_exception' => 'Pengecualian',
         'metric_overdue' => 'Terlambat',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> pengiriman menunggu orangnya mengonfirmasi penerimaan',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> pengiriman dalam perjalanan',
         'all_clear' => 'Tidak ada yang perlu ditindaklanjuti',
+    ],
+    'news' => [
+        'metric_overdue' => 'Terlambat',
+        'metric_outstanding' => 'Belum konfirmasi',
+        'metric_live' => 'Tayang',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> berita terjadwal untuk tayang',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> draf belum diterbitkan',
+        'all_clear' => 'Tidak ada konfirmasi yang belum masuk',
     ],
     'domains' => [
         'metric_30d' => '30 hari',

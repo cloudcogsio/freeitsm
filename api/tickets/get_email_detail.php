@@ -167,13 +167,26 @@ try {
     $dial = phoneDialTemplate($conn);
     // GH #311: shown as its full path - the reading pane loads the other choices when asked.
     $email['location_id']   = $email['location_id'] !== null ? (int)$email['location_id'] : null;
-    $email['location_path'] = recordLocationPath($conn, $email['location_id']);
+    $email['location_path'] = recordLocationPath($conn, $email['location_id'], $email['tenant_id'] !== null ? (int)$email['tenant_id'] : null);
     $email['requester_dial'] = [];
     foreach (['requester_phone', 'requester_mobile'] as $col) {
         $href = phoneDialHref($dial, $email[$col] ?? null);
         if ($href !== '') $email['requester_dial'][] = ['number' => (string)$email[$col], 'href' => $href];
     }
     unset($email['requester_phone'], $email['requester_mobile']);
+    // Discussion #545: the requester's photo (app-root relative, small) when photos are shown,
+    // they have one and this analyst may see them - null otherwise, and the pane draws none.
+    $email['requester_photo'] = null;
+    try {
+        require_once '../../includes/person_photos.php';
+        $reqId = (int)($email['user_id'] ?? 0);
+        if ($reqId > 0 && personPhotosReady($conn)) {
+            $pv = personPhotoVersions($conn, 'user', [$reqId]);
+            if (isset($pv[$reqId]) && personPhotoCanSee($conn, (int)$_SESSION['analyst_id'], 'user', $reqId)) {
+                $email['requester_photo'] = personPhotoUrl('user', $reqId, 32, $pv[$reqId]);
+            }
+        }
+    } catch (Throwable $e) { $email['requester_photo'] = null; }
     $email['is_read'] = (bool)$email['is_read'];
     $email['has_attachments'] = (bool)$email['has_attachments'];
     $email['first_time_fix'] = $email['first_time_fix'] === null ? null : (bool)$email['first_time_fix'];

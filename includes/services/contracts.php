@@ -31,6 +31,7 @@ require_once __DIR__ . '/../record_locations.php';     // GH #311: the site it c
 require_once __DIR__ . '/../tenancy.php';   // GH #307: tenancyColumnExists() for suppliers.ticket_email
 require_once __DIR__ . '/../search/records.php';   // Global Search: keep each contract's corpus row current
 require_once __DIR__ . '/../contracts/data_protection.php';   // GH #569: DPA, TOMs, third-country transfers
+require_once __DIR__ . '/../contracts/notice.php';   // GH #570: the term and the worked-out notice date
 
 class ContractsService
 {
@@ -46,6 +47,7 @@ class ContractsService
     public static function saveContract(PDO $conn, ActorContext $ctx, array $in): array
     {
         contractDpCheck($in);   // GH #569: before anything is written
+        contractNoticeCheck($in);   // GH #570
         if (!empty($in['id'])) {
             $id      = (int)$in['id'];
             $current = self::loadRow($conn, 'contracts', $id, 'Contract not found.');
@@ -78,6 +80,7 @@ class ContractsService
             self::writeCostCentre($conn, $id, $ccId);
             if ($locSet) self::writeLocation($conn, $id, $locId);
             contractDpWriteContract($conn, $id, $in);   // GH #569
+            contractNoticeWrite($conn, $id, $in);   // GH #570: the term, and the worked-out notice date
             searchIndexRecordSafe($conn, SEARCH_SOURCE_CONTRACT, $id);   // Global Search; never fails the save
             WorkflowEngine::dispatch('contract.updated', ['contract' => ['id' => $id, 'title' => $f['title'] ?? null, 'status_id' => $f['contract_status_id'] ?? null, 'supplier_id' => $f['supplier_id'] ?? null] + self::partyPayload($party) + self::dpPayload($conn, $id)]);
             return ['id' => $id, 'created' => false];
@@ -106,6 +109,7 @@ class ContractsService
         self::writeCostCentre($conn, $newId, $ccId);
         if ($locSet) self::writeLocation($conn, $newId, $locId);
         contractDpWriteContract($conn, $newId, $in);   // GH #569
+        contractNoticeWrite($conn, $newId, $in);   // GH #570
         searchIndexRecordSafe($conn, SEARCH_SOURCE_CONTRACT, $newId);
         WorkflowEngine::dispatch('contract.created', ['contract' => ['id' => $newId, 'title' => $f['title'] ?? null, 'status_id' => $f['contract_status_id'] ?? null, 'supplier_id' => $f['supplier_id'] ?? null] + self::partyPayload($party) + self::dpPayload($conn, $newId)]);
         return ['id' => $newId, 'created' => true];
@@ -137,7 +141,9 @@ class ContractsService
             $conn->prepare("DELETE FROM contract_term_values WHERE contract_id = ?")->execute([$id]);
             // GH #577: software_licences too - Database Verification adds the column but no
             // foreign key, so an upgraded install has nothing else to clear it.
-            foreach (['tasks', 'calendar_events', 'rfps', 'software_licences'] as $t) {
+            // #615: purchase_orders too - its contract_id has no foreign key, so a deleted contract
+            // would leave a purchase order pointing at nothing.
+            foreach (['tasks', 'calendar_events', 'rfps', 'software_licences', 'purchase_orders'] as $t) {
                 try {
                     $conn->prepare("UPDATE `$t` SET contract_id = NULL WHERE contract_id = ?")->execute([$id]);
                 } catch (Exception) { /* table absent on a minimal install */ }
@@ -148,6 +154,9 @@ class ContractsService
             if ($conn->inTransaction()) $conn->rollBack();
             throw $e;
         }
+        // #615: its documents stay in the document library - only their link to this contract goes.
+        require_once __DIR__ . '/../documents.php';
+        documentsDetachParent($conn, 'contract', $id);
         searchUnindexRecordSafe($conn, SEARCH_SOURCE_CONTRACT, $id);
         WorkflowEngine::dispatch('contract.deleted', ['contract' => ['id' => $id, 'title' => $row['title'] ?? null, 'status_id' => isset($row['contract_status_id']) ? (int)$row['contract_status_id'] : null, 'supplier_id' => isset($row['supplier_id']) ? (int)$row['supplier_id'] : null,
             'party_type' => $row['party_type'] ?? 'supplier',
@@ -671,15 +680,27 @@ class ContractsService
             $f['notice_period_days'] = max(0, (int)$get('notice_period_days'));
         }
 
+        $value = $get('contract_value');
         $f['contract_value'] = null;
-        if ($get('contract_value') !== null && $get('contract_value') !== '') {
-            if (!is_numeric($get('contract_value'))) {
-                throw new ServiceError('validation', 'invalid_field', "'contract_value' must be a number.");
-            }
-            $f['contract_value'] = (string)round((float)$get('contract_value'), 2);
+        if ($value !== null && $value !== '' && !is_numeric($value)) {
+            throw new ServiceError('validation', 'invalid_field', "'contract_value' must be a number.");
         }
         // Optional; when given, a currency FreeITSM recognises (includes/money.php, GH #189).
         $f['currency'] = moneyServiceCurrency($get('currency'));
+        if ($value !== null && $value !== '') {
+            // Store at the currency's own precision: JPY 0, GBP 2, KWD 3. The viewer's
+            // Money format may round further for display, but saving must not silently
+            // truncate a three-decimal currency to two. Blank currency keeps the old 2dp.
+            $decimals = $f['currency'] !== null ? Money::registry()[$f['currency']][2] : 2;
+            try {
+                // DECIMAL(19,3) holds 16 integer digits. String input stays exact;
+                // JSON int/float input is accepted without a second float cast.
+                $f['contract_value'] = Money::roundDecimal($value, $decimals, 16);
+            } catch (InvalidArgumentException $e) {
+                // roundDecimal()'s messages are static and contain no input text.
+                throw new ServiceError('validation', 'invalid_field', "'contract_value' " . $e->getMessage());
+            }
+        }
 
         $f['cost_centre']  = ($v = trim((string)$get('cost_centre', ''))) !== '' ? $v : null;
         $f['dms_link']     = ($v = trim((string)$get('dms_link', ''))) !== '' ? $v : null;

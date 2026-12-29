@@ -34,6 +34,8 @@
     }
 
     var MODULES = Array.isArray(window.CP_MODULES) ? window.CP_MODULES : [];
+    // Discussion #599: the launcher's Links (System -> Links) this analyst sees - [{ name, url, icon, desc, group }].
+    var LINKS = Array.isArray(window.CP_LINKS) ? window.CP_LINKS : [];
 
     // Generic icons for the search-result types (modules carry their own).
     var ICONS = {
@@ -66,6 +68,10 @@
     ICONS.purchase_order = '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><line x1="9" y1="7" x2="15" y2="7"></line><polyline points="9 13 11 15 15 11"></polyline>';
     // Logistics (#554): a parcel (the van is already Suppliers').
     ICONS.shipment = '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line>';
+    // News (wiki News-Design): a newspaper.
+    ICONS.news_story = '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><line x1="18" y1="14" x2="10" y2="14"></line><line x1="15" y1="18" x2="10" y2="18"></line><rect x="10" y="6" width="8" height="4"></rect>';
+    // Major incidents: the module's own siren.
+    ICONS.major_incident = '<path d="M7 18v-6a5 5 0 0 1 10 0v6"></path><path d="M5 21a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1z"></path><path d="M21 12h1"></path><path d="M18.5 4.5 18 5"></path><path d="M2 12h1"></path><path d="M12 2v1"></path><path d="m4.93 4.93.71.71"></path>';
     // Projects (3.2.0): the staggered bars of its module tile.
     ICONS.project = '<rect x="3" y="4" width="10" height="4" rx="1"></rect><rect x="7" y="10" width="11" height="4" rx="1"></rect><rect x="11" y="16" width="10" height="4" rx="1"></rect>';
     // Built lazily: the palette is constructed on first open, by which point
@@ -85,6 +91,8 @@
             supplier_contact: cp('type_supplier_contact', 'Supplier contact'),
             purchase_order:   cp('type_purchase_order', 'Purchase order'),
             shipment:         cp('type_shipment', 'Shipment'),
+            news_story:       cp('type_news_story', 'News story'),
+            major_incident:   cp('type_major_incident', 'Major incident'),
             ci:               cp('type_ci', 'Config item'),
             asset:            cp('type_asset', 'Asset'),
             ticket_content:   cp('type_ticket', 'Ticket'),
@@ -199,6 +207,32 @@
             .map(function (x) { return x.m; });
     }
 
+    /**
+     * The launcher links whose name matches the query, prefix matches first - none until something is
+     * typed, so a long list of links never pushes the modules and actions out of an empty palette.
+     */
+    function matchedLinks(q) {
+        if (!q) return [];
+        // Every typed word somewhere in the name ("pass vault" finds "Password Vault"); the whole
+        // query as a prefix or substring still ranks first.
+        var words = q.split(/\s+/).filter(Boolean);
+        return LINKS
+            .map(function (l) {
+                // Discussion #599: the description and the group are searched too.
+                var n = (l.name + ' ' + (l.desc || '') + ' ' + (l.group || '')).toLowerCase();
+                var all = words.every(function (w) { return n.indexOf(w) !== -1; });
+                return { l: l, s: all ? Math.max(score(l.name, q), 0) : -1 };
+            })
+            .filter(function (x) { return x.s >= 0; })
+            .sort(function (a, b) { return b.s - a.s; })
+            .map(function (x) { return x.l; });
+    }
+
+    /** The address's host, shown under a link's name - "vault.example.com", not the whole URL. */
+    function linkHost(url) {
+        try { return new URL(url).host; } catch (e) { return url; }
+    }
+
     /** The quick actions whose label or keywords match the query; all of them when the query is empty. */
     function matchedCommands(q) {
         if (!q) return COMMANDS.slice();
@@ -226,6 +260,20 @@
             });
         }
 
+        // Discussion #599: links open in a new tab, as they do from the launcher (the server only
+        // ever sends http/https addresses - appLinkUrlOk()).
+        var links = matchedLinks(q);
+        if (links.length) {
+            html += '<div class="cmdp-group-label">' + esc(cp('links', 'Links')) + '</div>';
+            links.forEach(function (l) {
+                var idx = pending.length;
+                html += row(idx,
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (l.icon || '') + '</svg>',
+                    esc(l.name), esc(l.desc || linkHost(l.url)), l.group ? esc(l.group) : '');
+                pending.push(function () { close(); window.open(l.url, '_blank', 'noopener,noreferrer'); });
+            });
+        }
+
         var cmds = matchedCommands(q);
         if (cmds.length) {
             html += '<div class="cmdp-group-label">Actions</div>';
@@ -249,7 +297,7 @@
             // be returning results perfectly and the palette will show nothing,
             // with no error anywhere — which is exactly what happened when
             // documents were added server-side (#76).
-            ['ticket', 'change', 'problem', 'knowledge', 'person', 'company', 'supplier', 'supplier_contact', 'contract', 'purchase_order', 'shipment', 'domain', 'project', 'asset', 'ci', 'document', 'ticket_content', 'article_content', 'document_content'].forEach(function (type) {
+            ['ticket', 'change', 'problem', 'knowledge', 'person', 'company', 'supplier', 'supplier_contact', 'contract', 'purchase_order', 'shipment', 'news_story', 'major_incident', 'domain', 'project', 'asset', 'ci', 'document', 'ticket_content', 'article_content', 'document_content'].forEach(function (type) {
                 var group = serverResults.filter(function (r) { return r.type === type; });
                 if (!group.length) return;
                 html += '<div class="cmdp-group-label">' + esc(pluralType(type)) + '</div>';
@@ -343,6 +391,8 @@
             supplier_contact: cp('group_supplier_contact', 'Supplier contacts'),
             purchase_order: cp('group_purchase_order', 'Purchase orders'),
             shipment: cp('group_shipment', 'Shipments'),
+            news_story: cp('group_news_story', 'News'),
+            major_incident: cp('group_major_incident', 'Major incidents'),
             asset: cp('group_asset', 'Assets'),
             ci: cp('group_ci', 'Configuration items'),
             document: cp('group_document', 'Documents'),

@@ -141,6 +141,8 @@ return [
         // adopt | flag — see the note in freeitsm.sql: adopting stops their
         // local portal password working, which is why it is a choice.
         'sync_on_conflict'       => 'VARCHAR(20) NOT NULL DEFAULT \'adopt\'',
+        // Discussion #545: bring photos across with the import. includes/person_photos.php.
+        'import_photos'          => 'TINYINT(1) NOT NULL DEFAULT 0',
         'sync_deactivate_after'  => 'INT NOT NULL DEFAULT 3',
         // The sanity brake. A run finding this many percent fewer people than
         // the last good one stops and changes nothing.
@@ -1175,6 +1177,11 @@ return [
         'note_text'         => 'LONGTEXT NOT NULL',
         'is_internal'       => 'TINYINT(1) NULL DEFAULT 1',
         'created_datetime'  => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP',
+        // GH #626: edited / deleted - who and when. includes/ticket_entries.php.
+        'edited_datetime'        => 'DATETIME NULL',
+        'edited_by_analyst_id'   => 'INT NULL',
+        'deleted_datetime'       => 'DATETIME NULL',
+        'deleted_by_analyst_id'  => 'INT NULL',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
 
@@ -1646,6 +1653,11 @@ return [
         // For channel messages: the messaging_channels row (which provider/number to
         // reply from). NULL for email.
         'channel_id'              => 'INT NULL',
+        // GH #626: a sent reply edited / deleted on the ticket - who and when. includes/ticket_entries.php.
+        'edited_datetime'         => 'DATETIME NULL',
+        'edited_by_analyst_id'    => 'INT NULL',
+        'deleted_datetime'        => 'DATETIME NULL',
+        'deleted_by_analyst_id'   => 'INT NULL',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
     ],
 
@@ -1884,7 +1896,9 @@ return [
     // place that can honestly claim to have recorded every access.
     'document_access_log' => [
         'id'                => 'INT NOT NULL AUTO_INCREMENT',
-        'document_id'       => 'INT NOT NULL',
+        // #627: NULL for a ticket message's file - email_attachment_id says which (db_verify relaxes old installs).
+        'document_id'       => 'INT NULL',
+        'email_attachment_id' => 'INT NULL',
         'analyst_id'        => 'INT NULL',
         'action'            => "VARCHAR(12) NOT NULL DEFAULT 'download'",
         'ip_address'        => 'VARCHAR(45) NULL',
@@ -3663,6 +3677,287 @@ return [
     // RCA, a workaround and a known-error flag, and links to the incidents it explains
     // (problem_tickets) and the change that fixes it (via change_relations). Company-
     // scoped via tenant_id like tickets (NULL = Default), invisible at N=1.
+    // Major incidents (wiki Major-Incidents-Design) - a module on top of a ticket; see freeitsm.sql.
+    'major_incidents' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'         => 'INT NULL',
+        'ticket_id'         => 'INT NOT NULL',
+        'status'            => "VARCHAR(12) NOT NULL DEFAULT 'active'",
+        'summary'           => 'VARCHAR(1000) NULL',
+        'bridge_url'        => 'VARCHAR(500) NULL',
+        'declared_by'       => 'INT NULL',
+        'declared_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'resolved_by'       => 'INT NULL',
+        'resolved_datetime' => 'DATETIME NULL',
+        'stood_down_reason' => 'VARCHAR(1000) NULL',
+        // Stage 3, communication
+        'status_incident_id'       => 'INT NULL',
+        'warroom_channel_id'       => 'INT NULL',
+        'update_every_minutes'     => 'INT NULL',
+        'last_comms_datetime'      => 'DATETIME NULL',
+        'update_due_told_datetime' => 'DATETIME NULL',
+        'stakeholder_emails'       => 'VARCHAR(2000) NULL',
+        // Stage 5, playbooks
+        'playbook_id'              => 'INT NULL',
+        'stage_id'                 => 'INT NULL',
+        'stage_datetime'           => 'DATETIME NULL',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_criteria' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(150) NOT NULL',
+        'description'   => 'VARCHAR(500) NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_criteria_met' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id' => 'INT NOT NULL',
+        'criterion_id'      => 'INT NULL',
+        'name'              => 'VARCHAR(150) NOT NULL',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_roles' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(100) NOT NULL',
+        'description'   => 'VARCHAR(500) NULL',
+        'is_manager'    => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_required'   => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'gets_update_reminders' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_role_holders' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id' => 'INT NOT NULL',
+        'role_id'           => 'INT NOT NULL',
+        'analyst_id'        => 'INT NOT NULL',
+        'assigned_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_events' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id' => 'INT NOT NULL',
+        'event'             => 'VARCHAR(30) NOT NULL',
+        'analyst_id'        => 'INT NULL',
+        'detail'            => 'VARCHAR(1000) NULL',
+        'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_comms' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id' => 'INT NOT NULL',
+        'message'           => 'TEXT NOT NULL',
+        'audiences'         => "VARCHAR(100) NOT NULL DEFAULT ''",
+        'wording'           => 'TEXT NULL',
+        'results'           => 'VARCHAR(2000) NULL',
+        'sent_by'           => 'INT NULL',
+        'sent_datetime'     => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // Stage 4: the post-incident review
+    'major_incident_review_questions' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'question'      => 'VARCHAR(300) NOT NULL',
+        'hint'          => 'VARCHAR(500) NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_reviews' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id'  => 'INT NOT NULL',
+        'status'             => "VARCHAR(12) NOT NULL DEFAULT 'open'",
+        'owner_analyst_id'   => 'INT NULL',
+        'due_date'           => 'DATE NULL',
+        'root_cause_known'   => 'TINYINT(1) NULL',
+        'root_cause'         => 'TEXT NULL',
+        'problem_id'         => 'INT NULL',
+        'created_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'completed_by'       => 'INT NULL',
+        'completed_datetime' => 'DATETIME NULL',
+        'is_demo'            => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_review_answers' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'review_id'     => 'INT NOT NULL',
+        'question_id'   => 'INT NULL',
+        'question'      => 'VARCHAR(300) NOT NULL',
+        'hint'          => 'VARCHAR(500) NULL',
+        'answer'        => 'TEXT NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_review_actions' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'review_id'        => 'INT NOT NULL',
+        'task_id'          => 'INT NOT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // Stage 5: playbooks
+    'major_incident_playbooks' => [
+        'id'                     => 'INT NOT NULL AUTO_INCREMENT',
+        'name'                   => 'VARCHAR(150) NOT NULL',
+        'description'            => 'VARCHAR(1000) NULL',
+        'is_default'             => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'is_active'              => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'display_order'          => 'INT NOT NULL DEFAULT 0',
+        'on_declare_channel'     => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'on_declare_status'      => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'on_declare_priority_id' => 'INT NULL',
+        'update_every_minutes'   => 'INT NULL',
+        'children_on_resolve'    => 'VARCHAR(10) NULL',
+        'review_mode'            => 'VARCHAR(10) NULL',
+        'review_due_days'        => 'INT NULL',
+        'is_demo'                => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_playbook_stages' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'playbook_id'   => 'INT NOT NULL',
+        'name'          => 'VARCHAR(100) NOT NULL',
+        'description'   => 'VARCHAR(500) NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_stage_items' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'stage_id'      => 'INT NOT NULL',
+        'item'          => 'VARCHAR(300) NOT NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // Stage 6: signals
+    'portal_designs' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'        => 'INT NOT NULL DEFAULT 0',
+        'look'             => "VARCHAR(20) NOT NULL DEFAULT 'classic'",
+        'template'         => "VARCHAR(20) NOT NULL DEFAULT ''",
+        'style'            => 'TEXT NULL',
+        'menu'             => 'TEXT NULL',
+        'updated_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NULL',
+    ],
+    'portal_design_sections' => [
+        'id'         => 'INT NOT NULL AUTO_INCREMENT',
+        'design_id'  => 'INT NOT NULL',
+        'sort_order' => 'INT NOT NULL DEFAULT 0',
+        'layout'     => "VARCHAR(20) NOT NULL DEFAULT 'one'",
+    ],
+    'portal_design_widgets' => [
+        'id'         => 'INT NOT NULL AUTO_INCREMENT',
+        'section_id' => 'INT NOT NULL',
+        'col'        => 'TINYINT NOT NULL DEFAULT 0',
+        'sort_order' => 'INT NOT NULL DEFAULT 0',
+        'widget'     => 'VARCHAR(40) NOT NULL',
+        'title'      => 'VARCHAR(60) NULL',
+        'options'    => 'TEXT NULL',
+    ],
+    'major_incident_suggestions' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'signal_type'        => 'VARCHAR(20) NOT NULL',
+        'status'             => "VARCHAR(10) NOT NULL DEFAULT 'open'",
+        'ticket_id'          => 'INT NULL',
+        'status_incident_id' => 'INT NULL',
+        'cmdb_object_id'     => 'INT NULL',
+        'ticket_count'       => 'INT NULL',
+        'detail'             => 'VARCHAR(500) NULL',
+        'created_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'decided_by'         => 'INT NULL',
+        'decided_datetime'   => 'DATETIME NULL',
+        'major_incident_id'  => 'INT NULL',
+        'is_demo'            => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'major_incident_stage_checks' => [
+        'id'                => 'INT NOT NULL AUTO_INCREMENT',
+        'major_incident_id' => 'INT NOT NULL',
+        'item_id'           => 'INT NULL',
+        'stage_id'          => 'INT NULL',
+        'item'              => 'VARCHAR(300) NOT NULL',
+        'done_by'           => 'INT NULL',
+        'done_datetime'     => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    // News (wiki News-Design, stage 1) - see database/freeitsm.sql for what each column means.
+    'news_topics' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(60) NOT NULL',
+        'colour'        => "VARCHAR(7) NOT NULL DEFAULT '#2563eb'",
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_stories' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'title'              => 'VARCHAR(200) NOT NULL',
+        'summary'            => 'VARCHAR(500) NULL',
+        'topic_id'           => 'INT NULL',
+        'status'             => "VARCHAR(12) NOT NULL DEFAULT 'draft'",
+        'publish_at'         => 'DATETIME NULL',
+        'expire_at'          => 'DATETIME NULL',
+        'published_datetime' => 'DATETIME NULL',
+        'is_everyone'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_pinned'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'confirm_required'   => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'confirm_by'         => 'DATE NULL',
+        'template_id'        => 'INT NULL',
+        'created_by'         => 'INT NULL',
+        'created_datetime'   => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_by'         => 'INT NULL',
+        'updated_datetime'   => 'DATETIME NULL',
+        'published_by'       => 'INT NULL',
+        'is_demo'            => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_blocks' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'story_id'      => 'INT NOT NULL',
+        'block_type'    => 'VARCHAR(20) NOT NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'content'       => 'MEDIUMTEXT NOT NULL',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_audiences' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'story_id'      => 'INT NOT NULL',
+        'audience_type' => 'VARCHAR(10) NOT NULL',
+        'audience_id'   => 'INT NOT NULL',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_reads' => [
+        'id'                 => 'INT NOT NULL AUTO_INCREMENT',
+        'story_id'           => 'INT NOT NULL',
+        'user_id'            => 'INT NOT NULL',
+        'read_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'confirmed_datetime' => 'DATETIME NULL',
+        'is_demo'            => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_templates' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'name'          => 'VARCHAR(100) NOT NULL',
+        'description'   => 'VARCHAR(300) NULL',
+        'builtin_key'   => 'VARCHAR(30) NULL',
+        'blocks'        => 'MEDIUMTEXT NOT NULL',
+        'options'       => 'TEXT NULL',
+        'display_order' => 'INT NOT NULL DEFAULT 0',
+        'is_active'     => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'is_demo'       => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
+    'news_images' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'story_id'         => 'INT NULL',
+        'stored_name'      => 'VARCHAR(100) NOT NULL',
+        'original_name'    => 'VARCHAR(255) NULL',
+        'mime'             => 'VARCHAR(50) NOT NULL',
+        'size_bytes'       => 'INT NOT NULL DEFAULT 0',
+        'alt_text'         => 'VARCHAR(300) NULL',
+        'uploaded_by'      => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
     'problems' => [
         'id'                  => 'INT NOT NULL AUTO_INCREMENT',
         'tenant_id'           => 'INT NULL',
@@ -5410,6 +5705,16 @@ return [
        🔴 Carried forward by createVersion(), or pressing Save would republish a
        restricted form to every customer. */
     // #598: catalogue items sharing a form (includes/services/catalogue_items.php).
+    // #628: how the portal's request catalogue is grouped (includes/services/catalogue_categories.php).
+    'catalogue_categories' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'sort_order'       => 'INT NOT NULL DEFAULT 0',
+        'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'created_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
     'catalogue_items' => [
         'id'               => 'INT NOT NULL AUTO_INCREMENT',
         'name'             => 'VARCHAR(150) NOT NULL',
@@ -5422,6 +5727,7 @@ return [
         'fill_field_label' => 'VARCHAR(255) NULL',
         'is_active'        => 'TINYINT(1) NOT NULL DEFAULT 1',
         'sort_order'       => 'INT NOT NULL DEFAULT 0',
+        'category_id'      => 'INT NULL',   // #628
         'created_by'       => 'INT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime' => 'DATETIME NULL',
@@ -5690,6 +5996,9 @@ return [
         'catalogue_image_path'   => 'VARCHAR(100) NULL',   // "<formId>/<32 hex>.<ext>", as upload_image.php writes it
         // #598: once catalogue items use this form, show the form itself too. Carried by createVersion().
         'catalogue_show_with_items' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        // #628: the portal catalogue's section and the card's place in it. Carried by createVersion().
+        'catalogue_category_id'  => 'INT NULL',
+        'catalogue_sort_order'   => 'INT NOT NULL DEFAULT 0',
         // GH #348 slice 3: who the ticket an APPROVED request raises goes to, and its type.
         // NULL = as before (the type rules, nobody assigned). includes/catalogue_card.php.
         'catalogue_ticket_team_id'    => 'INT NULL',
@@ -6071,7 +6380,21 @@ return [
         'contract_end'              => 'DATE NULL',
         'notice_period_days'        => 'INT NULL',
         'notice_date'               => 'DATE NULL',
-        'contract_value'            => 'DECIMAL(18,2) NULL',
+        // GH #570: the term and notice the date is worked out from - includes/contracts/notice.php.
+        // notice_date_override defaults to 1 (as typed), so every existing date stays put.
+        'term_type'                 => 'VARCHAR(8) NULL',
+        'renewal_months'            => 'INT NULL',
+        'notice_amount'             => 'INT NULL',
+        'notice_unit'               => 'VARCHAR(8) NULL',
+        'notice_end_of'             => 'VARCHAR(8) NULL',
+        'notice_date_override'      => 'TINYINT(1) NOT NULL DEFAULT 1',
+        // GH #570 stage 2: the renewal decision and notice sent, each with who and when.
+        'notice_decision'           => 'VARCHAR(12) NULL',
+        'notice_decided_by'         => 'INT NULL',
+        'notice_decided_datetime'   => 'DATETIME NULL',
+        'notice_sent_date'          => 'DATE NULL',
+        'notice_sent_by'            => 'INT NULL',
+        'contract_value'            => 'DECIMAL(19,3) NULL',
         'currency'                  => 'VARCHAR(3) NULL',
         'payment_schedule_id'       => 'INT NULL',
         'cost_centre'               => 'VARCHAR(100) NULL',
@@ -6108,6 +6431,21 @@ return [
         'mechanism'    => 'VARCHAR(12) NULL',     // adequacy | scc | bcr | derogation | other; NULL = not yet
         'link'         => 'VARCHAR(500) NULL',
         'sort_order'   => 'INT NOT NULL DEFAULT 1',
+    ],
+
+    // GH #570: a contract's earlier terms, kept when it rolls forward - see freeitsm.sql.
+    'contract_notice_cycles' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'contract_id'      => 'INT NOT NULL',
+        'contract_end'     => 'DATE NULL',
+        'notice_date'      => 'DATE NULL',
+        'decision'         => 'VARCHAR(12) NULL',
+        'decided_by'       => 'INT NULL',
+        'decided_datetime' => 'DATETIME NULL',
+        'notice_sent_date' => 'DATE NULL',
+        'notice_sent_by'   => 'INT NULL',
+        'new_contract_end' => 'DATE NULL',
+        'rolled_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ],
 
     // RFP Builder (feature of the Contracts module)
@@ -6729,6 +7067,26 @@ return [
         'visible'     => 'TINYINT(1) NOT NULL DEFAULT 1',
         'locked'      => 'TINYINT(1) NOT NULL DEFAULT 0',
         'is_background' => 'TINYINT(1) NOT NULL DEFAULT 0',   // discussion #434: the page's background layer, kept at the bottom
+    ],
+
+    // Discussion #503: maps on the self-service portal (includes/services/network_portal.php)
+    'network_diagram_portal_views' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'map_id'                => 'INT NOT NULL',
+        'name'                  => 'VARCHAR(100) NOT NULL',
+        'is_everyone'           => 'TINYINT(1) NOT NULL DEFAULT 1',
+        'layers'                => 'TEXT NULL',
+        'hover'                 => 'TEXT NULL',
+        'sort'                  => 'INT NOT NULL DEFAULT 0',
+        'created_by_analyst_id' => 'INT NULL',
+        'created_datetime'      => 'DATETIME NULL',
+        'updated_datetime'      => 'DATETIME NULL',
+    ],
+    'network_diagram_portal_audiences' => [
+        'id'            => 'INT NOT NULL AUTO_INCREMENT',
+        'view_id'       => 'INT NOT NULL',
+        'audience_type' => 'VARCHAR(10) NOT NULL',
+        'audience_id'   => 'INT NOT NULL',
     ],
 
     // GH #433: icon libraries imported from icons.diagrams.net (includes/services/network_icons.php)
@@ -7516,6 +7874,8 @@ return [
         'owner_user_id'    => 'INT NULL',   // GH #160 Part B: the owner - a person...
         'owner_group_id'   => 'INT NULL',   // ...or a people group (knowledge_user_groups), never both
         'deputy_user_id'   => 'INT NULL',   // the deputy - a person
+        'billing_name'     => 'VARCHAR(150) NULL',    // GH #614: Bill to on a PO - empty = the parent's
+        'billing_address'  => 'VARCHAR(1000) NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime' => 'DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
         'is_demo'          => 'TINYINT(1) NOT NULL DEFAULT 0',   // set by the demo data importer (#1297)
@@ -8314,9 +8674,54 @@ return [
         'icon'             => 'VARCHAR(30) NULL',
         'colour'           => "VARCHAR(20) NOT NULL DEFAULT 'slate'",
         'position'         => 'INT NOT NULL DEFAULT 0',
+        'group_id'         => 'INT NULL',            // discussion #599
+        'description'      => 'VARCHAR(255) NULL',   // discussion #599
+        'audience'         => "VARCHAR(10) NOT NULL DEFAULT 'analysts'",   // discussion #599: analysts | portal | both
         'created_by'       => 'INT NULL',
         'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'updated_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    // Discussion #599: groups of links, and who on the portal sees a portal link.
+    'app_link_groups' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'        => 'INT NULL',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'position'         => 'INT NOT NULL DEFAULT 0',
+        'created_by'       => 'INT NULL',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'app_link_targets' => [
+        'id'           => 'INT NOT NULL AUTO_INCREMENT',
+        'link_id'      => 'INT NOT NULL',
+        'target_type'  => 'VARCHAR(12) NOT NULL',
+        'target_value' => 'VARCHAR(150) NOT NULL',
+    ],
+    // Discussion #599 stage 2: My links, group editors, and the history of shared links.
+    'app_link_personal' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'analyst_id'       => 'INT NULL',
+        'user_id'          => 'INT NULL',
+        'name'             => 'VARCHAR(100) NOT NULL',
+        'url'              => 'VARCHAR(500) NOT NULL',
+        'colour'           => "VARCHAR(20) NOT NULL DEFAULT 'slate'",
+        'position'         => 'INT NOT NULL DEFAULT 0',
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+    ],
+    'app_link_group_editors' => [
+        'id'         => 'INT NOT NULL AUTO_INCREMENT',
+        'group_id'   => 'INT NOT NULL',
+        'analyst_id' => 'INT NOT NULL',
+    ],
+    'app_link_audit' => [
+        'id'               => 'INT NOT NULL AUTO_INCREMENT',
+        'tenant_id'        => 'INT NULL',
+        'analyst_id'       => 'INT NULL',
+        'action'           => 'VARCHAR(20) NOT NULL',
+        'link_id'          => 'INT NULL',
+        'group_id'         => 'INT NULL',
+        'name'             => "VARCHAR(100) NOT NULL DEFAULT ''",
+        'created_datetime' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
     ],
     'app_link_roles' => [
         'id'      => 'INT NOT NULL AUTO_INCREMENT',
@@ -9009,6 +9414,21 @@ return [
         'verified_by'         => 'INT NULL',
         'verify_detail'       => 'TEXT NULL',
     ],
+    // Discussion #545: one profile photo per person and per analyst - see freeitsm.sql.
+    'person_photos' => [
+        'id'                    => 'INT NOT NULL AUTO_INCREMENT',
+        'owner_type'            => 'VARCHAR(10) NOT NULL',
+        'owner_id'              => 'INT NOT NULL',
+        'photo_96'              => 'MEDIUMBLOB NOT NULL',
+        'photo_32'              => 'BLOB NOT NULL',
+        'mime_type'             => 'VARCHAR(30) NOT NULL DEFAULT \'image/jpeg\'',
+        'source'                => 'VARCHAR(10) NOT NULL',
+        'source_provider_id'    => 'INT NULL',
+        'source_etag'           => 'VARCHAR(100) NULL',
+        'updated_by_analyst_id' => 'INT NULL',
+        'updated_datetime'      => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'is_demo'               => 'TINYINT(1) NOT NULL DEFAULT 0',
+    ],
     // Files offline copies: what is kept on the server as well as in S3 - see freeitsm.sql.
     'files_offline' => [
         'id'                  => 'INT NOT NULL AUTO_INCREMENT',
@@ -9045,6 +9465,7 @@ return [
         'match_rule'        => 'TEXT NULL',
         'ticket_type_id'    => 'INT NULL',                       // GH #316: ticket steps' type
         'email_requester'   => 'TINYINT(1) NOT NULL DEFAULT 0',  // GH #316: their requester gets the automatic emails
+        'auto_done'         => 'TINYINT(1) NOT NULL DEFAULT 0',  // discussion #548: mark the case done when every step is finished
         'created_datetime'  => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'is_demo'           => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
@@ -9083,6 +9504,7 @@ return [
         'created_by'          => 'INT NULL',
         'created_datetime'    => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'completed_datetime'  => 'DATETIME NULL',
+        'steps_finished_datetime' => 'DATETIME NULL',   // discussion #548
         'is_demo'             => 'TINYINT(1) NOT NULL DEFAULT 0',
     ],
     // GH #316: the tickets a case raised - see freeitsm.sql.

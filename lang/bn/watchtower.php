@@ -102,6 +102,8 @@ return [
         'access' => 'অ্যাক্সেস',
         'purchase_orders' => 'পারচেজ অর্ডার',
         'logistics' => 'লজিস্টিকস',
+        'news' => 'নিউজ',
+        'major_incidents' => 'মেজর ইনসিডেন্ট',
         'knowledge' => 'নলেজ',
         'assets' => 'অ্যাসেট',
         'tasks' => 'কাজ',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'নোটিশ',
         'expiring' => '<span class="wt-attention-bold">{count}</span>টি চুক্তি ৩০ দিনের মধ্যে মেয়াদ শেষ হচ্ছে',
         'notices' => '<span class="wt-attention-bold">{count}</span>টি নোটিশ পিরিয়ড এগিয়ে আসছে',
+        'undecided' => '<span class="wt-attention-bold">{count}</span>টি চুক্তির নোটিশের শেষ তারিখের আগে নবায়নের সিদ্ধান্ত দরকার',
         'all_clear' => 'মনোযোগ প্রয়োজন এমন কোনো চুক্তি নেই',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'এই মাসের খরচ: {amount}',
         'all_clear' => 'কিছুই অপেক্ষায় নেই',
     ],
+    'major_incidents' => [
+        'metric_active' => 'এখন লাইভ',
+        'metric_missing' => 'পূরণ করার ভূমিকা',
+        'metric_ended' => '৩০ দিনে শেষ হয়েছে',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span>টি লাইভ মেজর ইনসিডেন্টে একটি আবশ্যক ভূমিকা এখনও কেউ ধারণ করছেন না',
+        'active' => '<span class="wt-attention-bold">{count}</span>টি মেজর ইনসিডেন্ট এখন লাইভ',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span>টি ইনসিডেন্ট-পরবর্তী পর্যালোচনার শেষ তারিখ পেরিয়ে গেছে',
+        'suggested' => '<span class="wt-attention-bold">{count}</span>টি সংকেত মেজর ইনসিডেন্টের ইঙ্গিত দিচ্ছে',
+        'all_clear' => 'কোনো লাইভ মেজর ইনসিডেন্ট নেই',
+    ],
     'logistics' => [
         'metric_exception' => 'এক্সসেপশন',
         'metric_overdue' => 'বিলম্বিত',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span>টি শিপমেন্ট ব্যক্তির প্রাপ্তি স্বীকারের অপেক্ষায়',
         'in_transit' => '<span class="wt-attention-bold">{count}</span>টি শিপমেন্ট পথে',
         'all_clear' => 'পিছু নেওয়ার কিছু নেই',
+    ],
+    'news' => [
+        'metric_overdue' => 'বিলম্বিত',
+        'metric_outstanding' => 'নিশ্চিত বাকি',
+        'metric_live' => 'লাইভ',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span>টি স্টোরি লাইভ হওয়ার জন্য শিডিউল করা',
+        'drafts' => '<span class="wt-attention-bold">{count}</span>টি খসড়া এখনও প্রকাশিত হয়নি',
+        'all_clear' => 'কোনো নিশ্চিতকরণ বাকি নেই',
     ],
     'domains' => [
         'metric_30d' => '৩০ দিন',

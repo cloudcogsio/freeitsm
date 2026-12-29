@@ -125,8 +125,10 @@ function apiPurchaseOrderInput(array $body): array {
 function apiPurchaseOrdersList(PDO $conn, array $apiKey, array $params, array $body): void {
     apiPurchaseOrdersReady($conn);
     $f = [];
-    foreach (['q', 'stage', 'direction', 'from', 'to'] as $k) if (isset($_GET[$k]) && $_GET[$k] !== '') $f[$k] = (string)$_GET[$k];
+    foreach (['q', 'stage', 'direction', 'from', 'to', 'date_field'] as $k) if (isset($_GET[$k]) && $_GET[$k] !== '') $f[$k] = (string)$_GET[$k];
     foreach (['status_id', 'supplier_id', 'cost_centre_id', 'contract_id'] as $k) if (isset($_GET[$k]) && $_GET[$k] !== '') $f[$k] = (int)$_GET[$k];
+    // #637: which date from / to filter on (the screen's date picker); an unknown one is refused, not guessed.
+    if (isset($f['date_field']) && !in_array($f['date_field'], ['po_date', 'expected', 'delivered', 'created'], true)) apiError(400, 'invalid_parameter', "'date_field' must be po_date, expected, delivered or created.");
     if (isset($f['direction']) && !in_array($f['direction'], PurchaseOrdersService::DIRECTIONS, true)) apiError(400, 'invalid_parameter', "'direction' must be received or issued.");
     if (isset($f['stage']) && !in_array($f['stage'], PurchaseOrdersService::STAGES, true)) apiError(400, 'invalid_parameter', "'stage' must be one of: " . implode(', ', PurchaseOrdersService::STAGES) . '.');
     if (isset($_GET['overdue'])) {
@@ -134,11 +136,21 @@ function apiPurchaseOrdersList(PDO $conn, array $apiKey, array $params, array $b
         if ($_GET['overdue'] === 'true') $f['overdue'] = 1;
     }
     // "Overdue" is worked out in PHP (working days), so the page is cut from the filtered list.
-    $all = PurchaseOrdersService::list($conn, ActorContext::fromApiKey($apiKey), $f + ['limit' => API_PO_LIST_MAX]);
+    $ctx = ActorContext::fromApiKey($apiKey);
+    $result = PurchaseOrdersService::listWithMeta($conn, $ctx, $f + ['limit' => API_PO_LIST_MAX]);
+    $all = $result['rows'];
     [$page, $perPage, $offset] = apiPagination();
     $total = count($all);
+    $capped = $result['capped'] || ($result['has_more'] ?? false);
+    if ($total === API_PO_LIST_MAX && !$capped && $result['has_more'] === null) {
+        // Only an unprobed SQL window needs another query. The filtered path
+        // already knew whether its complete result had another row.
+        $extra = PurchaseOrdersService::listWithMeta($conn, $ctx, $f + ['limit' => 1, 'offset' => API_PO_LIST_MAX]);
+        $capped = $capped || $extra['capped'] || ($extra['has_more'] ?? false) || count($extra['rows']) > 0;
+    }
     apiRespond(array_map('apiSerializePurchaseOrder', array_slice($all, $offset, $perPage)), 200, [
         'page' => $page, 'per_page' => $perPage, 'total' => $total, 'total_pages' => (int)ceil($total / max(1, $perPage)),
+        'capped' => $capped,
     ]);
 }
 

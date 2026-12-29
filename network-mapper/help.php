@@ -32,7 +32,7 @@ $translationNamespaces = ['common', 'network-mapper'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('network-mapper', t('network-mapper.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -274,6 +274,18 @@ $translationNamespaces = ['common', 'network-mapper'];
                         <div class="help-step"><span class="help-step-num">3</span><div><?php echo t('network-mapper.help.bg_step3'); ?></div></div>
                     </div>
                     <p class="help-note"><?php echo t('network-mapper.help.bg_tip'); ?></p>
+
+                    <?php /* Discussion #503: a floor plan - markers, moved names, details on hover, maps that open maps */ ?>
+                    <h4 id="floorplan"><?php echo htmlspecialchars(t('network-mapper.help.fp_title')); ?></h4>
+                    <p><?php echo htmlspecialchars(t('network-mapper.help.fp_body')); ?></p>
+                    <div class="help-steps">
+                        <div class="help-step"><span class="help-step-num">1</span><div><?php echo t('network-mapper.help.fp_step1'); ?></div></div>
+                        <div class="help-step"><span class="help-step-num">2</span><div><?php echo t('network-mapper.help.fp_step2'); ?></div></div>
+                        <div class="help-step"><span class="help-step-num">3</span><div><?php echo t('network-mapper.help.fp_step3'); ?></div></div>
+                        <div class="help-step"><span class="help-step-num">4</span><div><?php echo t('network-mapper.help.fp_step4'); ?></div></div>
+                    </div>
+                    <p class="help-note"><?php echo t('network-mapper.help.fp_present_tip'); ?></p>
+                    <p class="help-note"><?php echo t('network-mapper.help.fp_maplink_tip'); ?></p>
                 </div>
 
                 <!-- 7. Add related objects -->
@@ -370,6 +382,10 @@ $translationNamespaces = ['common', 'network-mapper'];
                         <div class="help-step"><span class="help-step-num">4</span><div><?php echo t('network-mapper.help.versioning_rename'); ?></div></div>
                     </div>
                     <p class="help-note warn"><?php echo t('network-mapper.help.versioning_warn'); ?></p>
+                    <?php /* discussion #503: Network Mapper at Read only in System -> Modules */ ?>
+                    <p class="help-note"><?php echo t('network-mapper.help.module_read_only'); ?></p>
+                    <?php /* discussion #503 stage 3: maps on the self-service portal */ ?>
+                    <p class="help-note"><?php echo t('network-mapper.help.portal_views'); ?></p>
                 </div>
 
                 <!-- 12. Saving -->

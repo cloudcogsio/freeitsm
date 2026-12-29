@@ -534,10 +534,22 @@ function getWatchtowerData($conn, $analystId = 0, $scope = WT_SCOPE_ALL) {
     $ctNotice = $ctCount("k.is_active = 1 AND k.notice_date IS NOT NULL
            AND k.notice_date BETWEEN {$todaySql} AND DATE_ADD({$todaySql}, INTERVAL 30 DAY)");
 
+    // GH #570: of those, the ones nobody has decided about yet (no decision, no notice sent) -
+    // unless Contracts -> Settings switched it off. The same conditions as the list's
+    // ?notice=30&undecided=1, so the link opens exactly the contracts counted.
+    $ctUndecided = 0;
+    require_once __DIR__ . '/contracts/notice.php';
+    if (contractNoticeDecisionReady($conn) && contractNoticeWatchtowerOn($conn)) {
+        $ctUndecided = $ctCount("k.is_active = 1 AND k.notice_date IS NOT NULL
+               AND k.notice_date BETWEEN {$todaySql} AND DATE_ADD({$todaySql}, INTERVAL 30 DAY)
+               AND k.notice_decision IS NULL AND k.notice_sent_date IS NULL");
+    }
+
     $contracts = [
         'expiring_30d'       => $ctExp30,
         'expiring_90d'       => $ctExp90,
-        'notice_periods_30d' => $ctNotice
+        'notice_periods_30d' => $ctNotice,
+        'notice_undecided_30d' => $ctUndecided,
     ];
 
     // -- Software (#1550) --
@@ -1159,6 +1171,32 @@ function getWatchtowerData($conn, $analystId = 0, $scope = WT_SCOPE_ALL) {
         $lgWt = ['allowed' => false];
     }
 
+    // News (wiki News-Design): confirmations overdue and outstanding, live / scheduled / drafts -
+    // NewsService::watchtowerSummary(), over the stories the analyst may see.
+    $nwWt = ['allowed' => false];
+    try {
+        if (moduleIsEnabled($conn, 'news') && $analystId > 0 && analystCanAccessModule($conn, $analystId, 'news')) {
+            require_once __DIR__ . '/services/news.php';
+            if (NewsService::ready($conn)) $nwWt = NewsService::watchtowerSummary($conn, (int)$analystId);
+        }
+    } catch (Throwable $e) {
+        error_log('watchtower news: ' . $e->getMessage());   // never break the dashboard
+        $nwWt = ['allowed' => false];
+    }
+
+    // Major incidents: live ones, live ones missing a required role, ended in 30 days -
+    // MajorIncidentsService::watchtowerSummary(), over the tickets the analyst may see.
+    $miWt = ['allowed' => false];
+    try {
+        if (moduleIsEnabled($conn, 'major-incidents') && $analystId > 0 && analystCanAccessModule($conn, $analystId, 'major-incidents')) {
+            require_once __DIR__ . '/services/major_incidents.php';
+            if (MajorIncidentsService::ready($conn)) $miWt = MajorIncidentsService::watchtowerSummary($conn, (int)$analystId);
+        }
+    } catch (Throwable $e) {
+        error_log('watchtower major incidents: ' . $e->getMessage());   // never break the dashboard
+        $miWt = ['allowed' => false];
+    }
+
     return [
         'morning_checks' => $morningChecks,
         'tickets'        => $tickets,
@@ -1170,6 +1208,8 @@ function getWatchtowerData($conn, $analystId = 0, $scope = WT_SCOPE_ALL) {
         'domains'        => $domainsWt,
         'purchase_orders' => $poWt,   // 7.0.0 PO stage 2
         'logistics'      => $lgWt,    // #554
+        'news'           => $nwWt,    // News
+        'major_incidents' => $miWt,
         'access'         => $accessWt,
         'knowledge'      => $knowledge,
         'assets'         => $assets,
@@ -1182,7 +1222,7 @@ function getWatchtowerData($conn, $analystId = 0, $scope = WT_SCOPE_ALL) {
         // Domains is hidden outright from anybody who cannot open the module.
         // GH #217: and a card whose module is switched off for the install is
         // hidden from everybody (its 'module' in wtCardRegistry()).
-        'cards'          => array_merge(wtVisibleCards($conn), ($dmAllowed ?? true) ? [] : ['domains' => false], $poWt['allowed'] ? [] : ['purchase_orders' => false], $lgWt['allowed'] ? [] : ['logistics' => false], $acAllowed ? [] : ['access' => false], $pjAllowed ? [] : ['projects' => false],
+        'cards'          => array_merge(wtVisibleCards($conn), ($dmAllowed ?? true) ? [] : ['domains' => false], $poWt['allowed'] ? [] : ['purchase_orders' => false], $lgWt['allowed'] ? [] : ['logistics' => false], $nwWt['allowed'] ? [] : ['news' => false], $miWt['allowed'] ? [] : ['major_incidents' => false], $acAllowed ? [] : ['access' => false], $pjAllowed ? [] : ['projects' => false],
                                array_map(fn() => false, array_filter(wtCardRegistry(), fn($c) => !moduleIsEnabled($conn, $c['module']))))
     ];
 }

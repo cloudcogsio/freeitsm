@@ -118,6 +118,27 @@ return [
     // ── My equipment (the assets assigned to this person) ───────────────
     // Roadmap item 5 stage 2: the AI facts of System -> Trust Center, for the people the
     // team supports (self-service/ai.php, includes/portal_ai_page.php).
+    // Discussion #503: network maps (self-service/maps.php)
+    // Discussion #599: self-service/links.php - the links IT shares.
+    'links' => [
+        'title'    => 'Links',
+        'intro'    => 'The systems and tools your organisation uses, in one place. Each opens in a new tab.',
+        'search'   => 'Search links',
+        'no_match' => 'No link matches your search.',
+        // Stage 2: a person's own links, first on the page
+        'mine'                 => 'My links',
+        'shared'               => 'Shared links',
+        'mine_none'            => 'Add the sites you use most and they will be here, only for you.',
+        'mine_add'             => 'Add a link of your own',
+        'mine_edit'            => 'Edit your link',
+        'mine_delete_confirm'  => 'Delete {name}? Only you had it.',
+    ],
+    'maps' => [
+        'title' => 'Maps',
+        'intro' => 'Floor plans and other maps your team has shared with you. Open one to zoom, move around, show or hide its layers and hover over anything for its details.',
+        'none'  => 'There are no maps for you yet.',
+    ],
+
     'ai_page' => [
         'title'              => 'How AI is used',
         'intro'              => 'Some features of the system behind this portal can use artificial intelligence (AI). This page shows which ones are switched on and what happens to your information. It is read from the settings as you open it, so it is always up to date.',
@@ -249,10 +270,13 @@ return [
         'team_tickets' => 'Team tickets',   // shown only to managers (discussion #62)
         'approvals'    => 'Approvals',      // GH #160: shown only to managers and cost centre owners
         'help_centre' => 'Knowledge',
+        'news'        => 'News',          // News module: shown only to somebody with a story to read
         'equipment'   => 'My equipment',
         'org_chart'   => 'Organisation',   // GH #414
         'starters'    => 'Starters & leavers',   // 5.11.0, chosen People groups only
         'ai'          => 'How AI is used',       // shown only when switched on (System -> Self-service portal)
+        'maps'        => 'Maps',                 // discussion #503: shown only to someone with a map view
+        'links'       => 'Links',   // discussion #599
         'training'    => 'Training',
         'help'        => 'Help',
         // Screen-reader label for the phone nav drawer's toggle.
@@ -370,6 +394,10 @@ return [
     ],
 
     'dashboard' => [
+        'latest_news'       => 'Latest news',
+        'all_news'          => 'All news',
+        'links'             => 'Links',       // discussion #599: the Links block
+        'all_links'         => 'All links',
         // Requests waiting for this person's approval - a box on the home page, only when there are some.
         'approvals_waiting_one' => '{n} request is waiting for your approval',
         'approvals_waiting'     => '{n} requests are waiting for your approval',
@@ -381,6 +409,19 @@ return [
         'action_new_ticket_sub' => 'Report a problem or ask for help',
         'action_catalogue'      => 'Request',
         'action_catalogue_sub'  => 'Order from the request catalogue',
+        'cards_request_service' => 'Request a service',
+        'cards_get_it_help'     => 'Get IT help',
+        'ticket_overview'       => 'Ticket overview',
+        // The ticket counts as tiles (portal designer, GH #604).
+        'tile_all'              => 'All tickets',
+        'tile_across_all'       => 'Across all statuses',
+        'tile_needs_attention'  => 'Needs attention',
+        'tile_waiting'          => 'Waiting on something',
+        'tile_working'          => 'Being worked on',
+        'resolved'              => 'Resolved',
+        'resolved_of_total'     => '{resolved} of {total} tickets resolved',
+        'no_tickets_yet'        => 'No tickets yet',
+        'show_more_tickets'     => 'Show more',
         'recent_tickets'     => 'Recent Tickets',
         // Catalogue-request approval status (#928)
         'your_requests'      => 'Your requests',

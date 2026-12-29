@@ -102,6 +102,8 @@ return [
         'access' => 'Akses',
         'purchase_orders' => 'Pesanan belian',
         'logistics' => 'Logistik',
+        'news' => 'Berita',
+        'major_incidents' => 'Insiden besar',
         'knowledge' => 'Pengetahuan',
         'assets' => 'Aset',
         'tasks' => 'Tugasan',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Notis',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontrak tamat tempoh dalam masa 30 hari',
         'notices' => '<span class="wt-attention-bold">{count}</span> tempoh notis semakin hampir',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrak memerlukan keputusan pembaharuan sebelum tarikh akhir notis',
         'all_clear' => 'Tiada kontrak yang memerlukan perhatian',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Perbelanjaan bulan ini: {amount}',
         'all_clear' => 'Tiada yang menunggu',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Aktif sekarang',
+        'metric_missing' => 'Peranan perlu diisi',
+        'metric_ended' => 'Tamat dalam 30 hari',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> insiden besar aktif dengan peranan wajib yang belum dipegang sesiapa',
+        'active' => '<span class="wt-attention-bold">{count}</span> insiden besar aktif sekarang',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> semakan pasca-insiden telah lepas tarikh akhir',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> isyarat yang mencadangkan insiden besar',
+        'all_clear' => 'Tiada insiden besar yang aktif',
+    ],
     'logistics' => [
         'metric_exception' => 'Pengecualian',
         'metric_overdue' => 'Tertunggak',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> penghantaran menunggu individu mengakui penerimaan',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> penghantaran dalam perjalanan',
         'all_clear' => 'Tiada apa untuk disusuli',
+    ],
+    'news' => [
+        'metric_overdue' => 'Tertunggak',
+        'metric_outstanding' => 'Belum disahkan',
+        'metric_live' => 'Tersiar',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> berita dijadualkan untuk disiarkan',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> draf belum diterbitkan',
+        'all_clear' => 'Tiada pengesahan yang belum diterima',
     ],
     'domains' => [
         'metric_30d' => '30 hari',

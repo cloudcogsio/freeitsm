@@ -102,6 +102,8 @@ return [
         'access' => 'Accessi',
         'purchase_orders' => 'Ordini d\'acquisto',
         'logistics' => 'Logistica',
+        'news' => 'Notizie',
+        'major_incidents' => 'Incidenti maggiori',
         'knowledge' => 'Knowledge base',
         'assets' => 'Asset',
         'tasks' => 'Attività',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Preavvisi',
         'expiring' => '<span class="wt-attention-bold">{count}</span> contratto/i in scadenza entro 30 giorni',
         'notices' => '<span class="wt-attention-bold">{count}</span> periodo/i di preavviso in avvicinamento',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> contratto/i richiedono una decisione sul rinnovo prima della scadenza del preavviso',
         'all_clear' => 'Nessun contratto richiede attenzione',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Spesa di questo mese: {amount}',
         'all_clear' => 'Niente in attesa',
     ],
+    'major_incidents' => [
+        'metric_active' => 'In corso ora',
+        'metric_missing' => 'Ruoli da assegnare',
+        'metric_ended' => 'Terminati in 30 giorni',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> incidenti maggiori in corso con un ruolo obbligatorio che nessuno ricopre ancora',
+        'active' => '<span class="wt-attention-bold">{count}</span> incidenti maggiori in corso ora',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> revisione/i post-incidente oltre la scadenza',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> segnale/i che suggeriscono un incidente maggiore',
+        'all_clear' => 'Nessun incidente maggiore in corso',
+    ],
     'logistics' => [
         'metric_exception' => 'Eccezioni',
         'metric_overdue' => 'In ritardo',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> spedizioni in attesa che la persona confermi la ricezione',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> spedizioni in viaggio',
         'all_clear' => 'Nulla da sollecitare',
+    ],
+    'news' => [
+        'metric_overdue' => 'In ritardo',
+        'metric_outstanding' => 'Da confermare',
+        'metric_live' => 'Online',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> notizia/e programmata/e per andare online',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> bozza/e non ancora pubblicata/e',
+        'all_clear' => 'Nessuna conferma in sospeso',
     ],
     'domains' => [
         'metric_30d' => '30 giorni',

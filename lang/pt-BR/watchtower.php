@@ -102,6 +102,8 @@ return [
         'access' => 'Acesso',
         'purchase_orders' => 'Pedidos de compra',
         'logistics' => 'Logística',
+        'news' => 'Notícias',
+        'major_incidents' => 'Incidentes graves',
         'knowledge' => 'Conhecimento',
         'assets' => 'Ativos',
         'tasks' => 'Tarefas',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Avisos',
         'expiring' => '<span class="wt-attention-bold">{count}</span> contrato(s) expirando em até 30 dias',
         'notices' => '<span class="wt-attention-bold">{count}</span> período(s) de aviso se aproximando',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> contrato(s) precisam de uma decisão de renovação antes do prazo de aviso',
         'all_clear' => 'Nenhum contrato requer atenção',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Gasto deste mês: {amount}',
         'all_clear' => 'Nada aguardando',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Ativos agora',
+        'metric_missing' => 'Funções a preencher',
+        'metric_ended' => 'Encerrados em 30 dias',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> incidente(s) grave(s) ativo(s) com uma função obrigatória que ninguém ocupa ainda',
+        'active' => '<span class="wt-attention-bold">{count}</span> incidente(s) grave(s) ativo(s) agora',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> revisão(ões) pós-incidente com prazo vencido',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> sinal(is) sugerindo um incidente grave',
+        'all_clear' => 'Nenhum incidente grave ativo',
+    ],
     'logistics' => [
         'metric_exception' => 'Exceções',
         'metric_overdue' => 'Atrasadas',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> remessa(s) aguardando a pessoa confirmar o recebimento',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> remessa(s) a caminho',
         'all_clear' => 'Nada a cobrar',
+    ],
+    'news' => [
+        'metric_overdue' => 'Vencidas',
+        'metric_outstanding' => 'A confirmar',
+        'metric_live' => 'No ar',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> notícia(s) agendada(s) para entrar no ar',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> rascunho(s) ainda não publicado(s)',
+        'all_clear' => 'Nenhuma confirmação pendente',
     ],
     'domains' => [
         'metric_30d' => '30 dias',

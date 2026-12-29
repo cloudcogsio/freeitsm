@@ -5,6 +5,7 @@
 session_start();
 require_once '../config.php';
 require_once '../includes/functions.php';
+require_once '../includes/money.php';
 require_once '../includes/i18n.php';
 require_once '../includes/theme.php';
 require_once '../includes/timezone.php';
@@ -56,12 +57,14 @@ $translationNamespaces = ['common', 'asset-management'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('assets')); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
+    <?php echo Money::scriptTag(); ?>
+    <script src="../assets/js/money.js?v=1"></script>
     <link rel="stylesheet" href="../assets/css/record-preview.css?v=1">
     <script src="../assets/js/record-preview.js?v=4"></script>
     <?php
@@ -1334,6 +1337,17 @@ $translationNamespaces = ['common', 'asset-management'];
             white-space: nowrap;
         }
         .asset-ticket-when { color: var(--text-faint, #9ca3af); font-size: var(--font-size-sm, 12px); white-space: nowrap; }
+        /* Major incidents: the ticket is (or was) one - the module's own accent while it is live. */
+        .asset-ticket-mi {
+            padding: calc(var(--space-1, 4px) / 2) var(--space-2, 8px);
+            border-radius: var(--radius-pill, 999px);
+            font-size: var(--font-size-xs, 11px);
+            font-weight: 600;
+            white-space: nowrap;
+            color: var(--mi-accent);
+            background: var(--mi-accent-soft);
+        }
+        .asset-ticket-mi.is-active { color: var(--mi-on-accent); background: var(--mi-accent); }
 
         @media (max-width: 700px) {
             /* Ref and date drop away first — the subject and its status are what
@@ -3299,6 +3313,7 @@ $translationNamespaces = ['common', 'asset-management'];
                     <a class="asset-ticket-row" href="../tickets/index.php?ticket_id=${tk.id}" title="${escapeHtml(window.t('asset-management.tickets.open_title'))}">
                         <span class="asset-ticket-ref">${escapeHtml(tk.ticket_number || '')}</span>
                         <span class="asset-ticket-subject">${escapeHtml(tk.subject || '')}</span>
+                        ${tk.major_incident ? `<span class="asset-ticket-mi${tk.major_incident.status === 'active' ? ' is-active' : ''}" title="${escapeHtml(window.t('asset-management.tickets.major_incident'))}">${escapeHtml(tk.major_incident.reference)}</span>` : ''}
                         <span class="asset-ticket-status" style="background:${escapeHtml(tk.status_colour || '#6b7280')}">${escapeHtml(tk.status || '')}</span>
                         <span class="asset-ticket-when">${escapeHtml((when || '').substring(0, 10))}</span>
                         ${assetPreviewBadge('ticket', tk.id)}
@@ -5789,7 +5804,7 @@ $translationNamespaces = ['common', 'asset-management'];
     window.ASSET_MODULE_ON = <?php echo json_encode(['software' => moduleIsEnabled(connectToDatabase(), 'software'), 'contracts' => moduleIsEnabled(connectToDatabase(), 'contracts'), 'cmdb' => moduleIsEnabled(connectToDatabase(), 'cmdb')]); ?>;
     window.APP_BASE = window.APP_BASE || <?php echo json_encode(BASE_URL); ?>;</script>
     <script src="../assets/js/project-links.js?v=1"></script>
-    <script src="../assets/js/po-links.js?v=3"></script>
+    <script src="../assets/js/po-links.js?v=4"></script>
     <script src="../assets/js/shipment-links.js?v=3"></script>
     <script src="../assets/js/ci-asset-link.js?v=6"></script>
     <script src="../assets/js/vm-assets.js?v=1"></script>

@@ -28,7 +28,7 @@ $translationNamespaces = ['common', 'reporting'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('reporting', t('reporting.nav.help'))); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -155,7 +155,7 @@ $translationNamespaces = ['common', 'reporting'];
 
                     <h4><?php echo htmlspecialchars(t('reporting.help.packs_blocks_heading')); ?></h4>
                     <div class="help-defs">
-                        <?php foreach (['tickets', 'status', 'software', 'assets', 'projects', 'changes', 'problems', 'knowledge', 'lms', 'access', 'purchase_orders', 'logistics', 'starters', 'checks', 'layout'] as $k): ?>
+                        <?php foreach (['tickets', 'status', 'software', 'assets', 'projects', 'changes', 'problems', 'knowledge', 'lms', 'access', 'purchase_orders', 'logistics', 'major_incidents', 'news', 'starters', 'checks', 'layout'] as $k): ?>
                         <div class="help-def">
                             <span class="help-def-term"><?php echo htmlspecialchars(t('reporting.help.packs_area_' . $k)); ?></span>
                             <div class="help-def-desc"><?php echo htmlspecialchars(t('reporting.help.packs_area_' . $k . '_body')); ?></div>
@@ -349,6 +349,35 @@ $translationNamespaces = ['common', 'reporting'];
                     <p><?php echo htmlspecialchars(t('reporting.help.s4_combine')); ?></p>
 
                     <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.s4_tip')); ?></p>
+
+                    <!-- Reporting views for Excel, Power BI and SQL tools (includes/reporting_views.php) -->
+                    <h4 id="own-reports"><?php echo htmlspecialchars(t('reporting.help.own_heading')); ?></h4>
+                    <p><?php echo htmlspecialchars(t('reporting.help.own_intro')); ?></p>
+                    <div class="help-defs">
+                        <?php foreach (['what', 'setup', 'account', 'connect'] as $k): ?>
+                        <div class="help-def">
+                            <span class="help-def-term"><?php echo htmlspecialchars(t('reporting.help.own_' . $k)); ?></span>
+                            <div class="help-def-desc"><?php echo htmlspecialchars(t('reporting.help.own_' . $k . '_body')); ?></div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.own_wiki')); ?>
+                        <a href="https://github.com/edmozley/freeitsm/wiki/Reporting-On-Your-Data" target="_blank" rel="noopener"><?php echo htmlspecialchars(t('reporting.help.own_wiki_link')); ?></a></p>
+
+                    <!-- The Power BI template (database/powerbi/FreeITSM.pbit, served by api/reporting/powerbi_template.php) -->
+                    <h4 id="power-bi"><?php echo htmlspecialchars(t('reporting.help.pbi_heading')); ?></h4>
+                    <p><?php echo htmlspecialchars(t('reporting.help.pbi_intro')); ?></p>
+                    <p><a class="btn btn-primary" href="../api/reporting/powerbi_template.php" download><?php echo htmlspecialchars(t('reporting.help.pbi_download')); ?></a></p>
+                    <div class="help-defs">
+                        <?php foreach (['pages', 'rules', 'driver', 'open', 'signin', 'refresh'] as $k): ?>
+                        <div class="help-def">
+                            <span class="help-def-term"><?php echo htmlspecialchars(t('reporting.help.pbi_' . $k)); ?></span>
+                            <div class="help-def-desc"><?php echo htmlspecialchars(t('reporting.help.pbi_' . $k . '_body')); ?></div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="help-note"><?php echo htmlspecialchars(t('reporting.help.pbi_wiki')); ?>
+                        <a href="https://github.com/edmozley/freeitsm/wiki/Power-BI-Template" target="_blank" rel="noopener"><?php echo htmlspecialchars(t('reporting.help.pbi_wiki_link')); ?></a></p>
                 </div>
 
                 <!-- Section 6: Settings & Filters -->

@@ -102,6 +102,8 @@ return [
         'access' => 'Доступ',
         'purchase_orders' => 'Заказы на закупку',
         'logistics' => 'Логистика',
+        'news' => 'Новости',
+        'major_incidents' => 'Крупные инциденты',
         'knowledge' => 'База знаний',
         'assets' => 'Активы',
         'tasks' => 'Задачи',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Уведомления',
         'expiring' => '<span class="wt-attention-bold">{count}</span> контрактов истекают в течение 30 дней',
         'notices' => '<span class="wt-attention-bold">{count}</span> сроков уведомления приближаются',
+        'undecided' => 'Контрактов, требующих решения о продлении до срока уведомления: <span class="wt-attention-bold">{count}</span>',
         'all_clear' => 'Контрактов, требующих внимания, нет',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Расходы за этот месяц: {amount}',
         'all_clear' => 'Ничего не ждёт',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Активно сейчас',
+        'metric_missing' => 'Ролей к заполнению',
+        'metric_ended' => 'Завершено за 30 дней',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> активных крупных инцидентов с обязательной ролью, которую пока никто не занимает',
+        'active' => '<span class="wt-attention-bold">{count}</span> крупных инцидентов активно сейчас',
+        'reviews_overdue' => 'Разборов после инцидента с истёкшим сроком: <span class="wt-attention-bold">{count}</span>',
+        'suggested' => 'Сигналов, указывающих на крупный инцидент: <span class="wt-attention-bold">{count}</span>',
+        'all_clear' => 'Активных крупных инцидентов нет',
+    ],
     'logistics' => [
         'metric_exception' => 'Проблемы',
         'metric_overdue' => 'Просрочено',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> отправл. ожидают подтверждения получения от человека',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> отправл. в пути',
         'all_clear' => 'Ничего не требует внимания',
+    ],
+    'news' => [
+        'metric_overdue' => 'Просрочено',
+        'metric_outstanding' => 'К подтверждению',
+        'metric_live' => 'Активны',
+        'scheduled' => 'Запланировано к выходу новостей: <span class="wt-attention-bold">{count}</span>',
+        'drafts' => 'Ещё не опубликовано черновиков: <span class="wt-attention-bold">{count}</span>',
+        'all_clear' => 'Ожидаемых подтверждений нет',
     ],
     'domains' => [
         'metric_30d' => '30 дней',

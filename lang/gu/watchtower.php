@@ -102,6 +102,8 @@ return [
         'access' => 'એક્સેસ',
         'purchase_orders' => 'પરચેઝ ઓર્ડર',
         'logistics' => 'Logistics',
+        'news' => 'ન્યૂઝ',
+        'major_incidents' => 'મેજર ઇન્સિડન્ટ',
         'knowledge' => 'જ્ઞાન',
         'assets' => 'સંપત્તિઓ',
         'tasks' => 'કાર્યો',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'નોટિસ',
         'expiring' => '<span class="wt-attention-bold">{count}</span> કરાર 30 દિવસની અંદર સમાપ્ત થઈ રહ્યા છે',
         'notices' => '<span class="wt-attention-bold">{count}</span> નોટિસ અવધિ નજીક આવી રહી છે',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> કરારને નોટિસની અંતિમ તારીખ પહેલાં નવીકરણનો નિર્ણય જોઈએ છે',
         'all_clear' => 'ધ્યાન આપવાની જરૂર હોય તેવા કોઈ કરાર નથી',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'આ મહિનાનો ખર્ચ: {amount}',
         'all_clear' => 'કંઈ બાકી નથી',
     ],
+    'major_incidents' => [
+        'metric_active' => 'હમણાં ચાલુ',
+        'metric_missing' => 'ભરવાની ભૂમિકાઓ',
+        'metric_ended' => '30 દિવસમાં પૂરા થયા',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> ચાલુ મેજર ઇન્સિડન્ટમાં જરૂરી ભૂમિકા હજુ કોઈ પાસે નથી',
+        'active' => '<span class="wt-attention-bold">{count}</span> મેજર ઇન્સિડન્ટ હમણાં ચાલુ છે',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> ઇન્સિડન્ટ-પછીની સમીક્ષા(ઓ)ની મુદત વીતી ગઈ છે',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> સિગ્નલ મેજર ઇન્સિડન્ટ સૂચવે છે',
+        'all_clear' => 'કોઈ ચાલુ મેજર ઇન્સિડન્ટ નથી',
+    ],
     'logistics' => [
         'metric_exception' => 'અપવાદો',
         'metric_overdue' => 'મોડા',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> શિપમેન્ટ વ્યક્તિ પ્રાપ્તિની સ્વીકૃતિ આપે તેની રાહ જુએ છે',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> શિપમેન્ટ રસ્તા પર છે',
         'all_clear' => 'ફોલો-અપ કરવાનું કંઈ નથી',
+    ],
+    'news' => [
+        'metric_overdue' => 'મુદત વીતી',
+        'metric_outstanding' => 'પુષ્ટિ બાકી',
+        'metric_live' => 'લાઇવ',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> સ્ટોરી લાઇવ થવા શેડ્યૂલ કરેલ',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> ડ્રાફ્ટ હજી પ્રકાશિત નથી',
+        'all_clear' => 'કોઈ પુષ્ટિ બાકી નથી',
     ],
     'domains' => [
         'metric_30d' => '30 દિવસ',

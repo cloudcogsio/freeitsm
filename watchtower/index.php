@@ -35,7 +35,7 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('watchtower')); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -262,6 +262,7 @@ try {
            verbatim; the dark equivalents live in the override block below. */
         .wt-attention-item.red    { background: #fef2f2; color: #991b1b; }
         .wt-attention-item.amber  { background: #fffbeb; color: #92400e; }
+        .wt-attention-link { color: inherit; text-decoration: underline; }   /* GH #570: a line that opens its list */
         .wt-attention-item.green  { background: #f0fdf4; color: #166534; }
         .wt-attention-item.blue   { background: #eff6ff; color: #1e40af; }
         .wt-attention-item.neutral { background: #f8fafc; color: #475569; }
@@ -696,6 +697,21 @@ try {
                 <div class="wt-card-body"><div class="wt-card-loading"><div class="wt-spinner"></div></div></div>
             </div>
 
+            <!-- Major incidents: live, live with a role to fill, ended in 30 days.
+                 Data: MajorIncidentsService::watchtowerSummary(). -->
+            <div class="wt-card" id="wtMajorIncidents">
+                <div class="wt-card-header">
+                    <div class="wt-card-header-left">
+                        <div class="wt-card-icon" style="background:var(--mi-accent);">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18v-6a5 5 0 0 1 10 0v6"></path><path d="M5 21a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1z"></path><path d="M21 12h1"></path><path d="M18.5 4.5 18 5"></path><path d="M2 12h1"></path><path d="M12 2v1"></path><path d="m4.93 4.93.71.71"></path></svg>
+                        </div>
+                        <div class="wt-card-name"><a href="../major-incidents/dashboard.php"><?php echo htmlspecialchars(t('watchtower.cards.major_incidents')); ?></a></div>
+                    </div>
+                    <div class="wt-status-dot" id="wtMiDot"></div>
+                </div>
+                <div class="wt-card-body"><div class="wt-card-loading"><div class="wt-spinner"></div></div></div>
+            </div>
+
             <!-- Logistics (#554): exceptions, overdue, delivered but not received.
                  Data: LogisticsService::watchtowerSummary(). -->
             <div class="wt-card" id="wtLogistics">
@@ -707,6 +723,21 @@ try {
                         <div class="wt-card-name"><a href="../logistics/dashboard.php"><?php echo htmlspecialchars(t('watchtower.cards.logistics')); ?></a></div>
                     </div>
                     <div class="wt-status-dot" id="wtLgDot"></div>
+                </div>
+                <div class="wt-card-body"><div class="wt-card-loading"><div class="wt-spinner"></div></div></div>
+            </div>
+
+            <!-- News (wiki News-Design): confirmations overdue and outstanding, live, scheduled, drafts.
+                 Data: NewsService::watchtowerSummary(). -->
+            <div class="wt-card" id="wtNews">
+                <div class="wt-card-header">
+                    <div class="wt-card-header-left">
+                        <div class="wt-card-icon" style="background:#6b21a8;">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><line x1="18" y1="14" x2="10" y2="14"></line><line x1="15" y1="18" x2="10" y2="18"></line><rect x="10" y="6" width="8" height="4"></rect></svg>
+                        </div>
+                        <div class="wt-card-name"><a href="../news/dashboard.php"><?php echo htmlspecialchars(t('watchtower.cards.news')); ?></a></div>
+                    </div>
+                    <div class="wt-status-dot" id="wtNwDot"></div>
                 </div>
                 <div class="wt-card-body"><div class="wt-card-loading"><div class="wt-spinner"></div></div></div>
             </div>
@@ -1094,7 +1125,7 @@ try {
     function renderContracts(d) {
         const ct = d.contracts;
 
-        if (ct.expiring_30d > 0) {
+        if (ct.expiring_30d > 0 || ct.notice_undecided_30d > 0) {
             setDot('wtCtDot', 'red');
         } else if (ct.expiring_90d > 0 || ct.notice_periods_30d > 0) {
             setDot('wtCtDot', 'amber');
@@ -1114,6 +1145,10 @@ try {
         }
         if (ct.notice_periods_30d > 0) {
             html += attentionItem('amber', window.t('watchtower.contracts.notices', { count: ct.notice_periods_30d }));
+        }
+        // GH #570: deadlines nobody has decided about yet - opens those contracts.
+        if (ct.notice_undecided_30d > 0) {
+            html += attentionItem('red', '<a class="wt-attention-link" href="../contracts/?notice=30&amp;undecided=1">' + window.t('watchtower.contracts.undecided', { count: ct.notice_undecided_30d }) + '</a>');
         }
         if (ct.expiring_30d === 0 && ct.expiring_90d === 0 && ct.notice_periods_30d === 0) {
             html += attentionItem('green', window.t('watchtower.contracts.all_clear'));
@@ -1223,6 +1258,30 @@ try {
         setBody('wtPurchaseOrders', html);
     }
 
+    /** Major incidents. TRAP: mirrored by wtExtMajorIncidents() for the browser extension. */
+    function renderMajorIncidents(d) {
+        const mi = d.major_incidents;
+        const card = document.getElementById('wtMajorIncidents');
+        if (!mi || mi.allowed === false) { if (card) card.style.display = 'none'; return; }
+        const T = (k, p) => window.t('watchtower.major_incidents.' + k, p);
+        const act = mi.active || 0, miss = mi.roles_missing || 0, end = mi.ended_30d || 0;
+        setDot('wtMiDot', act ? 'red' : 'green');
+        let html = '<div class="wt-metrics">'
+            + metric(act, T('metric_active'), act > 0 ? '#ef4444' : '#94a3b8', '../major-incidents/?status=active')
+            + metric(miss, T('metric_missing'), miss > 0 ? '#f59e0b' : '#94a3b8', '../major-incidents/?status=active')
+            + metric(end, T('metric_ended'), '#94a3b8', '../major-incidents/?status=closed')
+            + '</div><div class="wt-attention">';
+        if (act > 0) html += attentionItem('red', T('active', { count: act }));
+        if (miss > 0) html += attentionItem('amber', T('roles_missing', { count: miss }));
+        // Major incidents stage 4: reviews past their due date.
+        if (mi.reviews_overdue > 0) html += attentionItem('amber', T('reviews_overdue', { count: mi.reviews_overdue }));
+        // Stage 6: signals suggesting a major incident, waiting for someone to declare or dismiss.
+        if (mi.suggested > 0) html += attentionItem('amber', T('suggested', { count: mi.suggested }));
+        if (!act && !(mi.reviews_overdue > 0) && !(mi.suggested > 0)) html += attentionItem('green', T('all_clear'));
+        html += '</div>';
+        setBody('wtMajorIncidents', html);
+    }
+
     /** Logistics (#554). TRAP: mirrored by wtExtLogistics() for the browser extension. */
     function renderLogistics(d) {
         const lg = d.logistics;
@@ -1241,6 +1300,26 @@ try {
         if (!exc && !over && !arr && !ack) html += attentionItem('green', T('all_clear'));
         html += '</div>';
         setBody('wtLogistics', html);
+    }
+
+    /** News. TRAP: mirrored by wtExtNews() for the browser extension. */
+    function renderNews(d) {
+        const nw = d.news;
+        const card = document.getElementById('wtNews');
+        if (!nw || nw.allowed === false) { if (card) card.style.display = 'none'; return; }
+        const T = (k, p) => window.t('watchtower.news.' + k, p);
+        const over = nw.overdue || 0, out = nw.outstanding || 0, live = nw.live || 0, sch = nw.scheduled || 0, dr = nw.draft || 0;
+        setDot('wtNwDot', over ? 'red' : (out ? 'amber' : 'green'));
+        let html = '<div class="wt-metrics">'
+            + metric(over, T('metric_overdue'), over > 0 ? '#ef4444' : '#94a3b8', '../news/dashboard.php')
+            + metric(out, T('metric_outstanding'), out > 0 ? '#f59e0b' : '#94a3b8', '../news/dashboard.php')
+            + metric(live, T('metric_live'), '#94a3b8', '../news/?state=live')
+            + '</div><div class="wt-attention">';
+        if (sch > 0) html += attentionItem('blue', T('scheduled', { count: sch }));
+        if (dr > 0) html += attentionItem('blue', T('drafts', { count: dr }));
+        if (!over && !out) html += attentionItem('green', T('all_clear'));
+        html += '</div>';
+        setBody('wtNews', html);
     }
 
     function renderDomains(d) {
@@ -1592,6 +1671,8 @@ try {
                 renderAccess(d);
                 renderPurchaseOrders(d);
                 renderLogistics(d);   // #554
+                renderNews(d);
+                renderMajorIncidents(d);
                 renderKnowledge(d);
                 renderAssets(d);
                 renderTasks(d);

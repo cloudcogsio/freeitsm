@@ -102,6 +102,8 @@ return [
         'access' => 'Toegang',
         'purchase_orders' => 'Aankoopbestellings',
         'logistics' => 'Logistiek',
+        'news' => 'Nuus',
+        'major_incidents' => 'Groot insidente',
         'knowledge' => 'Kennis',
         'assets' => 'Bates',
         'tasks' => 'Take',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Kennisgewings',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontrak(te) verstryk binne 30 dae',
         'notices' => '<span class="wt-attention-bold">{count}</span> kennisgewingstydperk(e) nader',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrak(te) het \'n hernuwingsbesluit nodig voor die kennisgewing-sperdatum',
         'all_clear' => 'Geen kontrakte wat aandag verg nie',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Besteding hierdie maand: {amount}',
         'all_clear' => 'Niks wag nie',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Nou aktief',
+        'metric_missing' => 'Rolle om te vul',
+        'metric_ended' => 'Geëindig in 30 dae',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> aktiewe groot insident/insidente met \'n vereiste rol wat nog niemand hou nie',
+        'active' => '<span class="wt-attention-bold">{count}</span> groot insident/insidente nou aktief',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> hersiening(s) ná die insident oor hul sperdatum',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> sein(e) wat op \'n groot insident dui',
+        'all_clear' => 'Geen aktiewe groot insidente nie',
+    ],
     'logistics' => [
         'metric_exception' => 'Uitsonderings',
         'metric_overdue' => 'Agterstallig',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> besending(s) wag vir die persoon om ontvangs te erken',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> besending(s) op die pad',
         'all_clear' => 'Niks om te agtervolg nie',
+    ],
+    'news' => [
+        'metric_overdue' => 'Agterstallig',
+        'metric_outstanding' => 'Te bevestig',
+        'metric_live' => 'Regstreeks',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> berig(te) geskeduleer om regstreeks te gaan',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> konsep(te) nog nie gepubliseer nie',
+        'all_clear' => 'Geen uitstaande bevestigings nie',
     ],
     'domains' => [
         'metric_30d' => '30 dae',

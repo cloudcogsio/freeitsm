@@ -23,6 +23,7 @@ require_once '../../includes/functions.php';
 require_once '../../includes/theme.php';
 require_once '../../includes/settings_manifest.php';   // renderSettingsTabBar()
 require_once '../../includes/entra_sync.php';
+require_once '../../includes/person_photos.php';   // discussion #545: the Import profile photos tick
 
 $current_page = 'sso';
 require_once __DIR__ . '/../includes/page_gate.php';
@@ -96,7 +97,7 @@ function et(string $k, array $params = []): string { return htmlspecialchars(t('
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.sso.title'), $p['display_name'])); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <?php echo Tz::scriptTag(); ?>
@@ -301,6 +302,7 @@ function et(string $k, array $params = []): string { return htmlspecialchars(t('
                 <div class="picker" id="userGroupsPicker" data-ids="<?php echo v($p, 'graph_user_groups'); ?>"></div>
                 <label class="chk" style="margin-top:var(--space-3, 12px);"><input type="checkbox" id="fGuests"<?php echo (int)$p['graph_include_guests'] === 1 ? ' checked' : ''; ?>> <?php echo et('entra_guests'); ?></label>
             </div>
+            <?php echo personPhotoProviderTickHtml($p, 'entra'); /* discussion #545 - saves on change */ ?>
             <div class="fld">
                 <label><?php echo et('entra_group_scope'); ?></label>
                 <div class="hint"><?php echo et('entra_group_scope_hint'); ?></div>

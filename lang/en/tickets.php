@@ -219,6 +219,11 @@ return [
         'note_internal'=> 'Added an internal note',
         'note_shared'  => 'Added a note shared with the requester',
         'reply_sent'   => 'Sent a reply ({via})',
+        // GH #626: who and when only - the earlier wording is never kept.
+        'note_edited'   => 'Edited a note',
+        'note_deleted'  => 'Deleted a note',
+        'reply_edited'  => 'Edited a reply',
+        'reply_deleted' => 'Deleted a reply',
         'viewed'       => 'Viewed: {what}',
         'h'            => '{h} h',
         'm'            => '{m} m',
@@ -516,6 +521,25 @@ return [
     'note_author' => [
         'former' => 'Former analyst',
         'system' => 'System',
+    ],
+
+    // GH #626: editing and deleting a note or a reply sent from the ticket.
+    'entries' => [
+        'edit'                 => 'Edit',
+        'delete'               => 'Delete',
+        'edit_note_title'      => 'Edit note',
+        'edit_reply_title'     => 'Edit reply',
+        'edited'               => 'Edited by {name}',
+        'deleted'              => 'Deleted by {name}, {when}',
+        'note_hint'            => 'A picture in the note shows as [image:N] - leave it where it is to keep the picture.',
+        'reply_hint'           => 'This changes the ticket\'s record only - the email or message already sent is not changed.',
+        'delete_note_title'    => 'Delete note',
+        'delete_note_confirm'  => 'Delete this note? Its text and files are removed for good. The ticket keeps a line saying who deleted it and when.',
+        'delete_reply_title'   => 'Delete reply',
+        'delete_reply_confirm' => 'Delete this reply from the ticket? Its text and attachments are removed for good. The email or message already sent is not changed.',
+        'saved'                => 'Saved',
+        'deleted_toast'        => 'Deleted',
+        'failed'               => 'The change could not be made',
     ],
 
     // Who can see a note, said on the note itself (discussion #103). BOTH states
@@ -1850,7 +1874,9 @@ return [
                 'email_placeholder'     => 'e.g., jsmith@company.com',
                 'password'              => 'Password',
                 'password_placeholder'  => 'Enter password',
-                'password_help'         => 'Required for new analysts.',
+                'password_help'         => 'Required for a new analyst who signs in with a password or follows their team.',
+                'password_keep'         => 'Leave blank to keep the existing password.',
+                'password_sso'          => 'Not needed - they sign in with single sign-on. Leave it blank.',
                 'active'                => 'Active',
                 'is_admin'              => 'Administrator',
                 'is_admin_help'         => 'Administrators can open the System module (managing analysts, teams, company access, SSO, security and more). Leave off for regular analysts.',
@@ -2703,6 +2729,9 @@ return [
             'portal_origin_label'    => 'Origin for tickets raised in the self-service portal',
             'portal_origin_none'     => 'None - leave the origin empty',
             'portal_origin_help'     => 'Tickets that requesters raise in the portal (Report a problem, and catalogue requests that become tickets) get this origin, so reports and workflows can tell them apart. Database Verification sets it to the Portal origin the first time; choose None to leave it empty.',
+            'conv_photos_label'  => 'Photos in the ticket conversation',
+            'conv_photos_toggle' => 'Show a small photo beside each note\'s author and each message\'s sender',
+            'conv_photos_help'   => 'On by default. Only while System -> Profile photos shows photos. People without a photo show their initials. Each analyst can turn it off for themselves in Preferences -> Display.',
             'drafts_label'        => 'Drafts',
             'drafts_toggle'       => 'Keep unsent replies and forwards as drafts',
             'drafts_help'         => 'What an analyst writes in Reply or Forward is kept while they type, so they can close the window, check something and carry on: Reply or Forward on the same ticket brings it back. Only they can see it, and it is deleted when it is sent or discarded. Attachments are not kept.',
@@ -3999,6 +4028,8 @@ return [
             'export_body'    => 'For a review or an auditor, <strong>Export</strong> in the ticket\'s toolbar turns the ticket and its tasks into one printable report - see <a href="#case-reports">Case reports</a>.',
             // GH #430
             'audit_timeline_430' => '<strong>The whole history.</strong> <strong>Audit</strong> shows everything that happened to the ticket, newest first, with a filter for one kind of change - Status, Assignment, Time, Notes, Views and so on. Every change is recorded by the server in the same save, whether it came from the inbox, the API or a workflow, with who did it. Notes and time entries appear as lines (a note never shows its text here); a time entry that is changed or removed keeps its own line for each, so what was first logged is never lost.',
+            // GH #626
+            'entries_626' => '<strong>Correcting or removing a note or reply.</strong> Under a note, <strong>Edit</strong> and <strong>Delete</strong> appear for someone allowed to use them; on a message sent from the ticket they sit beside Reply and Forward. Two permissions decide who, in <strong>System &rarr; Roles</strong> under Tickets: <em>Edit and delete the notes and replies you wrote</em>, and <em>Edit and delete anyone\'s notes and replies</em>. Nobody has either until a role grants it; administrators have both. <strong>Edit</strong> changes the text, and the entry then says <em>Edited by</em> who (point at it for when). <strong>Delete</strong> asks first, then removes the text and its files for good: the entry stays as a line saying who deleted it and when, and the requester no longer sees it in the portal. The ticket\'s <strong>Audit</strong> records each edit and delete - who and when, never the earlier wording, so something deleted because it should never have been written down is really gone. A reply already sent by email (or WhatsApp) is not changed in anyone\'s mailbox - only the ticket\'s record of it. Messages the requester or anyone else sent in cannot be edited.',
             'audit_body'    => 'The activity trail automatically records every action without analyst intervention. When a priority is changed from Medium to High, the old and new values are captured. When a ticket is reassigned, both the previous and new analyst are logged. This creates a complete, tamper-proof history that satisfies ITIL audit requirements and helps managers understand how tickets are being handled.',
             'tip'           => 'When replying by email, you can add Cc recipients and attach files in the same action. The entire email conversation is threaded into the ticket\'s activity trail, keeping all communication in one place.',
         ],

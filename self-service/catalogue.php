@@ -60,6 +60,9 @@ $pageStyles = <<<'CSS'
             grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
             gap: 14px;
         }
+        /* #628: a catalogue category's section */
+        .cat-section + .cat-section { margin-top: var(--space-6, 24px); }
+        .cat-section-title { font-size: var(--font-size-xl, 16px); font-weight: 600; color: var(--text, #1f2937); margin: 0 0 var(--space-3, 12px); }
         .cat-card {
             background: var(--surface, #fff);
             border: 1px solid var(--border, #e5e7eb);
@@ -234,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // GH #348: the one line when there is one (the server falls back to
                 // the description), a picture and a price when the item has them.
-                container.innerHTML = '<div class="cat-grid">' + forms.map(f => {
+                const card = f => {
                     const text = f.summary || f.description || '';
                     // #598: a catalogue item opens its form under its own name and price.
                     const open = f.item_id ? 'openItem(' + Number(f.item_id) + ')' : 'openForm(' + Number(f.id) + ')';
@@ -246,7 +249,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         +   (f.price_label ? '<div class="cat-card-price">' + esc(f.price_label) + '</div>' : '')
                         + '</div>'
                         + '</button>';
-                }).join('') + '</div>';
+                };
+                // #628: sections in the order set in Forms -> Settings -> Catalogue categories, once
+                // any are in use - the uncategorised last, as Other. Otherwise the one list, as before.
+                if (Array.isArray(data.groups) && data.groups.length) {
+                    container.innerHTML = data.groups.map(g =>
+                        '<section class="cat-section">'
+                        + '<h2 class="cat-section-title">' + esc(g.name || window.t('forms.catcat.other')) + '</h2>'
+                        + '<div class="cat-grid">' + g.cards.map(card).join('') + '</div></section>').join('');
+                } else {
+                    container.innerHTML = '<div class="cat-grid">' + forms.map(card).join('') + '</div>';
+                }
             } catch (e) { catError(); }
         }
 
@@ -388,6 +401,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 let input = '';
 
                 switch (f.field_type) {
+                    case 'file':
+                        // #625: held in the browser, sent with Send (assets/js/form-files.js).
+                        input = FormFiles.html(f);
+                        break;
                     case 'textarea':
                         input = '<textarea id="f' + f.id + '" data-field-id="' + f.id + '"></textarea>';
                         break;
@@ -497,6 +514,8 @@ document.addEventListener('DOMContentLoaded', function () {
             // the endpoint works out that this is a portal user and scopes to
             // their company, refusing outright if the field is not portal-ticked.
             FormLogic.attachLookups(formEl, '../api/forms/lookup_search.php');
+            FormFiles.reset();
+            FormFiles.attach(formEl);   // #625
 
             applyLocked(form);
             applyVisibility();
@@ -741,11 +760,21 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.textContent = window.t('self-service.catalogue.submitting');
 
             try {
-                const response = await fetch('../api/self-service/submit_catalogue_form.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ form_id: formId, data: collectAnswers(), item_id: (currentForm && currentForm.item_id) || 0 })
-                });
+                const body = { form_id: formId, data: collectAnswers(), item_id: (currentForm && currentForm.item_id) || 0 };
+                let response;
+                if (FormFiles.hasAny()) {
+                    // #625: with files, the same JSON goes as 'payload' in a multipart post.
+                    const fd = new FormData();
+                    fd.append('payload', JSON.stringify(body));
+                    FormFiles.appendTo(fd);
+                    response = await fetch('../api/self-service/submit_catalogue_form.php', { method: 'POST', body: fd });
+                } else {
+                    response = await fetch('../api/self-service/submit_catalogue_form.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                }
                 const data = await response.json();
 
                 if (!data.success) {
@@ -758,6 +787,7 @@ document.addEventListener('DOMContentLoaded', function () {
                    not work must never make a customer think it was not. */
                 fetch('../api/self-service/draft.php?form_id=' + formId, { method: 'DELETE' })
                     .catch(function () {});
+                FormFiles.reset();
 
                 document.getElementById('catContent').innerHTML = backBtn()
                     + '<div class="cat-empty">'

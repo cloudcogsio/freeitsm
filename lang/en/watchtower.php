@@ -124,6 +124,8 @@ return [
         'access'         => 'Access',
         'purchase_orders' => 'Purchase orders',   // 7.0.0
         'logistics'       => 'Logistics',         // #554
+        'news'            => 'News',
+        'major_incidents' => 'Major incidents',
         'knowledge'      => 'Knowledge',
         'assets'         => 'Assets',
         'tasks'          => 'Tasks',
@@ -213,6 +215,7 @@ return [
         'metric_notices' => 'Notices',
         'expiring'       => '<span class="wt-attention-bold">{count}</span> contract(s) expiring within 30 days',
         'notices'        => '<span class="wt-attention-bold">{count}</span> notice period(s) approaching',
+        'undecided'      => '<span class="wt-attention-bold">{count}</span> contract(s) need a renewal decision before the notice deadline',   // GH #570
         'all_clear'      => 'No contracts requiring attention',
     ],
 
@@ -255,6 +258,16 @@ return [
         'spend_month'    => 'Spend this month: {amount}',
         'all_clear'      => 'Nothing waiting',
     ],
+    'major_incidents' => [
+        'metric_active'   => 'Live now',
+        'metric_missing'  => 'Roles to fill',
+        'metric_ended'    => 'Ended in 30 days',
+        'roles_missing'   => '<span class="wt-attention-bold">{count}</span> live major incident(s) with a required role nobody holds yet',
+        'active'          => '<span class="wt-attention-bold">{count}</span> major incident(s) live now',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> post-incident review(s) past their due date',
+        'suggested'       => '<span class="wt-attention-bold">{count}</span> signal(s) suggesting a major incident',
+        'all_clear'       => 'No live major incidents',
+    ],
     // Logistics (#554)
     'logistics' => [
         'metric_exception' => 'Exceptions',
@@ -263,6 +276,14 @@ return [
         'awaiting_ack'     => '<span class="wt-attention-bold">{count}</span> shipment(s) waiting for the person to acknowledge receipt',
         'in_transit'       => '<span class="wt-attention-bold">{count}</span> shipment(s) on the road',
         'all_clear'        => 'Nothing to chase',
+    ],
+    'news' => [
+        'metric_overdue'     => 'Overdue',
+        'metric_outstanding' => 'To confirm',
+        'metric_live'        => 'Live',
+        'scheduled'          => '<span class="wt-attention-bold">{count}</span> stor(ies) scheduled to go live',
+        'drafts'             => '<span class="wt-attention-bold">{count}</span> draft(s) not yet published',
+        'all_clear'          => 'No confirmations outstanding',
     ],
     'domains' => [
         'metric_30d' => '30 days',

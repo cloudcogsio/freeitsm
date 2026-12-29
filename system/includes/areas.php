@@ -84,6 +84,15 @@ function getSystemAreas() {
             'desc'     => 'system.landing.analysts_desc',
             'keywords' => 'system.landing.analysts_keywords',
         ],
+        // Discussion #545: show profile photos, and whether analysts may set their own.
+        [
+            'icon'     => 'profile_photos',
+            'url'      => 'profile-photos/',
+            'group'    => 'people',
+            'title'    => 'system.landing.profile_photos_title',
+            'desc'     => 'system.landing.profile_photos_desc',
+            'keywords' => 'system.landing.profile_photos_keywords',
+        ],
         [
             'icon'     => 'teams',
             'url'      => 'teams/',
@@ -141,6 +150,16 @@ function getSystemAreas() {
             'title'    => 'system.landing.self_service_title',
             'desc'     => 'system.landing.self_service_desc',
             'keywords' => 'system.landing.self_service_keywords',
+        ],
+        // The portal designer (GH #604): the portal home page, arranged. Beside the
+        // portal's own settings - Appearance names the template it starts from.
+        [
+            'icon'     => 'portal_designer',
+            'url'      => 'portal-designer/',
+            'group'    => 'portal',
+            'title'    => 'system.landing.portal_designer_title',
+            'desc'     => 'system.landing.portal_designer_desc',
+            'keywords' => 'system.landing.portal_designer_keywords',
         ],
         // What people may change about THEMSELVES in the portal (#133). Beside
         // the status portal: both decide what the portal lets end users do.
@@ -589,6 +608,7 @@ function systemAreaIcon($key) {
         // A browser window with a brush: appearance plus behaviour, which is
         // what this screen owns.
         'self_service' => '<rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M2 9h20"></path><path d="M13.5 14.5 16 12l2.5 2.5L16 17z"></path><path d="M6 13h4"></path><path d="M6 16h3"></path>',
+        'portal_designer' => '<rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M12 9v12"></path>',
         'portal_profile' => '<circle cx="9" cy="7" r="4"></circle><path d="M2 21v-2a4 4 0 0 1 4-4h5"></path><path d="M18.4 12.6a1.9 1.9 0 0 1 2.7 2.7L15 21.4l-3.6.9.9-3.6z"></path>',
         'encryption'  => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>',
         'backups'     => '<polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line>',
@@ -634,6 +654,8 @@ function systemAreaIcon($key) {
         'companies'   => '<path d="M3 21h18"></path><path d="M9 8h1"></path><path d="M9 12h1"></path><path d="M9 16h1"></path><path d="M14 8h1"></path><path d="M14 12h1"></path><path d="M14 16h1"></path><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"></path>',
         // A coin over a branching line: money, split into a hierarchy.
         // A camera: the Photo Album.
+        // A portrait in a frame: profile photos (discussion #545).
+        'profile_photos' => '<rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="12" cy="10" r="3"></circle><path d="M6.5 19a5.5 5.5 0 0 1 11 0"></path>',
         'photo_album' => '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle>',
         'locations' => '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle>',
         'custom_fields' => '<rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M7 9h6"></path><path d="M7 13h10"></path><path d="M7 17h4"></path>',
@@ -714,6 +736,11 @@ function systemAreaSettings(): array
             ['format',     'system.currencies.format_heading'],
             ['exceptions', 'system.currencies.exc_heading'],
         ],
+        'profile-photos/' => [
+            ['showing', 'system.photos.show_heading'],
+            ['sources', 'system.photos.sources_heading'],
+            ['stored',  'system.photos.stored_heading'],
+        ],
         'date-formats/' => [
             ['date-format', 'system.dateformat.date_heading'],
             ['time-format', 'system.dateformat.time_heading'],
@@ -764,6 +791,7 @@ function systemAreaSettings(): array
             ['left-panels',    'system.preferences.panels_heading'],
             ['multi-select',   'system.preferences.multiselect_heading'],
             ['morning-checks', 'system.preferences.mc_heading'],
+            ['photo',          'system.preferences.photo_heading'],   // discussion #545 - only when allowed
             ['my-details',     'system.preferences.details_heading'],
             ['signature',      'system.preferences.sig_heading'],
         ],

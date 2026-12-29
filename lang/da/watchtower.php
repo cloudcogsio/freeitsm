@@ -102,6 +102,8 @@ return [
         'access' => 'Adgang',
         'purchase_orders' => 'Indkøbsordrer',
         'logistics' => 'Logistik',
+        'news' => 'Nyheder',
+        'major_incidents' => 'Major incidents',
         'knowledge' => 'Viden',
         'assets' => 'Aktiver',
         'tasks' => 'Opgaver',
@@ -156,6 +158,7 @@ return [
         'metric_notices' => 'Opsigelser',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontrakt(er) udløber inden for 30 dage',
         'notices' => '<span class="wt-attention-bold">{count}</span> opsigelsesperiode(r) nærmer sig',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrakt(er) kræver en fornyelsesbeslutning før opsigelsesfristen',
         'all_clear' => 'Ingen kontrakter kræver opmærksomhed',
     ],
     'software' => [
@@ -189,6 +192,16 @@ return [
         'spend_month' => 'Forbrug denne måned: {amount}',
         'all_clear' => 'Intet venter',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Aktive nu',
+        'metric_missing' => 'Roller at besætte',
+        'metric_ended' => 'Afsluttet på 30 dage',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> aktiv(e) major incident(s) med en påkrævet rolle, som ingen har endnu',
+        'active' => '<span class="wt-attention-bold">{count}</span> major incident(s) aktive nu',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> gennemgang(e) efter hændelsen har overskredet fristen',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> signal(er) foreslår en større hændelse',
+        'all_clear' => 'Ingen aktive major incidents',
+    ],
     'logistics' => [
         'metric_exception' => 'Afvigelser',
         'metric_overdue' => 'Forfaldne',
@@ -196,6 +209,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> forsendelse(r) venter på, at personen kvitterer for modtagelsen',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> forsendelse(r) på vejen',
         'all_clear' => 'Intet at rykke for',
+    ],
+    'news' => [
+        'metric_overdue' => 'Forsinkede',
+        'metric_outstanding' => 'Til bekræftelse',
+        'metric_live' => 'Live',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> opslag planlagt til at gå live',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> kladde(r) endnu ikke udgivet',
+        'all_clear' => 'Ingen manglende bekræftelser',
     ],
     'domains' => [
         'metric_30d' => '30 dage',

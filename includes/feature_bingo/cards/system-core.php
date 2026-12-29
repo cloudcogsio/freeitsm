@@ -925,6 +925,19 @@ return [
         'check'    => ['rows', 'cost_centres', 'owner_user_id IS NOT NULL OR owner_group_id IS NOT NULL'],
     ],
     [
+        // GH #614: where a PO charged to a cost centre is billed
+        'id'       => 'system.cost_centre_billing',
+        'module'   => 'system',
+        'tier'     => 'extra',
+        'category' => 'organisation',
+        'title'    => 'Each site billed at its own address',
+        'what'     => 'A cost centre with billing details - the organisation or site to bill and its address. A purchase order charged to it shows them as Bill to and prints them on the PDF sent to the supplier; departments under a site use the site\'s.',
+        'why'      => 'A main site that orders for several smaller ones tells each supplier which site to invoice, without anyone typing the address again.',
+        'done'     => 'At least one cost centre has a billing address (demo data not counted).',
+        'link'     => 'system/help/cost-centres.php#billing',
+        'check'    => ['rows', 'cost_centres', "billing_address IS NOT NULL AND billing_address <> '' AND is_demo = 0"],
+    ],
+    [
         // Observers on a cost centre (requested by a client, 20 Dec 2026)
         'id'       => 'system.cost_centre_observers',
         'module'   => 'system',
@@ -1339,5 +1352,17 @@ return [
         'done'     => 'At least one link has been added.',
         'link'     => 'system/links/',
         'check'    => ['rows', 'app_links', '1 = 1'],
+    ],
+    [
+        'id'       => 'system.links_portal',   // discussion #599
+        'module'   => 'system',
+        'tier'     => 'extra',
+        'category' => 'productivity',
+        'title'    => 'Links for everyone on the portal',
+        'what'     => 'A link under System -> Links shown on the self-service portal - payslips, holiday booking, the staff handbook - for everyone or only some locations and departments, on a Links page and optionally a Links block on the portal home page.',
+        'why'      => 'The rest of the organisation gets one place for the systems they use too, kept up to date centrally - change a link once and everyone has the new one.',
+        'done'     => 'At least one link is shown on the self-service portal.',
+        'link'     => 'system/links/',
+        'check'    => ['rows', 'app_links', "audience IN ('portal', 'both')"],
     ],
 ];

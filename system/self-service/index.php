@@ -40,7 +40,7 @@ requireModuleAccess('system');
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.self_service.heading'))); ?></title>
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>
     <script src="../../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../../assets/css/self-service-patterns.css?v=2">
     <style>
@@ -128,6 +128,30 @@ requireModuleAccess('system');
         <div class="ssp-panel">
             <h3 id="appearance"><?php echo htmlspecialchars(t('system.self_service.appearance_heading')); ?></h3>
             <p><?php echo t('system.self_service.appearance_desc'); ?></p>
+
+            <div class="ssp-field">
+                <label class="ssp-label" for="sspHomeLayout"><?php echo htmlspecialchars(t('system.self_service.home_layout_label')); ?></label>
+                <div class="ssp-desc"><?php echo htmlspecialchars(t('system.self_service.home_layout_desc')); ?></div>
+                <?php /* GH #604: the designer arranges it block by block; this choice is the template it starts from. */ ?>
+                <div class="ssp-desc"><a href="../portal-designer/"><?php echo htmlspecialchars(t('system.self_service.home_layout_designer')); ?></a></div>
+                <select class="ssp-input" id="sspHomeLayout" style="max-width: 320px;">
+                    <option value="classic"><?php echo htmlspecialchars(t('system.self_service.home_layout_classic')); ?></option>
+                    <option value="cards"><?php echo htmlspecialchars(t('system.self_service.home_layout_cards')); ?></option>
+                </select>
+            </div>
+            <div class="ssp-field" id="sspCardsActions" hidden>
+                <span class="ssp-label"><?php echo htmlspecialchars(t('system.self_service.cards_actions_label')); ?></span>
+                <div class="ssp-desc"><?php echo htmlspecialchars(t('system.self_service.cards_actions_desc')); ?></div>
+                <label class="ssp-label" for="sspCardsServiceLabel"><?php echo htmlspecialchars(t('system.self_service.cards_service_label')); ?></label>
+                <input class="ssp-input" type="text" id="sspCardsServiceLabel" maxlength="60" placeholder="<?php echo htmlspecialchars(t('self-service.dashboard.cards_request_service')); ?>">
+                <label class="ssp-label" for="sspCardsHelpLabel" style="margin-top: var(--space-3, 12px);"><?php echo htmlspecialchars(t('system.self_service.cards_help_label')); ?></label>
+                <input class="ssp-input" type="text" id="sspCardsHelpLabel" maxlength="60" placeholder="<?php echo htmlspecialchars(t('self-service.dashboard.cards_get_it_help')); ?>">
+                <label class="ssp-label" for="sspCardsPrimary" style="margin-top: var(--space-3, 12px);"><?php echo htmlspecialchars(t('system.self_service.cards_primary_label')); ?></label>
+                <select class="ssp-input" id="sspCardsPrimary" style="max-width: 320px;">
+                    <option value="service"><?php echo htmlspecialchars(t('self-service.dashboard.cards_request_service')); ?></option>
+                    <option value="help"><?php echo htmlspecialchars(t('self-service.dashboard.cards_get_it_help')); ?></option>
+                </select>
+            </div>
 
             <div class="ssp-field">
                 <label class="ssp-label" for="sspLogoFile"><?php echo htmlspecialchars(t('system.self_service.logo_label')); ?></label>
@@ -233,6 +257,16 @@ requireModuleAccess('system');
                     <span>
                         <span class="ssp-label"><?php echo htmlspecialchars(t('system.self_service.my_licences_label')); ?></span>
                         <span class="ssp-desc"><?php echo htmlspecialchars(t('system.self_service.my_licences_desc')); ?></span>
+                    </span>
+                </label>
+            </div>
+            <?php /* Discussion #503: network maps on the portal - each map's Portal views decide the rest. */ ?>
+            <div class="ssp-field">
+                <label class="ssp-toggle">
+                    <input type="checkbox" id="sspMaps">
+                    <span>
+                        <span class="ssp-label"><?php echo htmlspecialchars(t('system.self_service.maps_label')); ?></span>
+                        <span class="ssp-desc"><?php echo htmlspecialchars(t('system.self_service.maps_desc')); ?></span>
                     </span>
                 </label>
             </div>
@@ -430,7 +464,21 @@ requireModuleAccess('system');
         body.className = 'ssp-preview-body' + (sspPattern ? ' ssp-pat-' + sspPattern : '');
     }
 
+    function sspCardsActionsShow() {
+        document.getElementById('sspCardsActions').hidden = document.getElementById('sspHomeLayout').value !== 'cards';
+        const primary = document.getElementById('sspCardsPrimary');
+        const service = document.getElementById('sspCardsServiceLabel');
+        const help = document.getElementById('sspCardsHelpLabel');
+        primary.options[0].textContent = service.value.trim() || service.placeholder;
+        primary.options[1].textContent = help.value.trim() || help.placeholder;
+    }
+
     function sspPaint(s) {
+        document.getElementById('sspHomeLayout').value = s.home_layout || 'classic';
+        document.getElementById('sspCardsServiceLabel').value = s.cards_service_label || '';
+        document.getElementById('sspCardsHelpLabel').value = s.cards_help_label || '';
+        document.getElementById('sspCardsPrimary').value = s.cards_primary_action || 'service';
+        sspCardsActionsShow();
         sspSetLogo(s.logo_path || '');
         document.getElementById('sspLogoPosition').value = s.logo_position || 'header';
         document.getElementById('sspHeaderColour').value = s.header_colour || '';
@@ -441,6 +489,7 @@ requireModuleAccess('system');
         document.getElementById('sspMyAssets').checked  = !!s.show_my_assets;
         document.getElementById('sspMyLicences').checked = !!s.show_my_licences;   // GH #437
         document.getElementById('sspAiPage').checked = !!s.ai_page;
+        document.getElementById('sspMaps').checked = !!s.maps;   // discussion #503
         document.getElementById('sspOrgChart').value = s.org_chart || 'off';
         const orgGroups = (s.org_chart_groups || []).map(Number);
         document.querySelectorAll('input[name=sspOrgGroup]').forEach(b => { b.checked = orgGroups.includes(Number(b.value)); });
@@ -484,6 +533,10 @@ requireModuleAccess('system');
                 method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    home_layout:         document.getElementById('sspHomeLayout').value,
+                    cards_service_label: document.getElementById('sspCardsServiceLabel').value.trim(),
+                    cards_help_label:    document.getElementById('sspCardsHelpLabel').value.trim(),
+                    cards_primary_action: document.getElementById('sspCardsPrimary').value,
                     logo_position:       document.getElementById('sspLogoPosition').value,
                     // logo_path is NOT sent here. The file rides in its own
                     // multipart request (sspUploadLogo); sending an empty
@@ -496,6 +549,7 @@ requireModuleAccess('system');
                     show_my_assets:      document.getElementById('sspMyAssets').checked,
                     show_my_licences:    document.getElementById('sspMyLicences').checked,   // GH #437
                     ai_page:             document.getElementById('sspAiPage').checked,
+                    maps:                document.getElementById('sspMaps').checked,   // discussion #503
                     org_chart:           document.getElementById('sspOrgChart').value,
                     org_chart_groups:    Array.from(document.querySelectorAll('input[name=sspOrgGroup]:checked')).map(b => Number(b.value)),
                     jml_cases:           document.getElementById('sspJmlCases').value,
@@ -520,6 +574,9 @@ requireModuleAccess('system');
     }
 
     document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('sspHomeLayout').addEventListener('change', sspCardsActionsShow);
+        document.getElementById('sspCardsServiceLabel').addEventListener('input', sspCardsActionsShow);
+        document.getElementById('sspCardsHelpLabel').addEventListener('input', sspCardsActionsShow);
         sspBindColour('sspHeaderColour', 'sspHeaderColourPick');
         sspBindColour('sspTableColour', 'sspTableColourPick');
         // GH #151. A listener on the old logo path box stood here after the box

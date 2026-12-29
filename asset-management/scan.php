@@ -20,6 +20,7 @@
  */
 session_start();
 require_once '../config.php';
+require_once __DIR__ . '/../includes/asset_locations.php';   // a location is named only where the record's company may use it
 require_once '../includes/functions.php';
 require_once '../includes/i18n.php';
 require_once '../includes/theme.php';
@@ -69,7 +70,7 @@ if ($loggedIn) {
                        FROM assets a
                        LEFT JOIN asset_types        t ON t.id = a.asset_type_id
                        LEFT JOIN asset_status_types s ON s.id = a.asset_status_id
-                       LEFT JOIN asset_locations    l ON l.id = a.location_id
+                       LEFT JOIN asset_locations    l ON l.id = a.location_id" . assetLocationUsableOn($conn, 'l', 'a.tenant_id') . "
                       WHERE a.id = ?"
                 );
                 $stmt->execute([$assetId]);
@@ -109,7 +110,7 @@ $title = $asset ? ($asset['asset_tag'] ?: $asset['hostname'] ?: t('asset-managem
              off a battered label in a dim store room. */ ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('assets', $title)); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <?php echo Tz::scriptTag(); ?>
     <style>
         /* Self-contained: this page shares no layout with the desktop module,

@@ -21,6 +21,9 @@ return [
 
     ['GET',    '#^/tickets/(\d+)/notes$#',                 ['ticket_notes', 'read'],          'apiTicketNotesList'],
     ['POST',   '#^/tickets/(\d+)/notes$#',                 ['ticket_notes', 'create'],        'apiTicketNotesCreate'],
+    // GH #626: change or delete one note - the key's analyst also needs the Tickets permission.
+    ['PATCH',  '#^/tickets/(\d+)/notes/(\d+)$#',          ['ticket_notes', 'update'],        'apiTicketNotesUpdate'],
+    ['DELETE', '#^/tickets/(\d+)/notes/(\d+)$#',          ['ticket_notes', 'delete'],        'apiTicketNotesDelete'],
     // GH #277: watchers.
     ['GET',    '#^/tickets/(\d+)/watchers$#',              ['ticket_watchers', 'read'],       'apiTicketWatchersList'],
     ['POST',   '#^/tickets/(\d+)/watchers$#',              ['ticket_watchers', 'create'],     'apiTicketWatchersAdd'],
@@ -37,6 +40,8 @@ return [
     ['PATCH',  '#^/tickets/(\d+)/checklists/steps/(\d+)$#', ['ticket_checklists', 'update'], 'apiTicketChecklistStepUpdate'],
     ['GET',    '#^/tickets/(\d+)/thread$#',                ['ticket_thread', 'read'],         'apiTicketThreadList'],
     ['GET',    '#^/tickets/(\d+)/attachments$#',           ['ticket_attachments', 'read'],    'apiTicketAttachmentsList'],   // GH #328
+    // #627: the file itself (?source=message|note). ALSO needs documents.download (checked in the handler).
+    ['GET',    '#^/tickets/(\d+)/attachments/(\d+)/content$#', ['ticket_attachments', 'read'], 'apiTicketAttachmentContent'],
     ['GET',    '#^/tickets/(\d+)/audit$#',                 ['ticket_audit', 'read'],          'apiTicketAuditList'],
     ['GET',    '#^/tickets/(\d+)/sla$#',                   ['ticket_sla', 'read'],            'apiTicketSlaGet'],
     ['GET',    '#^/tickets/(\d+)/time-entries$#',          ['ticket_time_entries', 'read'],   'apiTicketTimeEntriesList'],
@@ -73,6 +78,9 @@ return [
     ['GET',    '#^/asset-types$#',                         ['reference', 'read'],             'apiAssetTypesList'],
     ['GET',    '#^/asset-statuses$#',                      ['reference', 'read'],             'apiAssetStatusesList'],
     ['GET',    '#^/asset-locations$#',                     ['reference', 'read'],             'apiAssetLocationsList'],
+    ['GET',    '#^/asset-locations/(\d+)$#',               ['reference', 'read'],             'apiAssetLocationsGet'],
+    ['POST',   '#^/asset-locations$#',                     ['asset_locations', 'create'],     'apiAssetLocationsCreate'],
+    ['PATCH',  '#^/asset-locations/(\d+)$#',               ['asset_locations', 'update'],     'apiAssetLocationsUpdate'],
     ['GET',    '#^/suppliers$#',                           ['reference', 'read'],             'apiSuppliersList'],
 
     ['GET',    '#^/problems$#',                            ['problems', 'read'],              'apiProblemsList'],
@@ -349,6 +357,33 @@ return [
     ['GET',    '#^/shipment-purposes$#',                   ['logistics', 'read'],             'apiShipmentPurposesList'],
     ['GET',    '#^/courier-services$#',                    ['logistics', 'read'],             'apiCourierServicesList'],
 
+    // Major incidents - as visible as the ticket (the key's companies, the analyst's departments);
+    // every write through MajorIncidentsService (the Declare permission, the manager, required roles).
+    // News (wiki News-Design) - resources/news.php; every rule in NewsService. Publish / withdraw need news.publish.
+    ['GET',    '#^/news/stories$#',                        ['news', 'read'],                  'apiNewsStoriesList'],
+    ['POST',   '#^/news/stories$#',                        ['news', 'create'],                'apiNewsStoriesCreate'],
+    ['GET',    '#^/news/stories/(\d+)$#',                  ['news', 'read'],                  'apiNewsStoriesGet'],
+    ['PATCH',  '#^/news/stories/(\d+)$#',                  ['news', 'update'],                'apiNewsStoriesUpdate'],
+    ['DELETE', '#^/news/stories/(\d+)$#',                  ['news', 'delete'],                'apiNewsStoriesDelete'],
+    ['POST',   '#^/news/stories/(\d+)/publish$#',          ['news', 'publish'],               'apiNewsStoriesPublish'],
+    ['POST',   '#^/news/stories/(\d+)/withdraw$#',         ['news', 'publish'],               'apiNewsStoriesWithdraw'],
+    ['GET',    '#^/news/stories/(\d+)/reads$#',            ['news', 'read'],                  'apiNewsStoriesReads'],
+    ['POST',   '#^/news/stories/(\d+)/images$#',           ['news', 'update'],                'apiNewsImagesCreate'],
+    ['GET',    '#^/news/stories/(\d+)/images/(\d+)/content$#', ['news', 'read'],             'apiNewsImagesContent'],
+    ['GET',    '#^/news/topics$#',                         ['news', 'read'],                  'apiNewsTopicsList'],
+    ['GET',    '#^/news/templates$#',                      ['news', 'read'],                  'apiNewsTemplatesList'],
+    ['GET',    '#^/news/templates/(\d+)$#',                ['news', 'read'],                  'apiNewsTemplatesGet'],
+    ['GET',    '#^/major-incidents$#',                     ['major_incidents', 'read'],       'apiMajorIncidentsList'],
+    ['POST',   '#^/major-incidents$#',                     ['major_incidents', 'create'],     'apiMajorIncidentsDeclare'],
+    ['GET',    '#^/major-incidents/(\d+)$#',               ['major_incidents', 'read'],       'apiMajorIncidentsGet'],
+    ['PATCH',  '#^/major-incidents/(\d+)$#',               ['major_incidents', 'update'],     'apiMajorIncidentsUpdate'],
+    ['POST',   '#^/major-incidents/(\d+)/updates$#',       ['major_incidents', 'update'],     'apiMajorIncidentsAddUpdate'],
+    ['PUT',    '#^/major-incidents/(\d+)/roles/(\d+)$#',   ['major_incidents', 'update'],     'apiMajorIncidentsSetRole'],
+    ['POST',   '#^/major-incidents/(\d+)/resolve$#',       ['major_incidents', 'update'],     'apiMajorIncidentsResolve'],
+    ['POST',   '#^/major-incidents/(\d+)/stand-down$#',    ['major_incidents', 'update'],     'apiMajorIncidentsStandDown'],
+    ['GET',    '#^/major-incident-roles$#',                ['major_incidents', 'read'],       'apiMajorIncidentRolesList'],
+    ['GET',    '#^/major-incident-criteria$#',             ['major_incidents', 'read'],       'apiMajorIncidentCriteriaList'],
+
     // Domains (#154) — company-scoped; auth codes never cross the API.
     ['GET',    '#^/domains$#',                             ['domains', 'read'],               'apiDomainsList'],
     ['POST',   '#^/domains$#',                             ['domains', 'create'],             'apiDomainsCreate'],
@@ -439,6 +474,11 @@ return [
     ['POST',   '#^/users$#',                               ['users', 'create'],               'apiUsersCreate'],
     ['GET',    '#^/users/(\d+)$#',                         ['users', 'read'],                 'apiUsersGet'],
     ['PATCH',  '#^/users/(\d+)$#',                         ['users', 'update'],               'apiUsersUpdate'],
+    // Discussion #545: profile photos - resources/profile_photos.php. PUT takes the raw picture.
+    ['GET',    '#^/users/(\d+)/photo$#',                   ['profile_photos', 'read'],        'apiUsersPhotoGet'],
+    ['GET',    '#^/users/(\d+)/photo/content$#',           ['profile_photos', 'read'],        'apiUsersPhotoContent'],
+    ['PUT',    '#^/users/(\d+)/photo$#',                   ['profile_photos', 'update'],      'apiUsersPhotoPut'],
+    ['DELETE', '#^/users/(\d+)/photo$#',                   ['profile_photos', 'delete'],      'apiUsersPhotoDelete'],
 
     ['GET',    '#^/analysts$#',                            ['analysts', 'read'],              'apiAnalystsList'],
     // Analyst provisioning (3.5.0, PR #174) - resources/analysts.php
@@ -447,6 +487,10 @@ return [
     ['PATCH',  '#^/analysts/(\d+)$#',                      ['analysts', 'update'],            'apiAnalystsUpdate'],
     ['GET',    '#^/analysts/(\d+)/access$#',               ['analyst_access', 'read'],        'apiAnalystsAccessGet'],
     ['PATCH',  '#^/analysts/(\d+)/access$#',               ['analyst_access', 'manage'],      'apiAnalystsAccessUpdate'],
+    ['GET',    '#^/analysts/(\d+)/photo$#',                ['profile_photos', 'read'],        'apiAnalystsPhotoGet'],
+    ['GET',    '#^/analysts/(\d+)/photo/content$#',        ['profile_photos', 'read'],        'apiAnalystsPhotoContent'],
+    ['PUT',    '#^/analysts/(\d+)/photo$#',                ['profile_photos', 'update'],      'apiAnalystsPhotoPut'],
+    ['DELETE', '#^/analysts/(\d+)/photo$#',                ['profile_photos', 'delete'],      'apiAnalystsPhotoDelete'],
     // Companies (GH #279) - resources/companies.php. /upsert before /(\d+).
     ['GET',    '#^/companies$#',                           ['companies', 'read'],             'apiCompaniesList'],
     ['POST',   '#^/companies$#',                           ['companies', 'create'],           'apiCompaniesCreate'],
@@ -458,4 +502,13 @@ return [
     ['GET',    '#^/ticket-types$#',                        ['reference', 'read'],             'apiTicketTypesList'],
     ['GET',    '#^/origins$#',                             ['reference', 'read'],             'apiOriginsList'],
     ['GET',    '#^/departments$#',                         ['reference', 'read'],             'apiDepartmentsList'],
+    // Organisational data (enterprise readiness: migration) - resources/org_data.php.
+    ['GET',    '#^/departments/(\d+)$#',                   ['reference', 'read'],             'apiDepartmentsGet'],
+    ['POST',   '#^/departments$#',                         ['departments', 'create'],         'apiDepartmentsCreate'],
+    ['PATCH',  '#^/departments/(\d+)$#',                   ['departments', 'update'],         'apiDepartmentsUpdate'],
+    ['PUT',    '#^/departments/(\d+)/teams$#',             ['departments', 'update'],         'apiDepartmentsSetTeams'],
+    ['GET',    '#^/teams$#',                               ['reference', 'read'],             'apiTeamsList'],
+    ['GET',    '#^/teams/(\d+)$#',                         ['reference', 'read'],             'apiTeamsGet'],
+    ['POST',   '#^/teams$#',                               ['teams', 'create'],               'apiTeamsCreate'],
+    ['PATCH',  '#^/teams/(\d+)$#',                         ['teams', 'update'],               'apiTeamsUpdate'],
 ];

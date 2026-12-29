@@ -102,6 +102,8 @@ return [
         'access' => 'Tilgang',
         'purchase_orders' => 'Innkjøpsordrer',
         'logistics' => 'Logistikk',
+        'news' => 'Nyheter',
+        'major_incidents' => 'Større hendelser',
         'knowledge' => 'Kunnskap',
         'assets' => 'Ressurser',
         'tasks' => 'Oppgaver',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Frister',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontrakter utløper innen 30 dager',
         'notices' => '<span class="wt-attention-bold">{count}</span> oppsigelsesfrister nærmer seg',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrakt(er) trenger en fornyelsesbeslutning før oppsigelsesfristen',
         'all_clear' => 'Ingen kontrakter krever oppmerksomhet',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Forbruk denne måneden: {amount}',
         'all_clear' => 'Ingenting venter',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Aktive nå',
+        'metric_missing' => 'Roller å besette',
+        'metric_ended' => 'Avsluttet siste 30 dager',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> aktive større hendelser med en påkrevd rolle ingen har ennå',
+        'active' => '<span class="wt-attention-bold">{count}</span> større hendelser er aktive nå',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> gjennomgang(er) etter hendelsen har passert fristen',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> signal(er) foreslår en større hendelse',
+        'all_clear' => 'Ingen aktive større hendelser',
+    ],
     'logistics' => [
         'metric_exception' => 'Avvik',
         'metric_overdue' => 'Forfalt',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> forsendelse(r) venter på at personen bekrefter mottak',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> forsendelse(r) på veien',
         'all_clear' => 'Ingenting å følge opp',
+    ],
+    'news' => [
+        'metric_overdue' => 'Forfalt',
+        'metric_outstanding' => 'Til bekreftelse',
+        'metric_live' => 'Aktive',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> oppslag planlagt publisert',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> utkast ennå ikke publisert',
+        'all_clear' => 'Ingen utestående bekreftelser',
     ],
     'domains' => [
         'metric_30d' => '30 dager',

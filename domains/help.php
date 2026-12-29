@@ -39,7 +39,7 @@ $sections = [
     'lookalikes' => 3,
     'changes'    => 3,
     'alerts'     => 9,   // p9: registrar vs registry expiry, the grace period (GH #551)
-    'connections'=> 3,
+    'connections'=> 4,   // p4: Link opens a dialog to search in (GH #635)
     'status'     => 4,
     'rightclick' => 1,
     'people'     => 4,
@@ -64,7 +64,7 @@ $para = fn(string $k) => preg_replace(['/\*\*([^*]+)\*\*/', '/`([^`]+)`/'], ['<s
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>

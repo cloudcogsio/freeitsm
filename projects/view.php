@@ -44,7 +44,7 @@ $projectId = (int)($_GET['id'] ?? 0);
     <script src="../assets/js/i18n.js?v=4"></script>
     <?php echo Money::scriptTag(); ?>
     <script src="../assets/js/money.js?v=1"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/projects.css?v=66">
     <link rel="stylesheet" href="../assets/css/task-side-panel.css?v=1">
@@ -106,6 +106,8 @@ $projectId = (int)($_GET['id'] ?? 0);
             </div>
             <div class="prj-banner-actions">
                 <button type="button" class="btn prj-ghost-btn" id="pvEdit"><?php echo htmlspecialchars(t('projects.view.edit')); ?></button>
+                <?php /* Discussion #394: the project report - to print or save as PDF. */ ?>
+                <button type="button" class="btn prj-ghost-btn" id="pvPrint" data-href="<?php echo htmlspecialchars(BASE_URL . 'projects/report.php?id=' . $projectId); ?>" onclick="window.open(this.dataset.href, '_blank', 'noopener')" title="<?php echo htmlspecialchars(t('projects.view.print_title')); ?>"><?php echo htmlspecialchars(t('projects.view.print')); ?></button>
                 <button type="button" class="btn prj-ghost-btn" id="pvTemplate" title="<?php echo htmlspecialchars(t('projects.templates.button_title')); ?>" hidden><?php echo htmlspecialchars(t('projects.templates.button')); ?></button>
                 <button type="button" class="btn prj-ghost-btn" id="pvMove" title="<?php echo htmlspecialchars(t('projects.move.title')); ?>" hidden><?php echo htmlspecialchars(t('projects.view.move')); ?></button>
                 <button type="button" class="btn prj-ghost-btn danger" id="pvDelete"><?php echo htmlspecialchars(t('projects.view.delete')); ?></button>

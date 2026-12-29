@@ -9,13 +9,20 @@
 (function () {
     'use strict';
     const API = window.PO_API;
+    // TRAP: PO_ROOT was only set on some pages - on the list and the Dashboard the cost centre
+    // options went to 'undefinedapi/...' and the filter silently offered nothing (GH #614). Every page
+    // lives one folder down, so '../' is always right.
+    if (!window.PO_ROOT) window.PO_ROOT = '../';
     const T = (k, p) => window.t('purchase-orders.' + k, p);
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const $ = (id) => document.getElementById(id);
     const money = (n, cur) => {
         if (n == null) return '';
-        try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur || 'GBP' }).format(n); }
-        catch (e) { return (cur || '') + ' ' + Number(n).toFixed(2); }
+        if (window.Money) return cur ? window.Money.format(n, cur) : window.Money.number(n);
+        try {
+            if (cur) return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(n);
+            return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n));
+        } catch (e) { return (cur ? cur + ' ' : '') + Number(n).toFixed(2); }
     };
     const date = (d) => d ? (window.fmtDate ? window.fmtDate(d) : d) : '';
     const when = (d) => d ? (window.fmtDateTime ? window.fmtDateTime(d) : d) : '';
@@ -98,30 +105,47 @@
             const cur = d.success ? d.tiles.find(x => x.key === tile) : null;
             tileLabel = cur ? (cur.label || T('tiles.' + cur.key)) : tile;
         }
+        // #637: TRAP: two quick changes (From, then To) send two requests, and the first can answer last -
+        // its older list then replaced the newer one. Only the newest request may draw the list.
+        let loadSeq = 0;
         async function load() {
-            const p = { action: 'list', q: $('poSearch').value, status_id: $('poStatus').value, direction: $('poDirection').value, cost_centre_id: $('poCostCentre').value };
+            const mySeq = ++loadSeq;
+            const p = { action: 'list', q: $('poSearch').value, status_id: $('poStatus').value, direction: $('poDirection').value, cost_centre_id: $('poCostCentre').value,
+                        date_field: $('poDateField').value, from: $('poFrom').value, to: $('poTo').value };
+            if (/^\d+$/.test(p.cost_centre_id)) p.cc_children = 1;   // GH #614: a site includes the cost centres under it
             // 7.1: the address keeps the cost centre, so the list of POs with none can be bookmarked or sent.
-            try { const u = new URL(location.href); if (p.cost_centre_id) u.searchParams.set('cost_centre_id', p.cost_centre_id); else u.searchParams.delete('cost_centre_id'); history.replaceState(null, '', u.pathname + u.search); } catch (e) { /* keep going */ }
+            // #637: and the dates (the date field only when it is not the PO date, the default).
+            try {
+                const u = new URL(location.href);
+                const keep = { cost_centre_id: p.cost_centre_id, from: p.from, to: p.to, date_field: p.date_field !== 'po_date' && (p.from || p.to) ? p.date_field : '' };
+                Object.keys(keep).forEach(k => { if (keep[k]) u.searchParams.set(k, keep[k]); else u.searchParams.delete(k); });
+                history.replaceState(null, '', u.pathname + u.search);
+            } catch (e) { /* keep going */ }
             if (tile) p.tile = tile;
             if (party) Object.assign(p, party);
             const showing = [party ? partyName : '', tile ? tileLabel : ''].filter(Boolean).join(' - ');
             $('poShowing').innerHTML = (party || tile) ? '<span>' + esc(T('list.showing', { name: showing || '...' })) + '</span><button type="button" id="poClear">' + esc(T('list.clear')) + '</button>' : '';
             if (party || tile) $('poClear').addEventListener('click', () => { tile = ''; setParty(null); });
+            // #637: with From / To on another date, the Date column shows that date.
+            const shownField = (p.from || p.to) ? p.date_field : 'po_date';
+            const dateHead = { expected: T('field.expected_delivery_date'), delivered: T('field.delivered_date'), created: T('list.date_created') }[shownField] || T('list.col_date');
+            const dateOf = (po) => shownField === 'expected' ? po.expected_delivery_date : shownField === 'delivered' ? po.delivered_date : shownField === 'created' ? String(po.created || '').slice(0, 10) : po.po_date;
             const d = await get(p);
+            if (mySeq !== loadSeq) return;   // a newer load is on its way
             const box = $('poList');
             if (!d.success) { box.innerHTML = '<div class="po-empty small">' + esc(d.error) + '</div>'; return; }
             if (!d.items.length) {
-                const filtered = p.q || p.status_id || p.direction || p.cost_centre_id || tile || party;
+                const filtered = p.q || p.status_id || p.direction || p.cost_centre_id || p.from || p.to || tile || party;
                 box.innerHTML = filtered ? '<div class="po-empty small">' + esc(T('list.none_match')) + '</div>'
                     : '<div class="po-empty"><h3>' + esc(T('list.empty_title')) + '</h3><p>' + esc(T('list.empty_body')) + '</p></div>';
                 return;
             }
             box.innerHTML = '<table class="po-table"><thead><tr><th>' + esc(T('list.col_number')) + '</th><th>' + esc(T('list.col_title')) + '</th><th>'
-                + esc(T('list.col_party')) + '</th><th>' + esc(T('list.col_date')) + '</th><th class="num">' + esc(T('list.col_total')) + '</th><th>'
+                + esc(T('list.col_party')) + '</th><th>' + esc(dateHead) + '</th><th class="num">' + esc(T('list.col_total')) + '</th><th>'
                 + esc(T('list.col_status')) + '</th><th>' + esc(T('list.col_waiting')) + '</th></tr></thead><tbody>'
                 + d.items.map(po => '<tr class="po-click" data-id="' + po.id + '"><td><a href="view.php?id=' + po.id + '"><strong>' + esc(po.number) + '</strong></a>'
                     + '<div class="po-dim">' + esc(T('direction.' + po.direction)) + (po.their_reference ? ' &middot; ' + esc(po.their_reference) : '') + '</div></td>'
-                    + '<td>' + esc(po.title) + '</td><td>' + (partyOf(po) && po.party ? '<button type="button" class="po-party-link" data-party="' + esc(JSON.stringify(partyOf(po))) + '" data-name="' + esc(po.party) + '" title="' + esc(T('list.party_tip', { name: po.party })) + '">' + esc(po.party) + '</button>' : esc(po.party)) + '</td><td>' + esc(date(po.po_date)) + '</td>'
+                    + '<td>' + esc(po.title) + '</td><td>' + (partyOf(po) && po.party ? '<button type="button" class="po-party-link" data-party="' + esc(JSON.stringify(partyOf(po))) + '" data-name="' + esc(po.party) + '" title="' + esc(T('list.party_tip', { name: po.party })) + '">' + esc(po.party) + '</button>' : esc(po.party)) + '</td><td>' + esc(date(dateOf(po))) + '</td>'
                     + '<td class="num">' + esc(money(po.total, po.currency)) + '</td><td>' + statusPill(po) + '</td>'
                     + '<td>' + (po.waiting_days != null ? (po.overdue ? '<span class="po-badge danger">' : '<span class="po-dim">') + esc(po.waiting_days === 1 ? T('list.days_one') : T('list.days', { n: po.waiting_days })) + '</span>' : '') + '</td></tr>').join('')
                 + '</tbody></table>';
@@ -137,6 +161,12 @@
         $('poStatus').addEventListener('change', load);
         $('poDirection').addEventListener('change', load);
         $('poCostCentre').addEventListener('change', load);
+        // #637: the dates - from the address first, so a bookmarked view opens as it was.
+        { const q = new URLSearchParams(location.search);
+          if (q.get('from')) $('poFrom').value = q.get('from');
+          if (q.get('to')) $('poTo').value = q.get('to');
+          if (q.get('date_field') && [...$('poDateField').options].some(o => o.value === q.get('date_field'))) $('poDateField').value = q.get('date_field'); }
+        ['poDateField', 'poFrom', 'poTo'].forEach(id => $(id).addEventListener('change', load));
         await tiles();
         if (party) partyPanel();
         load();
@@ -152,7 +182,8 @@
      * a colour-blind-safe pair); each status keeps its own colour as a dot beside its name.
      */
     /** "Issued to them" for one organisation, plain "Issued" on the Dashboard (s.kind 'all'). */
-    const dirLabel = (s, d) => s.kind === 'all' ? T('dashboard.' + d) : T('list.party_' + d);
+    // #637 (discussion): a cost centre on the Dashboard is not a "them" either - plain Issued / Received there too.
+    const dirLabel = (s, d) => s.kind === 'all' || s.kind === 'cost_centre' ? T('dashboard.' + d) : T('list.party_' + d);
     function partySummaryHtml(s) {
         const L = (k, p) => T('list.' + k, p);
         let html = '<div class="po-card po-party"><div class="po-card-head"><h2>' + esc(s.kind === 'all' ? T('dashboard.all') : s.name) + '</h2>'
@@ -180,15 +211,21 @@
         const L = (k, p) => T('list.' + k, p);
         const loc = document.documentElement.lang || 'en';
         const monthName = (ym) => new Date(ym + '-01T00:00:00Z').toLocaleDateString(loc, { month: 'short', timeZone: 'UTC' });
+        // #637 (discussion): an empty chart says how old the newest PO is, so "nothing" is not read as "broken".
+        const noValue = () => '<div class="po-dim">' + esc(s.latest ? L('party_no_value_since', { date: date(s.latest) }) : L('party_no_value')) + '</div>';
+        // #637: the card counts the FINANCIAL year (Settings -> Budgets) and says which dates that is.
+        const yearCard = (m, d) => '<div class="po-party-stat" title="' + esc(L('party_fy_tip')) + '"><b>' + esc(money(m[d][0], m.currency)) + '</b><span>'
+            + esc(dirLabel(s, d)) + ', ' + esc(L('party_this_fy')) + '</span><small>'
+            + esc(s.fy ? L('party_fy_line', { from: date(s.fy.start), to: date(s.fy.end), amount: money(m[d][1], m.currency) }) : L('party_last_year', { amount: money(m[d][1], m.currency), year: s.years[1] }))
+            + '</small></div>';
         const draw = (i) => {
             const m = s.money[i];
-            if (!m) { $('poPartyMoney').innerHTML = ''; $('poPartyMonths').innerHTML = '<div class="po-dim">' + esc(L('party_no_value')) + '</div>'; $('poPartyTable').innerHTML = ''; return; }
+            if (!m) { $('poPartyMoney').innerHTML = ''; $('poPartyMonths').innerHTML = noValue(); $('poPartyTable').innerHTML = ''; return; }
             // Only the directions this organisation has any value in; a legend only when both are there.
-            const series = [['issued', 1], ['received', 2]].filter(([d]) => m[d][0] || m[d][1] || m.months.some(x => x[d]));
-            $('poPartyMoney').outerHTML = '<span id="poPartyMoney" style="display:contents">' + series.map(([d]) => '<div class="po-party-stat"><b>' + esc(money(m[d][0], m.currency)) + '</b><span>'
-                + esc(dirLabel(s, d)) + ', ' + esc(L('party_this_year')) + '</span><small>' + esc(L('party_last_year', { amount: money(m[d][1], m.currency), year: s.years[1] })) + '</small></div>').join('') + '</span>';
+            const series = [['issued', 1], ['received', 2]].filter(([d]) => (m.has && m.has[d]) || m[d][0] || m[d][1] || m.months.some(x => x[d]));
+            $('poPartyMoney').outerHTML = '<span id="poPartyMoney" style="display:contents">' + series.map(([d]) => yearCard(m, d)).join('') + '</span>';
             const max = Math.max(0, ...m.months.flatMap(x => series.map(([d]) => x[d])));
-            if (!max) { $('poPartyMonths').innerHTML = '<div class="po-dim">' + esc(L('party_no_value')) + '</div>'; }
+            if (!max) { $('poPartyMonths').innerHTML = noValue(); }
             else {
                 $('poPartyMonths').innerHTML = (series.length > 1 ? '<div class="po-legend">' + series.map(([d, n]) => '<span><i class="po-sw-' + n + '"></i>' + esc(dirLabel(s, d)) + '</span>').join('') + '</div>' : '')
                     + '<div class="po-bars" role="img" aria-label="' + esc(L('party_by_month')) + '">' + m.months.map(x => '<div class="po-bars-m" tabindex="0" title="'
@@ -217,14 +254,38 @@
 
     // ------------------------------------------------------------------ the Dashboard (7.0.0)
     async function initDashboard() {
-        const [d, o] = await Promise.all([get({ action: 'dashboard' }), get({ action: 'overview' })]);
-        // The tiles: each one opens the list filtered to it (the list reads ?tile=).
+        // GH #614: the cost centre filter - the working company's cost centres, after All and No cost centre;
+        // the choice is in the address (?cost_centre_id=) so a site's dashboard can be bookmarked or sent.
+        const sel = $('poDashCc');
+        const look = await get({ action: 'lookups' });
+        if (look.success) {
+            try {
+                const cc = await (await fetch(window.PO_ROOT + 'api/cost-centres/options.php?company_id=' + look.company_id)).json();
+                sel.insertAdjacentHTML('beforeend', (cc.cost_centres || []).map(c => '<option value="' + c.id + '">' + esc(c.label || ((c.code || '') + ' ' + (c.name || ''))) + '</option>').join(''));
+            } catch (e) { /* the filter keeps All and No cost centre */ }
+        }
+        const want = new URLSearchParams(location.search).get('cost_centre_id');
+        if (want && [...sel.options].some(o => o.value === want)) sel.value = want;
+        sel.addEventListener('change', () => {
+            try { const u = new URL(location.href); if (sel.value) u.searchParams.set('cost_centre_id', sel.value); else u.searchParams.delete('cost_centre_id'); history.replaceState(null, '', u.pathname + u.search); } catch (e) { /* keep going */ }
+            drawDashboard();
+        });
+        drawDashboard();
+        drawByCostCentre();
+    }
+
+    async function drawDashboard() {
+        const ccId = $('poDashCc').value;
+        const ccq = ccId ? { cost_centre_id: ccId } : {};
+        const [d, o] = await Promise.all([get(Object.assign({ action: 'dashboard' }, ccq)), get(Object.assign({ action: 'overview' }, ccq))]);
+        // The tiles: each one opens the list filtered to it (the list reads ?tile=, and ?cost_centre_id=).
         if (d.success) {
+            const ccPart = ccId ? '&cost_centre_id=' + encodeURIComponent(ccId) : '';
             $('poTiles').innerHTML = d.tiles.map(x => {
                 const label = x.label || T('tiles.' + x.key);
                 const cls = (x.key === 'overdue' || x.key === 'mine') && x.count ? ' warn' : (x.key === 'approved' ? ' good' : '');
                 const title = x.key === 'overdue' ? T('tiles.overdue_hint', { n: d.overdue_days }) : T('dashboard.tile_tip');
-                return '<a class="po-tile' + cls + '" href="index.php?tile=' + encodeURIComponent(x.key) + '" title="' + esc(title) + '">'
+                return '<a class="po-tile' + cls + '" href="index.php?tile=' + encodeURIComponent(x.key) + ccPart + '" title="' + esc(title) + '">'
                      + '<span class="po-tile-n">' + x.count + '</span><span class="po-tile-l">' + esc(label) + '</span></a>';
             }).join('');
         }
@@ -232,6 +293,48 @@
         if (!o.success) { box.innerHTML = '<div class="po-card"><div class="po-empty small">' + esc(o.error || '') + '</div></div>'; return; }
         box.innerHTML = partySummaryHtml(o.summary);
         wirePartySummary(box, o.summary);
+    }
+
+    // GH #614: By cost centre - every cost centre's POs: how many, open, waiting for approval, approved,
+    // completed and their value per currency. A name narrows the whole Dashboard to it; a number opens the list.
+    async function drawByCostCentre() {
+        const d = await get({ action: 'by_cost_centre' });
+        const box = $('poByCc');
+        if (!d.success || !d.rows.length) { box.innerHTML = ''; return; }
+        const n = (v, ccq, extra) => v ? '<a href="index.php?' + ccq + (extra || '') + '">' + v + '</a>' : '<span class="po-dim">0</span>';
+        const vals = (list) => list && list.length ? list.map(v => esc(money(v.total, v.currency))).join('<br>') : '<span class="po-dim">-</span>';
+        // #637 (discussion): a Total row - counts added up, money per currency (never added across currencies).
+        const tot = { count: 0, open: 0, waiting: 0, approved: 0, completed: 0, value: {}, value_year: {} };
+        d.rows.forEach(r => {
+            ['count', 'open', 'waiting', 'approved', 'completed'].forEach(k => { tot[k] += r[k]; });
+            ['value', 'value_year'].forEach(k => (r[k] || []).forEach(v => { tot[k][v.currency] = Math.round(((tot[k][v.currency] || 0) + v.total) * 100) / 100; }));
+        });
+        const asList = (o) => Object.keys(o).map(c => ({ currency: c, total: o[c] }));
+        const fyTip = d.fy ? ' title="' + esc(T('dashboard.cc_value_fy_tip', { from: date(d.fy.start), to: date(d.fy.end) })) + '"' : '';
+        box.innerHTML = '<div class="po-card"><div class="po-card-head"><h2>' + esc(T('dashboard.by_cc')) + '</h2><span class="po-dim">' + esc(T('dashboard.by_cc_hint')) + '</span></div>'
+            + '<div class="po-table-wrap"><table class="po-table"><thead><tr><th>' + esc(T('field.cost_centre')) + '</th><th class="num">' + esc(T('dashboard.cc_count')) + '</th>'
+            + '<th class="num">' + esc(T('tiles.open')) + '</th><th class="num">' + esc(T('dashboard.cc_waiting')) + '</th><th class="num">' + esc(T('tiles.approved')) + '</th>'
+            + '<th class="num">' + esc(T('tiles.closed')) + '</th><th class="num">' + esc(T('dashboard.cc_value_all')) + '</th><th class="num"' + fyTip + '>' + esc(T('dashboard.cc_value_fy')) + '</th></tr></thead><tbody>'
+            + d.rows.map(r => {
+                const key = r.cost_centre_id === null ? 'none' : String(r.cost_centre_id);
+                const ccq = 'cost_centre_id=' + encodeURIComponent(key);
+                return '<tr><td><a href="dashboard.php?' + ccq + '" class="po-cc-pick" data-cc="' + esc(key) + '">' + esc(r.name || T('list.no_cost_centre')) + '</a></td>'
+                    + '<td class="num">' + n(r.count, ccq) + '</td><td class="num">' + n(r.open, ccq, '&tile=open') + '</td><td class="num">' + (r.waiting || '<span class="po-dim">0</span>') + '</td>'
+                    + '<td class="num">' + n(r.approved, ccq, '&tile=approved') + '</td><td class="num">' + n(r.completed, ccq, '&tile=closed') + '</td>'
+                    + '<td class="num">' + vals(r.value) + '</td><td class="num">' + vals(r.value_year) + '</td></tr>';
+            }).join('') + '</tbody>'
+            + (d.rows.length > 1 ? '<tfoot><tr class="po-total-row"><th>' + esc(T('dashboard.cc_total')) + '</th><td class="num">' + tot.count + '</td><td class="num">' + tot.open + '</td><td class="num">' + tot.waiting
+                + '</td><td class="num">' + tot.approved + '</td><td class="num">' + tot.completed + '</td><td class="num">' + vals(asList(tot.value)) + '</td><td class="num">' + vals(asList(tot.value_year)) + '</td></tr></tfoot>' : '')
+            + '</table></div>' + (d.capped ? '<div class="po-empty small">' + esc(T('dashboard.by_cc_capped')) + '</div>' : '') + '</div>';
+        // A name narrows the Dashboard in place (the link still works opened in a new tab).
+        box.querySelectorAll('.po-cc-pick').forEach(a => a.addEventListener('click', (e) => {
+            const sel = $('poDashCc');
+            if (![...sel.options].some(o => o.value === a.dataset.cc)) return;   // not offered (inactive): follow the link
+            e.preventDefault();
+            sel.value = a.dataset.cc;
+            sel.dispatchEvent(new Event('change'));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }));
     }
 
     // 7.0.0 stage 3: the browser's copy of PurchaseOrderTax::split() - a PREVIEW only; the
@@ -263,6 +366,8 @@
             // 7.0.0 stage 3: an issued PO as a PDF, and sent to its supplier
             + (po.direction === 'issued' && d.send ? '<button type="button" class="btn btn-secondary" id="poPdf">' + esc(T('send.pdf')) + '</button>' : '')
             + (po.direction === 'issued' && d.send && d.can_register && !d.send.blocked ? '<button type="button" class="btn btn-primary" id="poSupplierSend">' + esc(T('send.button')) + '</button>' : '')
+            // GH #614: Complete - once the purchasing is finished (approved onwards), to the company's Completed status
+            + (d.can_register && d.complete_status ? '<button type="button" class="btn btn-secondary" id="poComplete" title="' + esc(T('view.complete_tip', { status: d.complete_status.name })) + '">' + esc(T('view.complete')) + '</button>' : '')
             + (d.can_register ? '<a class="btn btn-secondary" href="edit.php?id=' + po.id + '">' + esc(T('view.edit')) + '</a>' : '')
             + (d.can_delete ? '<button type="button" class="btn btn-secondary" id="poDelete">' + esc(T('view.delete')) + '</button>' : '') + '</div></div>'
             + '<dl class="po-facts">'
@@ -282,6 +387,8 @@
                   + esc(T(po.actual_cost > po.total ? 'view.overspend' : 'view.saving', { amount: money(Math.abs(po.total - po.actual_cost), po.currency) })) + '</span>' : '')) : '')
             + fact('field.delivered_date', esc(date(po.delivered_date)))
             + fact('field.cost_centre', esc(po.cost_centre))
+            // GH #614: whom it is billed to - the cost centre's billing details (or its parent's)
+            + fact('field.bill_to', po.bill_to ? [po.bill_to.name, po.bill_to.address].filter(Boolean).map(v => esc(v).replace(/\n/g, '<br>')).join('<br>') : '')
             // 7.0.0 stage 3: the budget, and what it has left once this PO counts
             + fact('field.budget', po.budget_id ? '<a href="budgets.php?id=' + po.budget_id + '">' + esc(po.budget) + '</a>'
                 + (po.budget_check ? ' <span class="' + (po.budget_check.over ? 'po-bd-over' : 'po-dim') + '">' + esc(T('view.budget_after', { left: money(po.budget_check.remaining_after, po.currency) })) + '</span>' : '') : '')
@@ -395,6 +502,14 @@
         if (d.send) wireSend(d);   // 7.0.0 stage 3
         if ($('poAskAi')) { window.PoAssistant.bind({ poId: po.id }); $('poAskAi').addEventListener('click', () => window.PoAssistant.open()); }   // 7.0.0 stage 4
         wireLines(d);              // 7.0.0 stage 3: lines into assets and stock, what arrived
+        if ($('poComplete')) $('poComplete').addEventListener('click', async () => {   // GH #614
+            const ok = await window.showConfirm({ title: T('view.complete_title', { number: po.number }), message: T('view.complete_confirm', { status: d.complete_status.name }), okLabel: T('view.complete') });
+            if (!ok) return;
+            const r = await post({ action: 'complete', id: po.id });
+            if (!r.success) { toast(r.error, 'error'); return; }
+            toast(T('view.completed', { status: d.complete_status.name }));
+            location.reload();
+        });
         if ($('poDelete')) $('poDelete').addEventListener('click', async () => {
             const okd = await window.showConfirm({ title: T('view.delete_title', { number: po.number }), message: T('view.delete_body'), okLabel: T('view.delete'), okClass: 'danger' });
             if (!okd) return;
@@ -614,7 +729,18 @@
         // #603: the PO's main contact, under the supplier's address
         const supLines = [sup.name].concat(sup.address || []).concat(send.attention ? [S('pdf_attention', { name: send.attention })] : []);
         doc.text(doc.splitTextToSize(supLines.join('\n'), 85), 105, y + 5);
-        y += 10 + 5 * Math.max(1, supLines.length - 1);
+        const fromLines = doc.splitTextToSize((send.org || '') + (send.tax_id ? '\n' + S('pdf_tax_id', { id: send.tax_id }) : ''), 85).length;
+        y += 10 + 5 * Math.max(1, supLines.length - 1, fromLines - 1);
+        // GH #614: Bill to - the cost centre's billing details (or its parent's), so the supplier
+        // invoices the right site. Nothing is printed when the cost centre has none.
+        const bill = po.bill_to ? [po.bill_to.name].concat(String(po.bill_to.address || '').split('\n')).filter(v => v && v.trim()) : [];
+        if (bill.length) {
+            doc.setFont('helvetica', 'bold'); doc.text(S('pdf_bill_to'), 15, y);
+            doc.setFont('helvetica', 'normal');
+            const billText = doc.splitTextToSize(bill.join('\n'), 85);
+            doc.text(billText, 15, y + 5);
+            y += 9 + 5 * billText.length;
+        }
         // #601: our customer number with this supplier, so they can match the order to our account.
         const facts = [[S('pdf_number'), po.number], [S('pdf_date'), date(po.po_date)], [S('pdf_customer_number'), po.supplier_customer_number || ''], [S('pdf_their_ref'), po.their_reference || ''],
                        [S('pdf_delivery'), date(po.expected_delivery_date)]].filter(f => f[1]);

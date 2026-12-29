@@ -110,6 +110,9 @@ return [
         'readonly_banner'  => 'Read-only version.',
         'readonly_banner_rest' => ' This is a historical version of the diagram. To make changes, fork it into a new version from the current (leaf) version.',
         'readonly_back'    => '← Back to diagrams',
+        // Discussion #503: Network Mapper at Read only in System -> Modules
+        'module_readonly_banner'      => 'Read only.',
+        'module_readonly_banner_rest' => ' You can open, present and export diagrams, but not change them.',
 
         // Palette
         'palette_title'    => 'CMDB classes',
@@ -134,6 +137,11 @@ return [
         'present_zoom_out'   => 'Zoom out (-)',
         'present_fit'        => 'Fit',
         'present_fit_title'  => 'Fit the page to the screen (0)',
+        'present_layers'       => 'Layers',
+        'present_layers_title' => 'Show or hide layers while presenting',
+        'present_layers_hint'  => 'Only for this presentation - nothing is saved.',
+        'present_hover_more'    => 'and {count} more in the CMDB',
+        'present_hover_article' => 'Click to open its Knowledge article',
 
         // Read-only titles applied to gated buttons
         'readonly_save_title'    => 'This is a historical version — read-only',
@@ -164,6 +172,13 @@ return [
         'size_small'       => 'Small',
         'size_medium'      => 'Medium',
         'size_large'       => 'Large',
+        // Discussion #503: a dot in place of the icon, and where the name goes
+        'size_marker'      => 'Marker',
+        'label_pos'        => 'Name',
+        'label_below'      => 'Below',
+        'label_moved'      => 'Moved',
+        'label_hidden'     => 'Hidden',
+        'label_moved_hint' => 'Drag the name anywhere - a line joins it to the object.',
         'box'              => 'Box size',
         'box_auto'         => 'Automatic',
         'box_value'        => '{w} × {h}',
@@ -461,6 +476,17 @@ return [
         'change_icon'   => 'Change icon',
         'open_article' => 'Open article',
         'link_article' => 'Link to article',
+    ],
+
+    // Discussion #503: a node or shape that opens another map when clicked while presenting
+    'maplink' => [
+        'field'      => 'Opens map',
+        'none'       => 'No map',
+        'map_number' => 'Map #{id}',
+        'gone'       => 'That map has been deleted, or it cannot be opened.',
+        'hover'      => 'Click to open the map: {title}',
+        'back'       => 'Back',
+        'back_to'    => 'Back to {title}',
     ],
 
     'kb' => [
@@ -860,13 +886,22 @@ return [
         'pages_step4' => '<strong>Move something to another layer:</strong> select it and pick the <strong>Layer</strong> in its side panel.',
         'pages_tip' => 'Export and Present show the page you are on, without its hidden layers. Each page has its own CMDB objects, so the same server can appear on the overview and on its site page.',
         // Discussion #503
-        'present_zoom_tip' => '<strong>Zoom while presenting:</strong> Present fits the page to the screen. To look closer, use <strong>+</strong> and <strong>&minus;</strong> at the bottom right (or the + and - keys) - the page then scrolls - and <strong>Fit</strong> (or 0) to see it all again.',
+        'present_zoom_tip' => '<strong>Zoom while presenting:</strong> Present fits the page to the screen. To look closer, turn the mouse wheel (it zooms toward the pointer) or use <strong>+</strong> and <strong>&minus;</strong> at the bottom right (or the + and - keys). Once zoomed in, drag anywhere to move around. <strong>Fit</strong> (or 0) shows it all again. Nothing you do while presenting moves or changes the diagram.',
         'bg_title' => 'A background picture',
         'bg_body' => 'Each page can have a background - a floor plan, a site map or a photo of a rack - so you can put icons and CMDB objects where they really are.',
         'bg_step1' => '<strong>Set it:</strong> <strong>Layers</strong> &rarr; <strong>Set background</strong>, or right-click an empty part of the page &rarr; <strong>Background...</strong>. Upload a PNG, JPEG, GIF or WebP, an SVG (drawn large, so it stays sharp when you stretch it), or a PDF (you pick the page), or pick one of My images. From Visio, use File &rarr; Save As &rarr; SVG, PDF or PNG first.',
         'bg_step2' => '<strong>Where it goes:</strong> on its own <strong>Background</strong> layer, always at the bottom and locked, so clicking on the plan never moves it. It is fitted to the paper when one is set, otherwise to what is on the page.',
         'bg_step3' => '<strong>Adjust it:</strong> <strong>Layers</strong> &rarr; <strong>Adjust</strong>, or right-click &rarr; <strong>Adjust background</strong>. Drag to move it; the corners keep its shape (hold Shift to stretch); the bar has Opacity, Fit, Original and Remove. <strong>Done</strong> or Esc locks it again.',
         'bg_tip' => 'A big picture is made smaller in your browser before it is uploaded, so it works whatever the upload limit. The eye hides the background like any layer. To share a read-only map, export the page as PNG or PDF and use Save to Files, or put it in a Knowledge article with Insert picture from Files.',
+        // Discussion #503: a floor plan
+        'fp_title' => 'A floor plan: markers, names and maps that open maps',
+        'fp_body' => 'On a floor plan an icon and its name are often bigger than the room they belong in. Make the object a small dot in the room and put its name in the space outside, joined by a line.',
+        'fp_step1' => '<strong>A marker:</strong> click the object, then <strong>Icon size</strong> &rarr; <strong>Marker</strong>. It becomes a small dot in the object\'s colour (pick one under <strong>Colour</strong>), with no white box over the plan.',
+        'fp_step2' => '<strong>Move the name:</strong> <strong>Name</strong> &rarr; <strong>Moved</strong>, then drag the name anywhere - into a corridor or outside the building. A thin line joins it to its marker, and it moves with the object. <strong>Hidden</strong> leaves just the marker; <strong>Below</strong> puts it back.',
+        'fp_step3' => '<strong>Group them on layers:</strong> put people and desks on one layer, phones on another, printers and network kit on others, so you can show just one while presenting.',
+        'fp_step4' => '<strong>Open another map:</strong> for a room that has a plan of its own - a data centre, a comms room, a rack - click the object or a shape drawn over the room and choose it under <strong>Opens map</strong>.',
+        'fp_present_tip' => '<strong>While presenting:</strong> rest the pointer on an object to see its details from the CMDB. <strong>Layers</strong> at the bottom right shows or hides layers for this presentation only - nothing is saved, and every layer is back as it was when you leave Present.',
+        'fp_maplink_tip' => '<strong>Maps that open maps:</strong> clicking an item with a linked map while presenting opens the newest version of that map, presenting, with <strong>Back</strong> at the top left. Linked maps can chain - a floor, then the data centre, then a rack - and Back steps back through them one at a time. If both a map and a Knowledge article are linked, the click opens the map.',
 
         // 5. Related
         'related_title'    => 'Adding related objects',
@@ -917,6 +952,8 @@ return [
         'versioning_step3' => 'Historical versions open read-only — click any node or connector to inspect, but you can\'t modify them.',
         'versioning_rename' => '<strong>Rename:</strong> click <strong>Edit</strong> beside the title to change the title and description of the current version.',
         'versioning_warn'  => '<strong>No branching:</strong> a parent can have at most one child in the chain — the history is strictly linear. If you need to explore an alternative architecture, create a separate diagram rather than forking the chain.',
+        'module_read_only' => '<strong>Read only access:</strong> an administrator can give someone Network Mapper at <strong>Read only</strong> in System &rarr; Modules. They can open every diagram, present it, show and hide layers, see details on hover, follow maps that open maps and export to PNG or PDF, but they cannot change anything - not even the current version. The default is Full, as before.',
+        'portal_views' => '<strong>Maps on the self-service portal:</strong> click <strong>Portal</strong> in the toolbar to add a view of this map for the portal - who it is for (everyone signed in to the portal, or chosen companies and People groups), which layers it shows (a background layer always is) and which CMDB details show on hover, including linked items one step out. A view needs at least one layer ticked. An analyst who works with only some companies shares views with those companies only, and cannot change a view shared beyond them. The portal always shows the newest version, presenting, and nothing there can change the map. An administrator first ticks <strong>Show network maps</strong> in System &rarr; Self-service portal; it is off until then.',
 
         // 10. Saving
         'saving_title'     => 'Saving',
@@ -932,5 +969,46 @@ return [
         'tip_track'        => 'Move the source node and connectors track its new position live.',
         'tip_dedupe'       => 'The picker filters out objects already on the canvas so you can\'t double-place.',
         'tip_cmdblink'     => 'Click the CMDB link in the detail panel to open the object\'s full page in a new tab.',
+    ],
+
+    // Discussion #503: the map's views on the self-service portal (assets/js/network-mapper-portal.js)
+    'portal' => [
+        'button'           => 'Portal',
+        'button_title'     => 'Show this map on the self-service portal - for whom, which layers and which details',
+        'title'            => 'Portal views',
+        'intro'            => 'Each view shows this map on the self-service portal to the people it is for, with only the layers and details you choose. The portal always shows the newest version, and nothing there can change the map.',
+        'switched_off'     => 'Maps on the portal are switched off, so nobody sees these views yet. An administrator switches them on in System -> Self-service portal -> Show network maps.',
+        'none'             => 'No portal views yet.',
+        'loading'          => 'Loading…',
+        'add'              => 'Add',
+        'edit'             => 'Edit',
+        'name'             => 'Name',
+        'name_placeholder' => 'For example: All staff, or HR and managers',
+        'name_needed'      => 'Give the view a name.',
+        'for'              => 'Who it is for',
+        'for_everyone'     => 'Everyone signed in to the portal',
+        'for_chosen'       => 'Chosen people',
+        'limited_hint'     => 'You can share a view only with the companies you work with - choose at least one.',
+        'for_companies'    => '{count} company(s)',
+        'for_groups'       => '{count} People group(s)',
+        'companies'        => 'Companies',
+        'groups'           => 'People groups',
+        'no_groups'        => 'No People groups yet - they are made in People -> Groups.',
+        'chosen_hint'      => 'Ticking companies and People groups means someone in one of the companies AND in one of the groups.',
+        'layers'           => 'Layers',
+        'layers_hint'      => 'Only the ticked layers are sent to the portal. A background layer is always shown.',
+        'background_always'=> 'always shown',
+        'layers_count'     => '{count} layer(s)',
+        'hover'            => 'Details on hover',
+        'hover_hint'       => 'Hovering over an object always shows its name. Tick the details to show as well, and which kinds of linked item to list (one step out, with their own ticked details).',
+        'linked_only'      => '(only as a linked item)',
+        'no_properties'    => 'This kind of object has no details.',
+        'no_classes'       => 'There are no CMDB objects on this map yet.',
+        'list_linked'      => 'List linked items of this kind',
+        'saved'            => 'Saved',
+        'all_maps'         => 'All maps',
+        'linked_more'      => 'and more',
+        'delete_title'     => 'Delete view',
+        'delete_confirm'   => 'Delete the portal view "{name}"? People it was for will no longer see the map through it.',
     ],
 ];

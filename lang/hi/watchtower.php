@@ -102,6 +102,8 @@ return [
         'access' => 'एक्सेस',
         'purchase_orders' => 'खरीद ऑर्डर',
         'logistics' => 'लॉजिस्टिक्स',
+        'news' => 'समाचार',
+        'major_incidents' => 'मेजर इंसिडेंट',
         'knowledge' => 'ज्ञान',
         'assets' => 'संपत्तियाँ',
         'tasks' => 'कार्य',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'सूचनाएँ',
         'expiring' => '<span class="wt-attention-bold">{count}</span> अनुबंध 30 दिनों के भीतर समाप्त हो रहे हैं',
         'notices' => '<span class="wt-attention-bold">{count}</span> सूचना अवधि निकट आ रही हैं',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> अनुबंध(ों) पर नोटिस की समय-सीमा से पहले नवीनीकरण का निर्णय चाहिए',
         'all_clear' => 'कोई अनुबंध ध्यान देने योग्य नहीं',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'इस महीने का खर्च: {amount}',
         'all_clear' => 'कुछ भी प्रतीक्षा में नहीं',
     ],
+    'major_incidents' => [
+        'metric_active' => 'अभी लाइव',
+        'metric_missing' => 'भरी जाने वाली भूमिकाएँ',
+        'metric_ended' => '30 दिनों में समाप्त',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> लाइव मेजर इंसिडेंट में एक ज़रूरी भूमिका अब तक किसी के पास नहीं है',
+        'active' => '<span class="wt-attention-bold">{count}</span> मेजर इंसिडेंट अभी लाइव हैं',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> इंसिडेंट-पश्चात समीक्षा की नियत तिथि बीत चुकी है',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> संकेत मेजर इंसिडेंट सुझा रहे हैं',
+        'all_clear' => 'कोई लाइव मेजर इंसिडेंट नहीं',
+    ],
     'logistics' => [
         'metric_exception' => 'एक्सेप्शन',
         'metric_overdue' => 'अतिदेय',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> शिपमेंट में व्यक्ति की प्राप्ति की पावती का इंतज़ार है',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> शिपमेंट रास्ते में हैं',
         'all_clear' => 'पीछा करने को कुछ नहीं',
+    ],
+    'news' => [
+        'metric_overdue' => 'अतिदेय',
+        'metric_outstanding' => 'पुष्टि बाकी',
+        'metric_live' => 'लाइव',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> स्टोरी लाइव होने के लिए शेड्यूल',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> ड्राफ्ट अभी प्रकाशित नहीं',
+        'all_clear' => 'कोई पुष्टि बकाया नहीं',
     ],
     'domains' => [
         'metric_30d' => '30 दिन',

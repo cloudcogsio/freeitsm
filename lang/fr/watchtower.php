@@ -102,6 +102,8 @@ return [
         'access' => 'Accès',
         'purchase_orders' => 'Bons de commande',
         'logistics' => 'Logistique',
+        'news' => 'Actualités',
+        'major_incidents' => 'Incidents majeurs',
         'knowledge' => 'Connaissances',
         'assets' => 'Actifs',
         'tasks' => 'Tâches',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Préavis',
         'expiring' => '<span class="wt-attention-bold">{count}</span> contrat(s) expirant sous 30 jours',
         'notices' => '<span class="wt-attention-bold">{count}</span> période(s) de préavis approchant',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> contrat(s) nécessitent une décision de renouvellement avant l\'échéance du préavis',
         'all_clear' => 'Aucun contrat ne nécessite d\'attention',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Dépenses du mois : {amount}',
         'all_clear' => 'Rien en attente',
     ],
+    'major_incidents' => [
+        'metric_active' => 'En cours',
+        'metric_missing' => 'Rôles à pourvoir',
+        'metric_ended' => 'Terminés en 30 jours',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> incident(s) majeur(s) en cours avec un rôle obligatoire que personne ne tient encore',
+        'active' => '<span class="wt-attention-bold">{count}</span> incident(s) majeur(s) en cours',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> revue(s) post-incident au-delà de l\'échéance',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> signal(aux) suggérant un incident majeur',
+        'all_clear' => 'Aucun incident majeur en cours',
+    ],
     'logistics' => [
         'metric_exception' => 'Exceptions',
         'metric_overdue' => 'En retard',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> expédition(s) en attente de l\'accusé de réception de la personne',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> expédition(s) en route',
         'all_clear' => 'Rien à relancer',
+    ],
+    'news' => [
+        'metric_overdue' => 'En retard',
+        'metric_outstanding' => 'À confirmer',
+        'metric_live' => 'En ligne',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> actualité(s) planifiée(s) pour mise en ligne',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> brouillon(s) pas encore publié(s)',
+        'all_clear' => 'Aucune confirmation en attente',
     ],
     'domains' => [
         'metric_30d' => '30 jours',

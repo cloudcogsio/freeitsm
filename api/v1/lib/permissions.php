@@ -32,6 +32,9 @@ function apiV1PermissionCatalog(): array {
             'actions' => [
                 'read'   => 'Read the notes on a ticket',
                 'create' => 'Add a note to a ticket (internal or public)',
+                // GH #626: the key's analyst must ALSO hold the Tickets permission to edit and delete entries.
+                'update' => 'Change the text of a note - the key\'s analyst must be allowed to edit it (Tickets permissions)',
+                'delete' => 'Delete a note and its files - the key\'s analyst must be allowed to delete it (Tickets permissions)',
             ],
         ],
         // GH #277. Watchers are told about a ticket as if it were theirs, through their own settings.
@@ -387,6 +390,25 @@ function apiV1PermissionCatalog(): array {
                 'delete' => 'Delete a purchase order - the key\'s analyst must also have Delete purchase orders',
             ],
         ],
+        'major_incidents' => [
+            'label'   => 'Major incidents',
+            'actions' => [
+                'read'   => 'List and view major incidents (as visible as their tickets) with their roles, criteria and timeline, and read the roles and criteria',
+                'create' => 'Declare major incidents, on a ticket or with a new one - the key\'s analyst must also have Declare major incidents',
+                'update' => 'Change the summary and meeting link, add updates, give out roles, resolve and stand down - the key\'s analyst must have Declare major incidents, or be the major incident\'s manager',
+            ],
+        ],
+        // News (wiki News-Design). Publish is its own action, so a key made to draft stories can never put one live.
+        'news' => [
+            'label'   => 'News',
+            'actions' => [
+                'read'    => 'List and view news stories (narrowed by company) with their blocks and audience, who has read and confirmed them, their pictures, and the topics and templates',
+                'create'  => 'Write new stories as drafts, from scratch or from a template - the key\'s analyst must also have Write news stories',
+                'update'  => 'Change stories and add pictures - a published story only where the key\'s analyst has Publish news',
+                'delete'  => 'Delete a draft or withdrawn story with its pictures - the key\'s analyst must be allowed to change it',
+                'publish' => 'Publish and withdraw stories - the key\'s analyst must also have Publish news',
+            ],
+        ],
         'logistics' => [
             'label'   => 'Logistics',
             'actions' => [
@@ -409,7 +431,7 @@ function apiV1PermissionCatalog(): array {
         'documents' => [
             'label'   => 'Document contents',
             'actions' => [
-                'download' => 'Download the contents of documents on records the key can read (project and Knowledge article documents) - every download is logged and counted against the key\'s download limits',
+                'download' => 'Download the contents of documents on records the key can read (project, contract and Knowledge article documents, and ticket attachments) - every download is logged and counted against the key\'s download limits',
             ],
         ],
         'contract_terms' => [
@@ -573,6 +595,16 @@ function apiV1PermissionCatalog(): array {
                 'update' => 'Update a requester\'s details',
             ],
         ],
+        // Discussion #545. A write ALSO needs the key's analyst to hold the Tickets permission
+        // "Upload and remove other people's and analysts' profile photos" (resources/profile_photos.php).
+        'profile_photos' => [
+            'label'   => 'Profile photos',
+            'actions' => [
+                'read'   => 'See whether a requester or analyst has a photo, and download it',
+                'update' => 'Upload or replace a requester\'s or analyst\'s photo - the key\'s analyst needs the Tickets photo permission',
+                'delete' => 'Remove a requester\'s or analyst\'s photo - the key\'s analyst needs the Tickets photo permission',
+            ],
+        ],
         'analysts' => [
             'label'   => 'Analysts',
             'actions' => [
@@ -600,10 +632,33 @@ function apiV1PermissionCatalog(): array {
                 'update' => 'Change a company\'s name, ticket code, outside reference, tax ID or active flag (administrator keys for all companies only)',
             ],
         ],
+        // Organisational data - resources/org_data.php. Departments and teams belong to the whole
+        // install, so their writes need a key for all companies; locations are a company's own.
+        'departments' => [
+            'label'   => 'Departments',
+            'actions' => [
+                'create' => 'Create departments (keys for all companies, whose analyst may manage departments)',
+                'update' => 'Change a department and set the teams that work it (keys for all companies, whose analyst may manage departments)',
+            ],
+        ],
+        'teams' => [
+            'label'   => 'Teams',
+            'actions' => [
+                'create' => 'Create teams (administrator keys for all companies only)',
+                'update' => 'Change a team\'s name, description, order or active flag (administrator keys for all companies only)',
+            ],
+        ],
+        'asset_locations' => [
+            'label'   => 'Locations',
+            'actions' => [
+                'create' => 'Create locations in the key\'s companies (shared ones: keys for all companies)',
+                'update' => 'Change a location\'s name, parent, order or shared flag in the key\'s companies',
+            ],
+        ],
         'reference' => [
             'label'   => 'Reference data',
             'actions' => [
-                'read' => 'Read lookups: ticket statuses/priorities/types/origins, departments, asset types/statuses/locations, suppliers (lite list), problem statuses/priorities, change statuses/types/priorities/impacts/categories, knowledge tags, task statuses/priorities/tags, CMDB relationship types, contract statuses/term tabs, payment schedules, supplier types/statuses, calendar categories, service incident statuses / impact levels, morning-check statuses, workflow triggers/actions catalogues, CMDB icon catalogue',
+                'read' => 'Read lookups: ticket statuses/priorities/types/origins, departments, teams, asset types/statuses/locations, suppliers (lite list), problem statuses/priorities, change statuses/types/priorities/impacts/categories, knowledge tags, task statuses/priorities/tags, CMDB relationship types, contract statuses/term tabs, payment schedules, supplier types/statuses, calendar categories, service incident statuses / impact levels, morning-check statuses, workflow triggers/actions catalogues, CMDB icon catalogue',
             ],
         ],
     ];

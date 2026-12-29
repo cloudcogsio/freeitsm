@@ -57,6 +57,7 @@ $sections = [
     'control'   => 3,
     'benefits'  => 3,
     'reports'   => 4,
+    'print'     => 3,   // discussion #394: the project report on paper
     'assistant' => 4,   // 3.3.0: Ask AI - the project assistant
     'companies' => 2,   // p2: moving a project (GH #370)
     'numbering' => 5,   // 6.4.0: project numbers in your own format
@@ -92,7 +93,7 @@ $prjHelpIcon = fn(string $paths) => '<svg xmlns="http://www.w3.org/2000/svg" wid
     <?php echo Tz::scriptTag(); ?>
     <script src="<?php echo BASE_URL; ?>assets/js/tz.js?v=5"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/theme.css?v=33">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/projects.css?v=66">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/help.css?v=6">

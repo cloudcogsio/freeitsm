@@ -7,11 +7,20 @@ be treated as a priority.
 
 ## Am I affected?
 
-**If you run 6.6.1 or later, none of the published advisories below affect you.**
+**If you run 7.12.0 or later, none of the problems below affect you.**
 Your version is shown on the System page, and in `includes/version.php`.
 
 | Problem | Affected versions | Fixed in | Severity | Reported by | Advisory |
 |---|---|---|---|---|---|
+| Portal map views could be shared beyond an analyst's companies | 7.11.0 | [7.12.0](https://github.com/edmozley/freeitsm/releases/tag/v7.12.0) | Low | @cyber-nexus-75 | [PR #634](https://github.com/edmozley/freeitsm/pull/634) |
+| Changes waiting for approval visible across companies | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Moderate | @ucsurf | advisory to follow (CVE requested) |
+| Locations visible and usable across companies | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Moderate | @cyber-nexus-75 | [GHSA-6rqw-w9vg-4fph](https://github.com/edmozley/freeitsm/security/advisories/GHSA-6rqw-w9vg-4fph) |
+| A Knowledge folder name could run as script in the Knowledge audit | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Moderate | @cyber-nexus-75 | [GHSA-77gm-gmqf-5xhw](https://github.com/edmozley/freeitsm/security/advisories/GHSA-77gm-gmqf-5xhw) |
+| Another company's cost centre name could show on the purchase order overview | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Low | @cyber-nexus-75 | [GHSA-2vcr-5hh4-f8q7](https://github.com/edmozley/freeitsm/security/advisories/GHSA-2vcr-5hh4-f8q7) |
+| Some portal pages and mailbox sign-in could show internal error details | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Low | @cyber-nexus-75 | [GHSA-fv9f-r96g-27jq](https://github.com/edmozley/freeitsm/security/advisories/GHSA-fv9f-r96g-27jq) |
+| Portal approvals could show internal error details | up to 7.9.0 | [7.10.0](https://github.com/edmozley/freeitsm/releases/tag/v7.10.0) | Low | @cyber-nexus-75 | [GHSA-fm3f-qg46-vhp6](https://github.com/edmozley/freeitsm/security/advisories/GHSA-fm3f-qg46-vhp6) |
+| Names and saved content shown as page code in six places | up to 7.6.0 | [7.7.0](https://github.com/edmozley/freeitsm/releases/tag/v7.7.0) | Moderate | Found in my own review | [GHSA-7m44-grm4-ggx4](https://github.com/edmozley/freeitsm/security/advisories/GHSA-7m44-grm4-ggx4) |
+| LMS lesson text could run script in viewers' browsers | up to 7.5.0 | [7.6.0](https://github.com/edmozley/freeitsm/releases/tag/v7.6.0) | Moderate | @cyber-nexus-75 | [GHSA-rjwp-grcp-q4hf](https://github.com/edmozley/freeitsm/security/advisories/GHSA-rjwp-grcp-q4hf) |
 | Password-reset links, email links, SCORM uploads and webhooks (4 issues) | up to 6.6.0 | [6.6.1](https://github.com/edmozley/freeitsm/releases/tag/v6.6.1) | High | @BWS-Support | [GHSA-wvg2-6j79-h353](https://github.com/edmozley/freeitsm/security/advisories/GHSA-wvg2-6j79-h353) |
 | Contract terms readable across companies | up to 6.6.0 | [6.6.1](https://github.com/edmozley/freeitsm/releases/tag/v6.6.1) | Moderate | @arpitjain099 | [GHSA-c533-738p-wrgj](https://github.com/edmozley/freeitsm/security/advisories/GHSA-c533-738p-wrgj) |
 | Asset custom fields readable and editable across companies | up to 5.9.0 | [5.9.1](https://github.com/edmozley/freeitsm/releases/tag/v5.9.1) | Moderate | @M4ru-0x03 | [GHSA-33pg-6935-h22c](https://github.com/edmozley/freeitsm/security/advisories/GHSA-33pg-6935-h22c) |

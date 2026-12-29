@@ -100,6 +100,11 @@ return [
         'search_shipments'   => 'shipments',   // Logistics (#554)
         'get_shipment'       => 'the shipment',
         'logistics_attention' => 'what needs chasing in Logistics',
+        'search_major_incidents' => 'major incidents',
+        'search_news'      => 'news stories',   // News (wiki News-Design)
+        'get_news_story'   => 'the news story',
+        'news_attention'   => 'what needs attention in News',
+        'get_major_incident'     => 'the major incident',
         'find_file'        => 'Files',
         'search_wiki'      => 'the Engineering wiki',
         'job_run'          => 'background job runs',

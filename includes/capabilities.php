@@ -245,6 +245,7 @@ enum Cap: string
     case FORMS_DESIGN      = 'forms.design';
     case FORMS_COLLECTIONS = 'forms.collections';   // create / close collections — closing can stop forms accepting submissions
     case FORMS_APPROVALS   = 'forms.approvals';     // GH #160: approval chains and the default fallback approver
+    case FORMS_CATALOGUE   = 'forms.catalogue';     // #628: the portal catalogue's categories and their order
 
     // ---- Access (Access-Module-Design) -------------------------------------
     case ACCESS_MANAGE   = 'access.manage';     // umbrella
@@ -336,6 +337,31 @@ enum Cap: string
     case LOGISTICS_STATES   = 'logistics.states';
     case LOGISTICS_SHIP     = 'logistics.ship';
     case LOGISTICS_OVERRIDE = 'logistics.override';
+
+    // ---- Major incidents (wiki Major-Incidents-Design) ---------------------------
+    // Seeing major incidents is module access, and each one only for someone who can open its
+    // ticket. DECLARE declares (and runs: roles, the meeting link, resolve, stand down) -
+    // sensitive, because declaring calls people in; the manager of a major incident can run it
+    // without it. The settings tabs: the criteria shown when declaring, and the roles.
+    case MAJOR_INCIDENTS_MANAGE   = 'major_incidents.manage';     // umbrella
+    case MAJOR_INCIDENTS_CRITERIA = 'major_incidents.criteria';
+    case MAJOR_INCIDENTS_ROLES    = 'major_incidents.roles';
+    case MAJOR_INCIDENTS_DECLARE  = 'major_incidents.declare';
+    case MAJOR_INCIDENTS_GENERAL  = 'major_incidents.general';    // stage 2: Settings -> General
+    case MAJOR_INCIDENTS_REVIEW   = 'major_incidents.review';     // stage 4: Settings -> Review (the question template)
+    case MAJOR_INCIDENTS_PLAYBOOKS = 'major_incidents.playbooks'; // stage 5: Settings -> Playbooks
+
+    // ---- News (wiki News-Design) ------------------------------------------------
+    // Reading stories is module access. WRITE drafts; PUBLISH puts a story live, withdraws it
+    // and changes one that is live - separate so a department can draft and IT approve
+    // (design, "Writing a story"). Sensitive: a published story reaches the whole portal.
+    // The settings tabs: General (defaults), Topics, Templates.
+    case NEWS_MANAGE    = 'news.manage';      // umbrella
+    case NEWS_GENERAL   = 'news.general';
+    case NEWS_TOPICS    = 'news.topics';
+    case NEWS_TEMPLATES = 'news.templates';
+    case NEWS_WRITE     = 'news.write';
+    case NEWS_PUBLISH   = 'news.publish';
 
     // ---- Files -------------------------------------------------------------
     // ⚠️ None of these lets anybody READ a file. Files is pessimistic: content is
@@ -440,6 +466,13 @@ enum Cap: string
     case TICKETS_REPLY_CLEANUP   = 'tickets.reply_cleanup';    // AI provider + API key
     case TICKETS_CSAT            = 'tickets.csat';
     case TICKETS_INDEXING        = 'tickets.indexing';         // how attachment text gets read
+    // GH #626: everyday work, not settings tabs. OWN edits and deletes the notes and replies
+    // the holder wrote; ANY anyone's (and the System's) - sensitive, it rewrites the record.
+    case TICKETS_ENTRIES_OWN     = 'tickets.entries_own';
+    case TICKETS_ENTRIES_ANY     = 'tickets.entries_any';
+    // Discussion #545: upload and remove other people's and analysts' profile photos
+    // (an analyst's OWN photo is a System -> Profile photos setting instead).
+    case TICKETS_PEOPLE_PHOTOS   = 'tickets.people_photos';
 
     // ---------------------------------------------------------------------------
     // What a capability knows about itself. The details live in the module's settings

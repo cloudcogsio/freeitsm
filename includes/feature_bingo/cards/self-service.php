@@ -141,6 +141,45 @@ return [
         'link'     => 'system/self-service/',
         'check'    => ['setting', 'self_service_background_pattern', 'in', ['dots', 'grid', 'diagonal', 'flow', 'mesh']],
     ],
+    [
+        // PR #619 (@azmix2000, GH #604).
+        'id'       => 'self-service.portal_home_cards',
+        'module'   => 'self-service',
+        'tier'     => 'extra',
+        'category' => 'look',
+        'title'    => 'Portal home page in Cards',
+        'what'     => 'The Cards home page for the portal: Request a service and Get IT help up front, your tickets and requests in the main column, and a ticket overview, system status and popular articles beside them.',
+        'why'      => 'People land on the portal to do one of two things; putting both as large buttons at the top, with everything else a glance away, gets them there faster.',
+        'done'     => 'The portal home page uses the Cards layout.',
+        'link'     => 'system/self-service/#appearance',
+        'check'    => ['setting', 'self_service_home_layout', 'eq', 'cards'],
+    ],
+    [
+        // The portal designer (GH #604).
+        'id'       => 'self-service.portal_designed',
+        'module'   => 'self-service',
+        'tier'     => 'extra',
+        'category' => 'look',
+        'title'    => 'Your own portal home page',
+        'what'     => 'A home page arranged in System -> Portal home page: sections with a column layout and the blocks you choose, in your own words - and on a multi-company system, a design for each company.',
+        'why'      => 'Your people land on the things they actually come for, named the way your organisation talks.',
+        'done'     => 'A portal home page design is saved.',
+        'link'     => 'system/portal-designer/',
+        'check'    => ['rows', 'portal_designs'],
+    ],
+    [
+        // The portal designer's style (GH #604, stage 3).
+        'id'       => 'self-service.portal_styled',
+        'module'   => 'self-service',
+        'tier'     => 'extra',
+        'category' => 'look',
+        'title'    => 'A portal in your own style',
+        'what'     => 'A style for the whole portal from System -> Portal home page -> Style: a colour scheme or your own colour, the header, background, cards, corners, shadows, fonts, buttons, tables and a footer.',
+        'why'      => 'The portal is the part of FreeITSM most of your organisation sees; in your colours and your style it feels like your own service desk.',
+        'done'     => 'A portal design has a style chosen.',
+        'link'     => 'system/portal-designer/',
+        'check'    => ['rows', 'portal_designs', 'style IS NOT NULL'],   // the default style is stored as NULL
+    ],
 
     // ---------------------------------------------------------------------
     // System -> Self-service portal: what people may do
