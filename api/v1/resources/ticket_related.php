@@ -259,23 +259,26 @@ function apiTicketAttachmentContent(PDO $conn, array $apiKey, array $params, arr
     $st->execute([$aid, $tid]);
     $a = $st->fetch(PDO::FETCH_ASSOC);
     if (!$a) apiError(404, 'not_found', 'No such file on this ticket\'s messages.');
-    $base = realpath(dirname(__DIR__, 3) . '/tickets/attachments');
-    $path = $base ? realpath($base . '/' . $a['file_path']) : false;
-    if (!$path || strncmp($path, $base . DIRECTORY_SEPARATOR, strlen($base) + 1) !== 0 || !is_file($path)) {
-        if ($path && $base && strncmp($path, $base . DIRECTORY_SEPARATOR, strlen($base) + 1) !== 0) {
-            error_log('api ticket attachment: refused a path outside the attachments directory - attachment id ' . (int)$a['id']);
-        }
-        apiError(410, 'gone', 'That file is recorded but missing from storage.');
+    // The tickets store (a server folder or S3); it refuses keys that could leave it.
+    require_once dirname(__DIR__, 3) . '/includes/storage/stores.php';
+    $key = (string)$a['file_path'];
+    try {
+        $size = $key === '' ? null : storeSize($conn, 'tickets', $key);
+    } catch (StorageUnavailable $e) {
+        apiError(503, 'storage_unavailable', 'Storage cannot be reached right now. Try again later.');
     }
-    $size = (int)filesize($path);
+    if ($size === null) apiError(410, 'gone', 'That file is recorded but missing from storage.');
     apiDownloadGuard($conn, $apiKey, $size, null, (int)$a['id']);   // refuses (429), or switches the key off, at the limit
     apiDownloadRecord($conn, $apiKey, null, 'download', $size, (int)$a['id']);
     $name = str_replace(['"', "\r", "\n"], '', (string)$a['filename']) ?: 'attachment';
-    header('Content-Type: application/octet-stream');
-    header('X-Content-Type-Options: nosniff');
-    header('Content-Disposition: attachment; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name));
-    header('Content-Length: ' . $size);
-    header('Cache-Control: private, no-store');
-    readfile($path);
+    $code = storeServe($conn, 'tickets', $key, 0, max(0, $size - 1), function () use ($name, $size) {
+        header('Content-Type: application/octet-stream');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: attachment; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name));
+        header('Content-Length: ' . $size);
+        header('Cache-Control: private, no-store');
+    });
+    if ($code === 503) apiError(503, 'storage_unavailable', 'Storage cannot be reached right now. Try again later.');
+    if ($code !== 0) apiError(410, 'gone', 'That file is recorded but missing from storage.');
     exit;
 }

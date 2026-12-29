@@ -30,6 +30,7 @@
 require_once __DIR__ . '/uploads.php';
 require_once __DIR__ . '/documents.php';
 require_once __DIR__ . '/service_context.php';
+require_once __DIR__ . '/storage/stores.php';   // the documents and tickets stores: a server folder or S3
 
 /** What a question may narrow its files to. 'any' = whatever the install accepts. */
 const FORM_FILE_KINDS = ['any', 'documents', 'pdf', 'images', 'spreadsheets'];
@@ -109,7 +110,6 @@ function formFilesFromRequest(): array
  */
 function formFilesStore(PDO $conn, array $fields, array $byField, ?int $analystId, ?int $tenantId): array
 {
-    $dir = dirname(__DIR__) . '/uploads/' . DOCUMENT_STORAGE_DIR;
     $stored = [];   // [fieldId, stored-file]
     $out = [];
     try {
@@ -126,9 +126,9 @@ function formFilesStore(PDO $conn, array $fields, array $byField, ?int $analystI
             $allowed = formFileAllowedTypes($conn, $cfg['kinds']);
             foreach ($files as $file) {
                 try {
-                    $s = uploadStoreFile($file, $dir, $allowed, $cfg['max_bytes']);
-                } catch (ServiceError $e) {
-                    throw $e;
+                    $s = storeSaveUpload($conn, 'documents', '', $file, $allowed, $cfg['max_bytes']);
+                } catch (ServiceError | StorageUnavailable $e) {
+                    throw $e;   // a StorageUnavailable is not the file's fault: storage cannot be reached
                 } catch (Exception $e) {
                     // uploadStoreFile()'s messages are written for the person uploading.
                     throw new ServiceError('validation', 'invalid_file', "'{$field['label']}': " . $e->getMessage());
@@ -141,14 +141,14 @@ function formFilesStore(PDO $conn, array $fields, array $byField, ?int $analystI
              VALUES (?,?,?,?,?,?,?,?,?)"
         );
         foreach ($stored as [$fieldId, $s]) {
-            $ins->execute([DOCUMENT_KIND_FILE, mb_substr($s['original_name'], 0, 255), documentStorageKey($s['stored_name']),
-                           $s['original_name'], $s['mime'], $s['size'], @hash_file('sha256', $s['path']) ?: null, $tenantId, $analystId]);
+            $ins->execute([DOCUMENT_KIND_FILE, mb_substr($s['original_name'], 0, 255), $s['key'],
+                           $s['original_name'], $s['mime'], $s['size'], $s['sha256'] ?: null, $tenantId, $analystId]);
             $out[$fieldId][] = (int)$conn->lastInsertId();
         }
         return $out;
     } catch (Throwable $e) {
         formFilesDiscard($conn, $out);
-        foreach ($stored as [, $s]) { if (is_file($s['path'])) @unlink($s['path']); }
+        foreach ($stored as [, $s]) { try { storeDelete($conn, 'documents', $s['key']); } catch (Throwable $ignored) {} }
         throw $e;
     }
 }
@@ -164,7 +164,7 @@ function formFilesDiscard(PDO $conn, array $byField): void
                 $key = (string)$st->fetchColumn();
                 $conn->prepare("DELETE FROM document_links WHERE document_id = ?")->execute([(int)$id]);
                 $conn->prepare("DELETE FROM documents WHERE id = ?")->execute([(int)$id]);
-                if ($key !== '' && is_file(documentStoragePath($key))) @unlink(documentStoragePath($key));
+                if ($key !== '') storeDelete($conn, 'documents', $key);
             } catch (Throwable $e) {
                 error_log('[formFilesDiscard] ' . $id . ': ' . $e->getMessage());
             }
@@ -220,23 +220,27 @@ function formFileNames(PDO $conn, ?string $raw, int $submissionId): string
  */
 function formFilesCopyToMessage(PDO $conn, int $submissionId, int $emailId): int
 {
-    $base = realpath(dirname(__DIR__) . '/tickets/attachments');
-    if (!$base) return 0;
     $sub = 'form-' . $submissionId;
     $n = 0;
     foreach (formFilesForSubmission($conn, $submissionId, true) as $d) {
+        $src = null;
         try {
-            $src = documentStoragePath((string)$d['storage_key']);
-            if (!is_file($src)) continue;
-            if (!is_dir("$base/$sub")) @mkdir("$base/$sub", 0775, true);
+            // From the documents store to the tickets store, either of which may be S3.
+            try {
+                $src = storeLocalPath($conn, 'documents', (string)$d['storage_key']);
+            } catch (StorageNotFound $e) {
+                continue;
+            }
             $ext = strtolower(pathinfo((string)$d['name'], PATHINFO_EXTENSION));
             $stored = bin2hex(random_bytes(12)) . ($ext !== '' && preg_match('/^[a-z0-9]{1,8}$/', $ext) ? ".$ext" : '');
-            if (!@copy($src, "$base/$sub/$stored")) { error_log("[formFilesCopyToMessage] could not copy document {$d['id']}"); continue; }
+            storePutFile($conn, 'tickets', "$sub/$stored", $src['path']);
             $conn->prepare("INSERT INTO email_attachments (email_id, filename, content_type, file_path, file_size, is_inline) VALUES (?, ?, ?, ?, ?, 0)")
                  ->execute([$emailId, mb_substr((string)$d['name'], 0, 255), mb_substr((string)$d['mime'], 0, 100), "$sub/$stored", (int)$d['size']]);
             $n++;
         } catch (Throwable $e) {
-            error_log('[formFilesCopyToMessage] ' . $e->getMessage());
+            error_log("[formFilesCopyToMessage] could not copy document {$d['id']}: " . $e->getMessage());
+        } finally {
+            storeReleaseLocal($src);
         }
     }
     if ($n) $conn->prepare("UPDATE emails SET has_attachments = 1 WHERE id = ?")->execute([$emailId]);

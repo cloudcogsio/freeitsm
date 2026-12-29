@@ -35,6 +35,7 @@
 
 require_once __DIR__ . '/services/tickets.php';
 require_once __DIR__ . '/documents.php';
+require_once __DIR__ . '/storage/stores.php';   // the documents and tickets stores: a server folder or S3
 
 final class TicketEntries
 {
@@ -273,8 +274,7 @@ final class TicketEntries
                     $chk = $conn->prepare("SELECT COUNT(*) FROM documents WHERE storage_key = ? AND deleted_datetime IS NULL");
                     $chk->execute([$key]);
                     if ((int)$chk->fetchColumn() === 0) {
-                        $path = documentStoragePath($key);
-                        if (is_file($path) && !@unlink($path)) error_log("[TicketEntries] could not remove the file of document $docId");
+                        if (!storeDelete($conn, 'documents', $key)) error_log("[TicketEntries] could not remove the file of document $docId");
                     }
                 }
             } catch (Throwable $e) {
@@ -298,11 +298,10 @@ final class TicketEntries
         }
         $conn->prepare("DELETE FROM email_attachments WHERE email_id = ?")->execute([$emailId]);
         // Files last: removing a file cannot be undone, so only once the rows are gone.
-        $base = realpath(dirname(__DIR__) . '/tickets/attachments');
+        // The tickets store refuses a key that could reach outside it.
         foreach ($atts as $a) {
-            $full = $base ? realpath($base . '/' . (string)$a['file_path']) : false;
-            // Contained: a stored path never reaches outside the attachments folder.
-            if ($full && strpos($full, $base . DIRECTORY_SEPARATOR) === 0 && is_file($full) && !@unlink($full)) {
+            $key = (string)$a['file_path'];
+            if ($key !== '' && !storeDelete($conn, 'tickets', $key)) {
                 error_log("[TicketEntries] could not remove attachment {$a['id']} of deleted reply $emailId");
             }
         }
