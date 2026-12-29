@@ -18,7 +18,9 @@ require_once __DIR__ . '/resources/tickets.php';
 require_once __DIR__ . '/resources/users.php';
 require_once __DIR__ . '/resources/reference.php';
 require_once __DIR__ . '/resources/analysts.php';
+require_once __DIR__ . '/resources/profile_photos.php';   // discussion #545
 require_once __DIR__ . '/resources/companies.php';   // GH #279
+require_once __DIR__ . '/resources/org_data.php';    // departments, teams, locations (migration)
 require_once __DIR__ . '/resources/assets.php';
 require_once __DIR__ . '/resources/problems.php';
 require_once __DIR__ . '/resources/changes.php';
@@ -36,6 +38,8 @@ require_once __DIR__ . '/resources/domain_monitoring.php';   // GH #243
 require_once __DIR__ . '/resources/cost_centres.php';
 require_once __DIR__ . '/resources/purchase_orders.php';   // 7.0.0, discussion #559
 require_once __DIR__ . '/resources/logistics.php';   // #554
+require_once __DIR__ . '/resources/major_incidents.php';
+require_once __DIR__ . '/resources/news.php';   // News (wiki News-Design)
 require_once __DIR__ . '/resources/accounts.php';
 require_once __DIR__ . '/resources/projects.php';
 require_once __DIR__ . '/resources/project_documents.php';   // GH #287 - needs projects.php
@@ -74,7 +78,7 @@ $routes = require __DIR__ . '/lib/routes.php';
 // GH #416 / #417: handlers whose body is raw bytes they stream themselves (an upload's
 // piece). TRAP: the router must not read it - apiJsonBody() would load a 4 MB piece into
 // memory and then refuse it as "not JSON".
-const API_V1_RAW_BODY_HANDLERS = ['apiUploadsPut'];
+const API_V1_RAW_BODY_HANDLERS = ['apiUploadsPut', 'apiUsersPhotoPut', 'apiAnalystsPhotoPut'];   // + discussion #545: a photo is its own body
 
 // GH #287: one row in the API activity log for this call, however it ends.
 require_once __DIR__ . '/../../includes/api_security.php';
@@ -198,6 +202,9 @@ function apiHandleRoot(PDO $conn, array $apiKey, array $params, array $body): vo
             'GET /shipments', 'POST /shipments', 'GET /shipments/track', 'GET /shipments/{id}', 'PATCH /shipments/{id}',
             'POST /shipments/{id}/state', 'POST /shipments/{id}/assets', 'DELETE /shipments/{id}/assets/{asset_id}', 'POST /shipments/{id}/acknowledge',
             'POST /shipments/{id}/links', 'DELETE /shipments/{id}/links/{link_id}', 'GET /shipment-states', 'GET /shipment-purposes', 'GET /courier-services',
+            'GET /major-incidents', 'POST /major-incidents', 'GET /major-incidents/{id}', 'PATCH /major-incidents/{id}', 'POST /major-incidents/{id}/updates',
+            'PUT /major-incidents/{id}/roles/{role_id}', 'POST /major-incidents/{id}/resolve', 'POST /major-incidents/{id}/stand-down',
+            'GET /major-incident-roles', 'GET /major-incident-criteria',
             'GET /accounts', 'POST /accounts', 'POST /accounts/sync', 'GET /accounts/{id}',
             'PATCH /accounts/{id}', 'DELETE /accounts/{id}',
             'GET /calendar/events', 'POST /calendar/events', 'GET /calendar/events/{id}',
@@ -236,8 +243,11 @@ function apiHandleRoot(PDO $conn, array $apiKey, array $params, array $body): vo
             'GET /users', 'POST /users', 'GET /users/{id}',
             'PATCH /users/{id}', 'GET /analysts', 'GET /companies', 'POST /companies',
             'POST /companies/upsert', 'GET /companies/{id}', 'PATCH /companies/{id}', 'GET /statuses', 'GET /priorities',
-            'GET /ticket-types', 'GET /origins', 'GET /departments',
-            'GET /asset-types', 'GET /asset-statuses', 'GET /asset-locations', 'GET /suppliers',
+            'GET /ticket-types', 'GET /origins', 'GET /departments', 'POST /departments',
+            'GET /departments/{id}', 'PATCH /departments/{id}', 'PUT /departments/{id}/teams',
+            'GET /teams', 'POST /teams', 'GET /teams/{id}', 'PATCH /teams/{id}',
+            'GET /asset-types', 'GET /asset-statuses', 'GET /asset-locations', 'POST /asset-locations',
+            'GET /asset-locations/{id}', 'PATCH /asset-locations/{id}', 'GET /suppliers',
         ],
     ]);
 }

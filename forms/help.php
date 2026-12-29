@@ -32,7 +32,7 @@ $translationNamespaces = ['common', 'forms'];
     <script src="../assets/js/i18n.js?v=4"></script>
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>
@@ -310,6 +310,9 @@ $translationNamespaces = ['common', 'forms'];
 
                     <h4><?php echo htmlspecialchars(t('forms.help.actions_answers_title')); ?></h4>
                     <p><?php echo t('forms.help.actions_answers_body'); ?></p>
+
+                    <h4><?php echo htmlspecialchars(t('forms.help.actions_priority_title')); ?></h4><?php /* #624 */ ?>
+                    <p><?php echo t('forms.help.actions_priority_body'); ?></p>
 
                     <h4><?php echo htmlspecialchars(t('forms.help.actions_chain_title')); ?></h4>
                     <p><?php echo t('forms.help.actions_chain_body'); ?></p>

@@ -408,6 +408,27 @@ try {
     }
 
     // `task_comments.analyst_id` was NOT NULL, so a comment no person wrote - the
+    // #627: `document_access_log.document_id` was NOT NULL, so a ticket message's file - an
+    // email attachment, not a document - could not be logged, and the REST download of one
+    // would have had to skip the download guard (a way round a key's download limits).
+    // Same probe-then-MODIFY shape as below: relaxing it invalidates no existing row, and a
+    // NULL never violates `fk_document_access_document`. Safe to re-run.
+    try {
+        $dalCol = $conn->prepare(
+            "SELECT IS_NULLABLE FROM information_schema.columns
+             WHERE table_schema = ? AND table_name = 'document_access_log' AND column_name = 'document_id'"
+        );
+        $dalCol->execute([$dbName]);
+        $dalRow = $dalCol->fetch(PDO::FETCH_ASSOC);
+        if ($dalRow && strtoupper($dalRow['IS_NULLABLE']) === 'NO') {
+            $conn->exec("ALTER TABLE `document_access_log` MODIFY `document_id` INT NULL");
+            $results[] = ['table' => 'document_access_log', 'status' => 'updated',
+                          'details' => ["document_id: NOT NULL → NULL (a ticket message's file is logged by email_attachment_id)"]];
+        }
+    } catch (Exception $e) {
+        // Non-fatal: documents keep downloading; only ticket message files through the API are refused.
+    }
+
     // workflow action "Add a comment to the task" (GitHub #274) - had no honest value,
     // and 0 is refused by `fk_task_comments_analyst`. NULL means System, as it does on
     // ticket notes (#281). Relaxing it invalidates no existing row; safe to re-run.
@@ -534,6 +555,30 @@ try {
         }
     } catch (Exception $e) {
         // Non-fatal — the built-in words fit either way; only a long policy word would be cut.
+    }
+
+    // `contracts.contract_value` was DECIMAL(18,2), but the currency registry includes
+    // three-decimal currencies (KWD, BHD, IQD, JOD, LYD, OMR and TND). The schema loop
+    // only ADDs missing columns, so widen the known old type here. DECIMAL(19,3) keeps
+    // the old 16 integer digits while adding a third decimal; later or already-wider
+    // column types are deliberately left alone.
+    try {
+        $cvCol = $conn->prepare(
+            "SELECT COLUMN_TYPE FROM information_schema.columns
+             WHERE table_schema = ? AND table_name = 'contracts' AND column_name = 'contract_value'"
+        );
+        $cvCol->execute([$dbName]);
+        $cvType = $cvCol->fetchColumn();
+        if (is_string($cvType) && strtolower($cvType) === 'decimal(18,2)') {
+            $conn->exec("ALTER TABLE `contracts` MODIFY `contract_value` DECIMAL(19,3) NULL");
+            $results[] = [
+                'table'   => 'contracts',
+                'status'  => 'updated',
+                'details' => ['contract_value: DECIMAL(18,2) → DECIMAL(19,3) (three-decimal currencies)'],
+            ];
+        }
+    } catch (Exception $e) {
+        // Non-fatal — existing values remain readable; precise new values need this widening.
     }
 
     // `calendar_sync_events.ticket_id` was NOT NULL back when only a ticket
@@ -1026,6 +1071,87 @@ try {
                 ('Stakeholder', 'Needs to be kept informed', 9)");
             $results[] = ['table' => 'project_roles', 'status' => 'seeded', 'details' => ['Inserted 9 default project roles']];
         }
+    }
+
+    // News (wiki News-Design): two topics to start with, and the seven templates that ship -
+    // the templates by builtin_key, so a template someone renamed or retired is never added twice.
+    if ($tableExists('news_topics') && (int) $conn->query("SELECT COUNT(*) FROM news_topics")->fetchColumn() === 0) {
+        $conn->exec("INSERT INTO news_topics (name, colour, display_order) VALUES ('IT', '#2563eb', 1), ('Announcements', '#7c3aed', 2)");
+        $results[] = ['table' => 'news_topics', 'status' => 'seeded', 'details' => ['Inserted 2 default news topics']];
+    }
+    if ($tableExists('news_templates')) {
+        require_once __DIR__ . '/../../includes/services/news.php';
+        $added = NewsService::seedTemplates($conn);
+        if ($added > 0) $results[] = ['table' => 'news_templates', 'status' => 'seeded', 'details' => ["Inserted $added news templates"]];
+    }
+
+    // Major incidents (wiki Major-Incidents-Design): the ITIL starter - four criteria and three
+    // roles, the manager the one that always exists. Into empty tables only; a team renames,
+    // adds and switches off its own.
+    if ($tableExists('major_incident_criteria')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM major_incident_criteria")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO major_incident_criteria (name, description, display_order) VALUES
+                ('Many people or more than one site affected', 'A whole site, a whole department or a large number of people cannot work normally.', 10),
+                ('A business-critical service is down or badly degraded', 'A service the organisation cannot do without for long is unavailable or barely usable.', 20),
+                ('Customers or the public are affected', 'People outside the organisation notice - orders, bookings, a public website, a contracted service.', 30),
+                ('Security or personal data may be at risk', 'A suspected breach, ransomware, or data that may have been seen, changed or lost.', 40)");
+            $results[] = ['table' => 'major_incident_criteria', 'status' => 'seeded', 'details' => ['Inserted 4 default major incident criteria']];
+        }
+    }
+    // Stage 5: the ITIL starter playbook - four stages, a short checklist each. A War Room channel
+    // on declare (inside the team); NOT a Service Status incident: what the public reads is a
+    // person's decision (the Communication card prompts for it). Nothing else changes for anyone.
+    if ($tableExists('major_incident_playbooks') && $tableExists('major_incident_playbook_stages') && $tableExists('major_incident_stage_items')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM major_incident_playbooks")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO major_incident_playbooks (name, description, is_default, is_active, display_order, on_declare_channel)
+                         VALUES ('Service outage', 'The ITIL starter playbook: declare, investigate, fix, monitor - then resolve and review.', 1, 1, 10, 1)");
+            $pb = (int) $conn->lastInsertId();
+            $stages = [
+                ['Declared', 'Get the right people in and tell the people affected.', ['The manager has confirmed it is a major incident', 'Roles given: communications lead, technical lead', 'Meeting link shared', 'First update sent']],
+                ['Investigating', 'Find what is wrong and what is affected.', ['Affected services and CMDB objects recorded on the ticket', 'Child tickets linked', 'The supplier contacted, if it is theirs', 'A workaround found, or ruled out']],
+                ['Fix applied', 'The fix is in.', ['The fix is written on the ticket', 'A change raised if the fix changed anything', 'The people affected told the fix is in']],
+                ['Monitoring', 'Make sure it stays fixed before resolving.', ['The people affected confirm it works', 'Watched for at least 30 minutes', 'Ready to resolve']],
+            ];
+            $sIns = $conn->prepare("INSERT INTO major_incident_playbook_stages (playbook_id, name, description, display_order) VALUES (?, ?, ?, ?)");
+            $iIns = $conn->prepare("INSERT INTO major_incident_stage_items (stage_id, item, display_order) VALUES (?, ?, ?)");
+            foreach ($stages as $n => [$name, $desc, $items]) {
+                $sIns->execute([$pb, $name, $desc, ($n + 1) * 10]);
+                $sid = (int) $conn->lastInsertId();
+                foreach ($items as $k => $it) $iIns->execute([$sid, $it, ($k + 1) * 10]);
+            }
+            $results[] = ['table' => 'major_incident_playbooks', 'status' => 'seeded', 'details' => ['Inserted the Service outage playbook (4 stages)']];
+        }
+    }
+    // Stage 4: the review template - the questions ITIL's major incident review asks.
+    if ($tableExists('major_incident_review_questions')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM major_incident_review_questions")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO major_incident_review_questions (question, hint, display_order) VALUES
+                ('What happened?', 'In order: what was seen first, what was found, what fixed it. The timeline has the times.', 10),
+                ('Who and what was affected, and for how long?', 'The services, the sites, the number of people, and any cost or harm to the business.', 20),
+                ('What went well?', 'What helped - so it is done again next time.', 30),
+                ('What did not go well?', 'Slow steps, missing information, people not told - without blame.', 40),
+                ('What will we do differently?', 'Each change that needs doing becomes an action below, with a person and a date.', 50)");
+            $results[] = ['table' => 'major_incident_review_questions', 'status' => 'seeded', 'details' => ['Inserted 5 default review questions']];
+        }
+    }
+    if ($tableExists('major_incident_roles')) {
+        if ((int) $conn->query("SELECT COUNT(*) FROM major_incident_roles")->fetchColumn() === 0) {
+            $conn->exec("INSERT INTO major_incident_roles (name, description, is_manager, is_required, display_order) VALUES
+                ('Major incident manager', 'Runs the major incident from declaration to the review: decides, coordinates, keeps everyone informed.', 1, 1, 10),
+                ('Communications lead', 'Writes and sends the updates to the people affected, the business and management.', 0, 0, 20),
+                ('Technical lead', 'Leads the investigation and the fix, and tells the manager how it is going.', 0, 0, 30)");
+            $results[] = ['table' => 'major_incident_roles', 'status' => 'seeded', 'details' => ['Inserted 3 default major incident roles']];
+        }
+        // Stage 3: the Communications lead is reminded when an update is due - set ONCE (a flag),
+        // so an administrator who later unticks it is never overruled by the next verification.
+        try {
+            $flag = $conn->query("SELECT 1 FROM system_settings WHERE setting_key = 'mi_reminder_roles_seeded'")->fetchColumn();
+            if (!$flag) {
+                $n = $conn->exec("UPDATE major_incident_roles SET gets_update_reminders = 1 WHERE name = 'Communications lead'");
+                $conn->exec("INSERT INTO system_settings (setting_key, setting_value) VALUES ('mi_reminder_roles_seeded', '1')");
+                if ($n) $results[] = ['table' => 'major_incident_roles', 'status' => 'seeded', 'details' => ['Communications lead reminded when an update is due']];
+            }
+        } catch (Throwable $e) { /* the column arrives with this verification's column pass */ }
     }
 
     // Logistics (#554): the purposes, per direction, and the states with the MEANING the
@@ -3716,12 +3842,34 @@ try {
         ['ticket_message_translations', 'fk_ticket_msg_tr_email', "ALTER TABLE ticket_message_translations ADD CONSTRAINT fk_ticket_msg_tr_email FOREIGN KEY (email_id) REFERENCES emails (id) ON DELETE CASCADE"],   // translate a message
         ['ai_activity_text', 'fk_ai_activity_text_log', "ALTER TABLE ai_activity_text ADD CONSTRAINT fk_ai_activity_text_log FOREIGN KEY (log_id) REFERENCES ai_activity_log (id) ON DELETE CASCADE"],   // AI activity log
         ['contract_transfers', 'fk_contract_transfers_contract', "ALTER TABLE contract_transfers ADD CONSTRAINT fk_contract_transfers_contract FOREIGN KEY (contract_id) REFERENCES contracts (id) ON DELETE CASCADE"],
+        ['news_blocks', 'fk_news_blocks_story', "ALTER TABLE news_blocks ADD CONSTRAINT fk_news_blocks_story FOREIGN KEY (story_id) REFERENCES news_stories (id) ON DELETE CASCADE"],   // News
+        ['news_audiences', 'fk_news_audiences_story', "ALTER TABLE news_audiences ADD CONSTRAINT fk_news_audiences_story FOREIGN KEY (story_id) REFERENCES news_stories (id) ON DELETE CASCADE"],
+        ['news_reads', 'fk_news_reads_story', "ALTER TABLE news_reads ADD CONSTRAINT fk_news_reads_story FOREIGN KEY (story_id) REFERENCES news_stories (id) ON DELETE CASCADE"],
+        ['major_incidents', 'fk_major_incidents_ticket', "ALTER TABLE major_incidents ADD CONSTRAINT fk_major_incidents_ticket FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE"],
+        ['major_incident_criteria_met', 'fk_major_incident_criteria_met_mi', "ALTER TABLE major_incident_criteria_met ADD CONSTRAINT fk_major_incident_criteria_met_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['major_incident_role_holders', 'fk_major_incident_role_holders_mi', "ALTER TABLE major_incident_role_holders ADD CONSTRAINT fk_major_incident_role_holders_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['major_incident_events', 'fk_major_incident_events_mi', "ALTER TABLE major_incident_events ADD CONSTRAINT fk_major_incident_events_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['major_incident_comms', 'fk_major_incident_comms_mi', "ALTER TABLE major_incident_comms ADD CONSTRAINT fk_major_incident_comms_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['major_incident_reviews', 'fk_major_incident_reviews_mi', "ALTER TABLE major_incident_reviews ADD CONSTRAINT fk_major_incident_reviews_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['major_incident_review_answers', 'fk_major_incident_review_answers_review', "ALTER TABLE major_incident_review_answers ADD CONSTRAINT fk_major_incident_review_answers_review FOREIGN KEY (review_id) REFERENCES major_incident_reviews (id) ON DELETE CASCADE"],
+        ['major_incident_review_actions', 'fk_major_incident_review_actions_review', "ALTER TABLE major_incident_review_actions ADD CONSTRAINT fk_major_incident_review_actions_review FOREIGN KEY (review_id) REFERENCES major_incident_reviews (id) ON DELETE CASCADE"],
+        ['major_incident_playbook_stages', 'fk_major_incident_playbook_stages_pb', "ALTER TABLE major_incident_playbook_stages ADD CONSTRAINT fk_major_incident_playbook_stages_pb FOREIGN KEY (playbook_id) REFERENCES major_incident_playbooks (id) ON DELETE CASCADE"],
+        ['major_incident_stage_items', 'fk_major_incident_stage_items_stage', "ALTER TABLE major_incident_stage_items ADD CONSTRAINT fk_major_incident_stage_items_stage FOREIGN KEY (stage_id) REFERENCES major_incident_playbook_stages (id) ON DELETE CASCADE"],
+        ['major_incident_stage_checks', 'fk_major_incident_stage_checks_mi', "ALTER TABLE major_incident_stage_checks ADD CONSTRAINT fk_major_incident_stage_checks_mi FOREIGN KEY (major_incident_id) REFERENCES major_incidents (id) ON DELETE CASCADE"],
+        ['portal_design_sections', 'fk_portal_design_sections_design', "ALTER TABLE portal_design_sections ADD CONSTRAINT fk_portal_design_sections_design FOREIGN KEY (design_id) REFERENCES portal_designs (id) ON DELETE CASCADE"],
+        ['portal_design_widgets', 'fk_portal_design_widgets_section', "ALTER TABLE portal_design_widgets ADD CONSTRAINT fk_portal_design_widgets_section FOREIGN KEY (section_id) REFERENCES portal_design_sections (id) ON DELETE CASCADE"],
+        ['contract_notice_cycles', 'fk_contract_notice_cycles_contract', "ALTER TABLE contract_notice_cycles ADD CONSTRAINT fk_contract_notice_cycles_contract FOREIGN KEY (contract_id) REFERENCES contracts (id) ON DELETE CASCADE"],   // GH #570
         ['domain_finding_acceptances', 'fk_dom_accept_domain', "ALTER TABLE domain_finding_acceptances ADD CONSTRAINT fk_dom_accept_domain FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE"],
         ['change_checklist_steps', 'fk_change_chk_steps_chk', "ALTER TABLE change_checklist_steps ADD CONSTRAINT fk_change_chk_steps_chk FOREIGN KEY (change_checklist_id) REFERENCES change_checklists (id) ON DELETE CASCADE"],
         ['cost_centre_observers', 'fk_cco_cc', "ALTER TABLE cost_centre_observers ADD CONSTRAINT fk_cco_cc FOREIGN KEY (cost_centre_id) REFERENCES cost_centres (id) ON DELETE CASCADE"],   // 7.1
         ['cost_centre_observers', 'fk_cco_group', "ALTER TABLE cost_centre_observers ADD CONSTRAINT fk_cco_group FOREIGN KEY (group_id) REFERENCES knowledge_user_groups (id) ON DELETE CASCADE"],
         ['app_link_roles', 'fk_alr_link', "ALTER TABLE app_link_roles ADD CONSTRAINT fk_alr_link FOREIGN KEY (link_id) REFERENCES app_links (id) ON DELETE CASCADE"],   // GH #591
         ['app_link_roles', 'fk_alr_role', "ALTER TABLE app_link_roles ADD CONSTRAINT fk_alr_role FOREIGN KEY (role_id) REFERENCES rbac_roles (id) ON DELETE CASCADE"],
+        ['app_link_targets', 'fk_alt_link', "ALTER TABLE app_link_targets ADD CONSTRAINT fk_alt_link FOREIGN KEY (link_id) REFERENCES app_links (id) ON DELETE CASCADE"],   // discussion #599
+        ['app_link_personal', 'fk_alp_analyst', "ALTER TABLE app_link_personal ADD CONSTRAINT fk_alp_analyst FOREIGN KEY (analyst_id) REFERENCES analysts (id) ON DELETE CASCADE"],   // discussion #599 stage 2
+        ['app_link_personal', 'fk_alp_user', "ALTER TABLE app_link_personal ADD CONSTRAINT fk_alp_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE"],
+        ['app_link_group_editors', 'fk_alge_group', "ALTER TABLE app_link_group_editors ADD CONSTRAINT fk_alge_group FOREIGN KEY (group_id) REFERENCES app_link_groups (id) ON DELETE CASCADE"],
+        ['app_link_group_editors', 'fk_alge_analyst', "ALTER TABLE app_link_group_editors ADD CONSTRAINT fk_alge_analyst FOREIGN KEY (analyst_id) REFERENCES analysts (id) ON DELETE CASCADE"],
         ['project_item_contributions', 'fk_pic_item', "ALTER TABLE project_item_contributions ADD CONSTRAINT fk_pic_item FOREIGN KEY (item_id) REFERENCES project_items (id) ON DELETE CASCADE"],   // GH #592
         ['project_item_contributions', 'fk_pic_objective', "ALTER TABLE project_item_contributions ADD CONSTRAINT fk_pic_objective FOREIGN KEY (objective_item_id) REFERENCES project_items (id) ON DELETE CASCADE"],
         ['project_raid_tasks', 'fk_prt_raid', "ALTER TABLE project_raid_tasks ADD CONSTRAINT fk_prt_raid FOREIGN KEY (raid_id) REFERENCES project_raid (id) ON DELETE CASCADE"],
@@ -4177,6 +4325,9 @@ try {
         ['network_diagram_articles',   'fk_net_da_article',  "ALTER TABLE network_diagram_articles ADD CONSTRAINT fk_net_da_article FOREIGN KEY (article_id) REFERENCES knowledge_articles (id) ON DELETE CASCADE"],
         ['network_diagram_articles',   'fk_net_da_analyst',  "ALTER TABLE network_diagram_articles ADD CONSTRAINT fk_net_da_analyst FOREIGN KEY (created_by_analyst_id) REFERENCES analysts (id) ON DELETE SET NULL"],
         ['network_icon_library_icons', 'fk_net_icon_lib',    "ALTER TABLE network_icon_library_icons ADD CONSTRAINT fk_net_icon_lib FOREIGN KEY (library_id) REFERENCES network_icon_libraries (id) ON DELETE CASCADE"],
+        // Discussion #503: maps on the self-service portal
+        ['network_diagram_portal_views',     'fk_net_portal_view_map',      "ALTER TABLE network_diagram_portal_views ADD CONSTRAINT fk_net_portal_view_map FOREIGN KEY (map_id) REFERENCES network_diagrams (id) ON DELETE CASCADE"],
+        ['network_diagram_portal_audiences', 'fk_net_portal_audience_view', "ALTER TABLE network_diagram_portal_audiences ADD CONSTRAINT fk_net_portal_audience_view FOREIGN KEY (view_id) REFERENCES network_diagram_portal_views (id) ON DELETE CASCADE"],
         ['network_diagram_connectors', 'fk_net_conn_rel',    "ALTER TABLE network_diagram_connectors ADD CONSTRAINT fk_net_conn_rel FOREIGN KEY (cmdb_relationship_id) REFERENCES cmdb_object_relationships (id) ON DELETE SET NULL"],
     ];
     foreach ($networkFks as [$tbl, $name, $sql]) {
@@ -5153,6 +5304,17 @@ try {
                 $results[$pos]['status'] = 'error';
             }
         }
+    }
+
+    // Reporting views (AR-17, includes/reporting_views.php): read-only views for Excel,
+    // Power BI and SQL tools. LAST, because they read the tables and columns made above.
+    // Recreated only when their SQL changed or one is missing. A failure is a WARNING,
+    // not an error: many hosts do not give the database user CREATE VIEW, and that must
+    // not block the run or leave the "run Database Verification" reminder up for ever.
+    require_once '../../includes/reporting_views.php';
+    $rv = reportingViewsApply($conn);
+    if ($rv['status'] !== 'ok') {
+        $results[] = ['table' => 'reporting views', 'status' => $rv['status'], 'details' => $rv['details']];
     }
 
     // GH #369: record the version the database is now up to, so every page can tell

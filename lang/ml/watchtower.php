@@ -102,6 +102,8 @@ return [
         'access' => 'ആക്സസ്',
         'purchase_orders' => 'പർച്ചേസ് ഓർഡറുകൾ',
         'logistics' => 'ലോജിസ്റ്റിക്സ്',
+        'news' => 'വാർത്തകൾ',
+        'major_incidents' => 'പ്രധാന ഇൻസിഡന്റുകൾ',
         'knowledge' => 'അറിവ്',
         'assets' => 'ആസ്തികൾ',
         'tasks' => 'ടാസ്‌കുകൾ',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'അറിയിപ്പുകൾ',
         'expiring' => '<span class="wt-attention-bold">{count}</span> കരാർ(കൾ) 30 ദിവസത്തിനുള്ളിൽ കാലഹരണപ്പെടുന്നു',
         'notices' => '<span class="wt-attention-bold">{count}</span> അറിയിപ്പ് കാലയളവ്(കൾ) അടുക്കുന്നു',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> കരാർ(കൾ)ക്ക് അറിയിപ്പ് അവസാന തീയതിക്ക് മുൻപ് പുതുക്കൽ തീരുമാനം ആവശ്യമാണ്',
         'all_clear' => 'ശ്രദ്ധ ആവശ്യമുള്ള കരാറുകളൊന്നുമില്ല',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'ഈ മാസത്തെ ചെലവ്: {amount}',
         'all_clear' => 'കാത്തിരിക്കുന്നതൊന്നുമില്ല',
     ],
+    'major_incidents' => [
+        'metric_active' => 'ഇപ്പോൾ തുടരുന്നത്',
+        'metric_missing' => 'നികത്തേണ്ട റോളുകൾ',
+        'metric_ended' => '30 ദിവസത്തിൽ അവസാനിച്ചത്',
+        'roles_missing' => 'ആവശ്യമായ ഒരു റോൾ ഇതുവരെ ആരും വഹിക്കാത്ത <span class="wt-attention-bold">{count}</span> പ്രധാന ഇൻസിഡന്റ്(കൾ) തുടരുന്നു',
+        'active' => '<span class="wt-attention-bold">{count}</span> പ്രധാന ഇൻസിഡന്റ്(കൾ) ഇപ്പോൾ തുടരുന്നു',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> ഇൻസിഡന്റിന് ശേഷമുള്ള അവലോകനം(ങ്ങൾ) അവസാന തീയതി കഴിഞ്ഞു',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> സിഗ്നൽ(കൾ) ഒരു പ്രധാന ഇൻസിഡന്റ് നിർദ്ദേശിക്കുന്നു',
+        'all_clear' => 'തുടരുന്ന പ്രധാന ഇൻസിഡന്റുകളില്ല',
+    ],
     'logistics' => [
         'metric_exception' => 'എക്സെപ്ഷനുകൾ',
         'metric_overdue' => 'കാലാവധി കഴിഞ്ഞത്',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> ഷിപ്പ്മെന്റ്(കൾ) ലഭിച്ചത് ആ വ്യക്തി അക്നോളജ് ചെയ്യാൻ കാത്തിരിക്കുന്നു',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> ഷിപ്പ്മെന്റ്(കൾ) വഴിയിൽ',
         'all_clear' => 'പിന്തുടരാൻ ഒന്നുമില്ല',
+    ],
+    'news' => [
+        'metric_overdue' => 'കാലാവധി കഴിഞ്ഞു',
+        'metric_outstanding' => 'സ്ഥിരീകരിക്കാൻ',
+        'metric_live' => 'ലൈവ്',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> സ്റ്റോറി(കൾ) ലൈവ് ആകാൻ ഷെഡ്യൂൾ ചെയ്തിരിക്കുന്നു',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> ഡ്രാഫ്റ്റ്(കൾ) ഇതുവരെ പ്രസിദ്ധീകരിച്ചിട്ടില്ല',
+        'all_clear' => 'ബാക്കിയുള്ള സ്ഥിരീകരണങ്ങളില്ല',
     ],
     'domains' => [
         'metric_30d' => '30 ദിവസം',

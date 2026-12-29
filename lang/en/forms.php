@@ -478,6 +478,11 @@ return [
         'move_up'              => 'Move up',
         'move_down'            => 'Move down',
         'arg_unset'            => 'Not set',
+        // #624: "Priority from the answer to" - each answer of the chosen question mapped to a priority
+        'map_answer'           => 'Answer',
+        'map_priority'         => 'Priority',
+        'map_keep'             => 'Use the priority above',
+        'map_hint'             => 'An answer left on "Use the priority above", or left blank by the person, gives the Priority set above - or the default when none is set.',
         'vars_hint'            => 'Answers can be used here, e.g. {{submission.fields.Device type}}',
         'gate_warning'         => 'This form needs approval, and these actions run before the approver has seen it — so raising a ticket here goes ahead without their sign-off.',
         'needs_gate'           => 'These only run if the form requires approval. Turn that on in Properties to use them; anything set here is kept either way.',
@@ -488,6 +493,20 @@ return [
 
     // Field-type palette in the Add menu (forms/edit/index.php)
     // GH #160 Part D: a total worked out from other answers, and an amount on each option.
+    // #625: a File question's settings in the designer.
+    'files' => [
+        'settings'    => 'Files',
+        'max'         => 'How many files',
+        'kinds'       => 'Which kinds',
+        'kind_any'    => 'Any kind this install accepts',
+        'kind_documents' => 'Documents (PDF, Word, Excel, PowerPoint, text)',
+        'kind_pdf'    => 'PDF only',
+        'kind_images' => 'Pictures',
+        'kind_spreadsheets' => 'Spreadsheets (Excel, CSV)',
+        'max_mb'      => 'Largest file (MB)',
+        'max_mb_hint' => '0 = the limit in System -> Security -> Attachments. A question can only lower it.',
+        'copy'        => 'Copy the files to the ticket or task the form raises',
+    ],
     'calc' => [
         'adds_up'         => 'Adds up',
         'kind_fixed'      => 'A fixed amount',
@@ -532,6 +551,7 @@ return [
         'image'      => 'Image',
         'grid'       => 'Table',
         'calculated' => 'Calculated total',   // GH #160 Part D
+        'file'       => 'File upload',        // #625
     ],
 
     // Short type-name badges shown on each field row + proposal diff
@@ -556,6 +576,7 @@ return [
         'image'      => 'Image',
         'grid'       => 'Table',
         'calculated' => 'Calculated total',   // GH #160 Part D
+        'file'       => 'File upload',        // #625
         // The badge shows the MODE, so a glance down the field list tells you what
         // each date field actually asks for without opening it.
         'date_date'     => 'Date',
@@ -1270,6 +1291,7 @@ return [
         'page_title'        => 'Service Desk - Forms Settings',
         'tab_layout'        => 'Layout',
         'tab_collections'   => 'Collections',
+        'tab_catalogue'     => 'Catalogue categories',   // #628
         'tab_approvals'     => 'Approvals',   // GH #160
         'tab_access_services' => 'Access services',   // GH #505
         'tab_ai'            => 'AI',
@@ -1361,6 +1383,9 @@ return [
         'actions_step4'  => '<strong>Save the form</strong> &mdash; nothing takes effect until you do.',
         'actions_answers_title' => 'Using the answers',
         'actions_answers_body'  => 'Anywhere you can type, you can drop in what somebody answered by writing the field label in double braces. If your form asks <em>Device type</em>, then <code>{{submission.fields.Device type}}</code> becomes their answer &mdash; so a ticket can be titled after what was actually asked for, rather than being called the same thing every time.',
+        // #624
+        'actions_priority_title' => 'The priority from an answer',
+        'actions_priority_body'  => 'Let the person asking say how urgent it is. Add a dropdown or a radio question - <em>How urgent is your request?</em> - then, on <strong>Raise a ticket</strong>, choose it under <strong>Priority from the answer to</strong> and give each answer its priority: <em>Routine request</em> Low, <em>Urgent business impact</em> High. Your own wording on the form, your own priorities on the ticket. An answer you leave on <em>Use the priority above</em>, or one the person leaves blank, gives the <strong>Priority</strong> set on the step, or the default when none is set - and so does an answer whose priority has since been deleted or taken out of use. It is not offered on a workflow, which has no form to read.',
         'actions_chain_title'   => 'One action using another',
         'actions_chain_body'    => 'A later action can use what an earlier one produced. Raise a ticket first, then send an email whose text includes <code>{{last.ticket_id}}</code>, and the person gets their ticket number in the confirmation. To reach a particular step rather than the one immediately before, use its number &mdash; <code>{{steps.1.ticket_number}}</code> is the first action on the list.',
         'actions_gate_title'    => 'Forms that need approval',
@@ -1494,5 +1519,35 @@ return [
         'tip3_body'  => 'Always switch to the Preview tab before saving a form. This is the exact view your users will see, so check that field order and labels make sense.',
         'tip4_title' => 'Export regularly',
         'tip4_body'  => 'Download submissions periodically for backup or analysis. The CSV format is compatible with pivot tables, mail merge, and most reporting tools.',
+    ],
+
+    // #628: Forms -> Settings -> Catalogue categories, and the category on a form's card and an item
+    'catcat' => [
+        'heading'      => 'Catalogue categories',
+        'intro'        => 'Group the portal catalogue into sections - Access & Permissions, Hardware, Software, Onboarding - in the order you choose. Put a form in one on its Catalogue tab, and a catalogue item in its dialog. Until a category in use holds something on the portal, the catalogue stays one alphabetical list.',
+        'add'          => 'Add',
+        'add_title'    => 'Add a category',
+        'edit_title'   => 'Edit the category',
+        'name'         => 'Name',
+        'name_ph'      => 'Access & Permissions',
+        'in_use'       => 'In use',
+        'in_use_hint'  => 'Not in use: its forms and items move to Other on the portal, and come back when you tick it again.',
+        'col_forms'    => 'Forms',
+        'col_items'    => 'Items',
+        'col_order'    => 'Order',
+        'col_in_use'   => 'In use',
+        'move_up'      => 'Move up',
+        'move_down'    => 'Move down',
+        'yes'          => 'Yes',
+        'no'           => 'No',
+        'none'         => 'No categories yet. The portal catalogue is one alphabetical list.',
+        'saved'        => 'Saved',
+        'unavailable'  => 'Run System -> Database Verification to set up catalogue categories.',
+        'category'     => 'Category on the portal',
+        'category_none' => 'None (Other)',
+        'category_hint' => 'Its section of the portal catalogue. Forms -> Settings -> Catalogue categories lists them.',
+        'order'        => 'Place in its section',
+        'order_hint'   => 'Lower first; the same number is in name order.',
+        'other'        => 'Other',
     ],
 ];

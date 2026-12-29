@@ -28,6 +28,15 @@
     'use strict';
 
     const API = '../api/network-mapper/';
+    // Discussion #503 (stage 3): on the self-service portal this same editor shows one portal view,
+    // presenting and nothing else. self-service/maps.php sets window.NM_PORTAL = { view, mapUrl,
+    // iconUrl(id), viewUrl(view, from), listUrl, from, fromTitle }. The server has already filtered
+    // the map (includes/services/network_portal.php); here it only changes where things are fetched
+    // from and keeps the page in Present.
+    // TRAP: in portal mode nothing may call an analyst endpoint (they answer 401 to a portal user) -
+    // every loader below checks PORTAL first.
+    const PORTAL = window.NM_PORTAL || null;
+    let portalHover = {}, portalLinks = {};
     const CMDB_API = '../api/cmdb/';
     const SYSTEM_API = '../api/system/';
 
@@ -36,7 +45,8 @@
     const MIN_SAVING_VISIBLE_MS = 400;
     const GRID = 20;                // snap-to-grid pitch, matches the canvas dot grid
     const NODE_SIZES = {            // pixel icon size per node.size enum value
-        small: 40, medium: 56, large: 80
+        small: 40, medium: 56, large: 80,
+        marker: 16                  // discussion #503: a coloured dot in place of the icon, for a floor plan
     };
     const NODE_PADDING = 6;         // matches .nm-node padding in diagram.php
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -127,7 +137,9 @@
     // 1× model space; the transform on elCanvasInner does the visual work,
     // and hit-area math in event handlers divides client deltas by `zoom`
     // to translate back into model space.
-    const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+    // Discussion #503: 4 and 5 added so a floor plan can be zoomed into one room. An SVG background
+    // is drawn 4000 px on its longer side, so it stays sharp at these levels.
+    const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
     // Base footprint for the canvas-spacer — gives the scroll viewport a
     // sensible default extent so zooming in still has scrollable area
     // beyond the visible canvas. Real content beyond this (absolutely-
@@ -208,7 +220,7 @@
         elShapePanel      = document.getElementById('shapeFormatPanel');   // GH #433
         elShapePalette    = document.getElementById('shapePalette');
         renderShapePalette();
-        loadIconPalette();   // GH #433: imported icon libraries
+        if (!PORTAL) loadIconPalette();   // GH #433: imported icon libraries (not on the portal)
 
         // Close toolbar dropdowns on outside click. Each dropdown checks for
         // its anchor button + its panel; click outside both → dismiss. Same
@@ -239,7 +251,7 @@
         // parallel. Branding feeds into renderBrandHeaderFooter (header/footer
         // overlay on the canvas); if it lands after loadDiagram the render
         // function re-fires once defaults are cached.
-        Promise.all([
+        Promise.all(PORTAL ? [loadDiagram()] : [
             loadDiagram(),
             loadClasses(),
             loadAutosavePreference(),
@@ -283,7 +295,7 @@
     function bindCanvasEvents() {
         // Drop-target wiring: must preventDefault on dragover to permit drop
         elCanvas.addEventListener('dragover', e => {
-            if (!diagram || !diagram.is_current) return;
+            if (!canEdit()) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
         });
@@ -294,6 +306,21 @@
         elCanvas.addEventListener('mouseleave', () => { lastCanvasPoint = null; });
         document.addEventListener('mousedown', e => { if (!(e.target.closest && e.target.closest('.nm-ctx-menu'))) closeCtxMenu(); }, true);
         window.addEventListener('blur', closeCtxMenu);
+
+        // Discussion #503: in Present mode the canvas is look-only - a press anywhere (an object, a
+        // shape, a line or the background) pans the view, a click without moving opens what the
+        // item links to, and the wheel zooms toward the pointer. These listen in the CAPTURE phase
+        // so the editor's own node / shape / connector handlers never see the press.
+        // TRAP: keep these in the capture phase - the node and shape mousedown handlers select AND
+        // start a move, so letting a press reach them in Present moves the item and marks the
+        // diagram changed (autosave could then save a move nobody meant to make).
+        elCanvas.addEventListener('mousedown', onPresentMouseDown, true);
+        ['click', 'dblclick', 'contextmenu'].forEach(type => elCanvas.addEventListener(type, e => {
+            if (isPresenting()) { e.preventDefault(); e.stopPropagation(); }
+        }, true));
+        elCanvas.addEventListener('wheel', e => { hideHoverCard(); onPresentWheel(e); }, { passive: false });
+        elCanvas.addEventListener('mouseover', onPresentHover);           // discussion #503: details on hover
+        elCanvas.addEventListener('mouseleave', hideHoverCard);
 
         // Click on empty canvas / SVG-layer empty space clears selection
         elCanvas.addEventListener('mousedown', e => {
@@ -321,7 +348,7 @@
             // the browser for true fullscreen escalation. Checked first so a
             // user in Present mode can always escape without us blocking on
             // input/modal heuristics.
-            if (e.key === 'Escape' && isPresenting()) {
+            if (e.key === 'Escape' && isPresenting() && !PORTAL) {   // the portal only ever presents
                 e.preventDefault();
                 exitPresent();
                 return;
@@ -431,10 +458,14 @@
     // =========================================================
     async function loadDiagram() {
         try {
-            const resp = await fetch(API + 'get_diagram.php?id=' + diagramId);
+            const resp = await fetch(PORTAL ? PORTAL.mapUrl : API + 'get_diagram.php?id=' + diagramId, { credentials: 'same-origin' });
             const data = await resp.json();
             if (!data.success) throw new Error(data.error || 'Failed to load');
             diagram = data.diagram;
+            if (PORTAL) {   // discussion #503
+                portalHover = (data.hover && !Array.isArray(data.hover)) ? data.hover : {};
+                portalLinks = (data.map_links && !Array.isArray(data.map_links)) ? data.map_links : {};
+            }
             nodes = data.nodes || [];
             connectors = data.connectors || [];
             shapes = data.shapes || [];   // GH #433
@@ -456,10 +487,49 @@
             renderPageOutline();
             renderBrandHeaderFooter();
             setStatus(autosaveOn ? 'saved' : 'off');
+            startFromLink();   // discussion #503
         } catch (e) {
             elTitle.textContent = t('network-mapper.editor.load_failed');
             elStatus.textContent = e.message;
         }
+    }
+
+    /**
+     * Discussion #503: a map opened from another map's link (?present=1&from=<id>) starts in Present,
+     * with Back to the map it came from. Once only - not when the diagram reloads after a save.
+     */
+    let startedFromLink = false;
+    function startFromLink() {
+        if (startedFromLink) return;
+        startedFromLink = true;
+        const q = new URLSearchParams(location.search);
+        const from = PORTAL ? (+PORTAL.from || 0) : parseInt(q.get('from') || '', 10);
+        const back = document.getElementById('presentBackBtn');
+        if (back && from > 0) {
+            back.classList.add('is-shown');
+            back.dataset.from = String(from);
+            if (PORTAL) back.textContent = t('network-mapper.maplink.back_to', { title: PORTAL.fromTitle || '' });
+            else loadMapList().then(() => { back.textContent = t('network-mapper.maplink.back_to', { title: mapTitle(from) }); });
+        }
+        if (q.get('present') === '1' || PORTAL) enterPresent();
+    }
+    /** Back to the map whose link opened this one, presenting it again. */
+    function presentBack() {
+        const b = document.getElementById('presentBackBtn');
+        const from = b ? parseInt(b.dataset.from || '', 10) : 0;
+        if (!(from > 0)) return;
+        if (PORTAL) {   // discussion #503: from is a portal view
+            if (document.referrer && /maps\.php\?/.test(document.referrer)
+                && new URLSearchParams(document.referrer.split('?')[1]).get('view') === String(from)) { history.back(); return; }
+            location.href = PORTAL.viewUrl(from);
+            return;
+        }
+        // TRAP: go BACK in history when we came from that map - its own URL still holds its
+        // ?present=1&from=, so a chain (floor -> data centre -> rack) unwinds one map at a time.
+        // Opening it fresh with from=<this map> would point its Back here, round in a circle.
+        if (document.referrer && /diagram\.php\?/.test(document.referrer)
+            && new URLSearchParams(document.referrer.split('?')[1]).get('id') === String(from)) { history.back(); return; }
+        openLinkedMap(from, true);
     }
 
     /**
@@ -504,7 +574,7 @@
         }
         elVersionPill.style.display = '';
         // GH #433: only the current version can be renamed - older ones are read-only records.
-        if (elTitleEditBtn) elTitleEditBtn.style.display = diagram.is_current ? '' : 'none';
+        if (elTitleEditBtn) elTitleEditBtn.style.display = canEdit() ? '' : 'none';
 
         elMetaRow.style.display = '';
         elMetaAuthor.textContent  = diagram.author_name || t('network-mapper.editor.author_unknown');
@@ -550,11 +620,26 @@
     //  Read-only mode (historical version)
     // =========================================================
     function applyReadOnlyState() {
-        if (diagram.is_current) {
+        const moduleReadOnly = !!window.NM_READ_ONLY;   // discussion #503
+        if (diagram.is_current && !moduleReadOnly) {
             elReadonlyBanner.style.display = 'none';
             return;
         }
         elReadonlyBanner.style.display = '';
+        if (moduleReadOnly) {
+            // Not an old version - this person may look, present and export, never change.
+            const strong = elReadonlyBanner.querySelector('strong');
+            const span = strong ? strong.parentNode : null;
+            if (span) {
+                span.textContent = '';
+                const b = document.createElement('strong');
+                b.textContent = t('network-mapper.editor.module_readonly_banner');
+                span.appendChild(b);
+                span.appendChild(document.createTextNode(t('network-mapper.editor.module_readonly_banner_rest')));
+            }
+            [elSaveBtn, elSaveVersionBtn, elCentreBtn, elAutosaveWrap].forEach(el => { if (el) el.style.display = 'none'; });
+            return;
+        }
         elSaveBtn.disabled = true;
         elSaveBtn.title = t('network-mapper.editor.readonly_save_title');
         elAutosaveWrap.style.display = 'none';
@@ -589,7 +674,19 @@
      */
     function nodeExtent(n) {
         const sz = NODE_SIZES[n.size] || NODE_SIZES.medium;
-        return { w: n.w || (sz + NODE_PADDING * 2), h: n.h || (sz + NODE_PADDING * 2 + 40) };
+        // Discussion #503: no room kept for a name that has been moved away or hidden.
+        const labelH = labelMode(n) === 'below' ? 40 : 0;
+        return { w: n.w || (sz + NODE_PADDING * 2), h: n.h || (sz + NODE_PADDING * 2 + labelH) };
+    }
+
+    /**
+     * Discussion #503: where a node's name goes - 'below' the icon (the default and every node
+     * before this), 'moved' to a spot of its own joined to the node by a thin line, or 'hidden'.
+     * Kept in the node's style (label, labelDx, labelDy), so no new column.
+     */
+    function labelMode(n) {
+        const m = n && n.style && n.style.label;
+        return m === 'moved' || m === 'hidden' ? m : 'below';
     }
 
     /** '#rrggbb' as 'rgba(r, g, b, a)' - the soft tint behind a coloured node. */
@@ -624,7 +721,7 @@
      * cursor and opens the object picker for that class.
      */
     function onCanvasDrop(e) {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         e.preventDefault();
         let payload = null;
         try { payload = JSON.parse(e.dataTransfer.getData('text/plain') || '{}'); } catch (_) { /* ignore */ }
@@ -834,10 +931,18 @@
     function buildNodeEl(n) {
         const iconKey = n.icon_override || n.class_icon || 'box';
         const sizePx = NODE_SIZES[n.size] || NODE_SIZES.medium;
-        const iconSvg = window.nmRenderIcon ? window.nmRenderIcon(iconKey, sizePx - 12) : '';
+        const isMarker = n.size === 'marker';   // discussion #503: a coloured dot, not the icon
+        const iconSvg = isMarker ? '<span class="nm-node-dot"></span>'
+            : (window.nmRenderIcon ? window.nmRenderIcon(iconKey, sizePx - 12) : '');
+        const lm = labelMode(n);
 
         const el = document.createElement('div');
         el.className = 'nm-node';
+        if (isMarker) el.classList.add('is-marker');
+        if (lm !== 'below') {
+            el.classList.add('label-' + lm);
+            el.title = n.name + ' (' + (n.class_name || '') + ')';   // the name is not under it, so say it on hover
+        }
         if (n.is_planned) el.classList.add('is-planned');
         if (nodeKey(n) === selectedNodeKey) el.classList.add('selected');
         el.style.left = n.x + 'px';
@@ -875,7 +980,7 @@
         const cy  = pad + sizePx / 2;
         const x1  = ix + sizePx;
         const y1  = pad + sizePx;
-        const handleHtml = (diagram && diagram.is_current) ? (
+        const handleHtml = canEdit() ? (
             '<div class="nm-edge-handle" data-side="top"    style="left:' + cx + 'px; top:'  + pad + 'px;"></div>' +
             '<div class="nm-edge-handle" data-side="right"  style="left:' + x1 + 'px; top:'  + cy  + 'px;"></div>' +
             '<div class="nm-edge-handle" data-side="bottom" style="left:' + cx + 'px; top:'  + y1  + 'px;"></div>' +
@@ -886,11 +991,12 @@
         el.innerHTML =
             handleHtml +
             '<div class="nm-node-icon" style="height:' + sizePx + 'px;">' + iconSvg + '</div>' +
-            (n.is_planned ? '<span class="nm-node-planned-pill">' + escapeHtml(t('network-mapper.detail.planned_pill')) + '</span>' : '') +
+            (n.is_planned && !isMarker ? '<span class="nm-node-planned-pill">' + escapeHtml(t('network-mapper.detail.planned_pill')) + '</span>' : '') +
+            (lm !== 'below' ? '' :   // discussion #503: a moved name is its own element (buildNodeTag)
             '<div class="nm-node-label" title="' + escapeAttr(n.name + ' (' + (n.class_name || '') + ')') + '"'
                 + (n.style && window.nmTextCss ? ' style="' + escapeAttr(window.nmTextCss(n.style)) + '"' : '') + '>' +
                 escapeHtml(n.name) +
-            '</div>';
+            '</div>');
 
         addKbMark(el, n);   // GH #433
         el.addEventListener('mousedown', onNodeMouseDown);
@@ -937,7 +1043,7 @@
 
     /** Starts dragging the selected node's corner handle. */
     function startNodeResize(e, n) {
-        if (e.button !== 0 || !diagram || !diagram.is_current) return;
+        if (e.button !== 0 || !canEdit()) return;
         e.stopPropagation();
         e.preventDefault();
         const el = e.currentTarget.closest('.nm-node');
@@ -1043,7 +1149,7 @@
             renderConnectors();
         }
         // Cheap DOM swap rather than full re-render
-        Array.from(elCanvasInner.querySelectorAll('.nm-node')).forEach(el => {
+        Array.from(elCanvasInner.querySelectorAll('.nm-node, .nm-node-tag')).forEach(el => {   // discussion #503: and moved names
             el.classList.toggle('selected', el.dataset.key === key);
         });
         // Drive the detail panel off the selection: open it when a node is
@@ -1060,10 +1166,10 @@
         const key = e.currentTarget.dataset.key;
         const n = findNodeByKey(key);
         if (!n) return;
-        if (isPresenting() && n.article_id) { e.preventDefault(); openArticle(n.article_id); return; }   // GH #433
+        if (isPresenting()) return;   // discussion #503: Present is look-only - onPresentMouseDown handles it
         if (multiMouseDown(e, 'n', n)) return;   // GH #433: Shift-click, the selection, a group
         selectNode(key);
-        if (!diagram || !diagram.is_current) return; // read-only: select but no drag
+        if (!canEdit()) return; // read-only: select but no drag
 
         const cursor = canvasModelCoords(e);
         nodeDrag = {
@@ -1116,7 +1222,7 @@
      * diagram dirty.
      */
     function deleteSelectedNode() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (selectedNodeKey == null) return;
         const n = findNodeByKey(selectedNodeKey);
         if (!n) return;
@@ -1261,6 +1367,124 @@
 
             elSvgLayer.appendChild(g);
         });
+        renderNodeTags();   // discussion #503: moved names follow their node, with their line
+    }
+
+    // =========================================================
+    //  Discussion #503: a node's name moved away from it
+    //  (Shadowtech87: "I could have a green dot or something in a room and the Name connected by a
+    //  line ... outside the room"). The name is its own element in elCanvasInner at the node's
+    //  position plus style.labelDx / labelDy, so it travels with the node; the line goes from the
+    //  centre of the icon or marker to the nearest point of the name. Dragging the name (current
+    //  version, unlocked layer) changes only labelDx / labelDy.
+    // =========================================================
+
+    /** Builds the moved-name element for one node. */
+    function buildNodeTag(n) {
+        const el = document.createElement('div');
+        el.className = 'nm-node-tag';
+        el.dataset.key = nodeKey(n);
+        if (nodeKey(n) === selectedNodeKey) el.classList.add('selected');
+        if (n.article_id) el.classList.add('has-article');
+        if (n.style && window.nmTextCss) el.style.cssText = window.nmTextCss(n.style);
+        el.textContent = n.name;
+        el.title = n.name + ' (' + (n.class_name || '') + ')';
+        el.addEventListener('mousedown', onTagMouseDown);
+        return el;
+    }
+
+    /** Where a moved name sits by default: just to the right of the node, level with its icon. */
+    function defaultTagOffset(n) {
+        const ib = nodeIconBBox(n);
+        return { dx: snap(ib.x - n.x + ib.w + GRID), dy: Math.round(ib.y - n.y + ib.h / 2 - 9) };
+    }
+
+    /** Puts every moved name in place and draws its line (called at the end of renderConnectors). */
+    function renderNodeTags() {
+        if (!elCanvasInner || !elSvgLayer) return;
+        Array.from(elSvgLayer.querySelectorAll('.nm-leader')).forEach(l => l.remove());
+        const tags = new Map();
+        elCanvasInner.querySelectorAll('.nm-node-tag').forEach(el => tags.set(el.dataset.key, el));
+        nodes.forEach(n => {
+            const key = String(nodeKey(n));
+            const el = tags.get(key);
+            tags.delete(key);
+            if (labelMode(n) !== 'moved' || !itemVisible(n)) { if (el) el.remove(); return; }
+            const tag = el || elCanvasInner.appendChild(buildNodeTag(n));
+            // On the portal a moved name is a sibling of its node and needs the same lock.
+            // Keep the analyst editor's existing moved-name behavior unchanged.
+            tag.classList.toggle('is-locked', !!PORTAL && itemLocked(n));
+            const off = (n.style && n.style.labelDx != null) ? { dx: +n.style.labelDx, dy: +n.style.labelDy || 0 } : defaultTagOffset(n);
+            const tx = n.x + off.dx, ty = n.y + off.dy;
+            tag.style.left = tx + 'px';
+            tag.style.top = ty + 'px';
+            // The line: centre of the icon to the nearest point on the name's box.
+            const ib = nodeIconBBox(n);
+            const cx = ib.x + ib.w / 2, cy = ib.y + ib.h / 2;
+            const w = tag.offsetWidth, h = tag.offsetHeight;
+            const px = Math.max(tx, Math.min(cx, tx + w)), py = Math.max(ty, Math.min(cy, ty + h));
+            if (Math.hypot(px - cx, py - cy) < ib.w / 2 + 2) return;   // the name sits on the icon: no line
+            const line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('class', 'nm-leader');
+            line.setAttribute('x1', cx); line.setAttribute('y1', cy);
+            line.setAttribute('x2', px); line.setAttribute('y2', py);
+            line.setAttribute('stroke', n.colour_override || '#64748b');
+            elSvgLayer.appendChild(line);
+        });
+        tags.forEach(el => el.remove());   // nodes that have gone
+    }
+
+    let tagDrag = null;
+    /** A press on a moved name: selects its node and, where it can be edited, starts moving the name. */
+    function onTagMouseDown(e) {
+        if (e.button !== 0 || isPresenting()) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const n = findNodeByKey(e.currentTarget.dataset.key);
+        if (!n) return;
+        selectNode(nodeKey(n));
+        if (!canEdit() || itemLocked(n)) return;
+        const off = (n.style && n.style.labelDx != null) ? { dx: +n.style.labelDx, dy: +n.style.labelDy || 0 } : defaultTagOffset(n);
+        const c = canvasModelCoords(e);
+        tagDrag = { n, startX: c.x, startY: c.y, dx: off.dx, dy: off.dy, moved: false };
+        document.addEventListener('mousemove', onTagMouseMove);
+        document.addEventListener('mouseup', onTagMouseUp);
+    }
+    function onTagMouseMove(e) {
+        if (!tagDrag) return;
+        const c = canvasModelCoords(e);
+        const dx = Math.round(tagDrag.dx + c.x - tagDrag.startX), dy = Math.round(tagDrag.dy + c.y - tagDrag.startY);
+        const n = tagDrag.n;
+        if (n.style && n.style.labelDx === dx && n.style.labelDy === dy) return;
+        n.style = Object.assign({}, n.style || {}, { labelDx: dx, labelDy: dy });
+        tagDrag.moved = true;
+        renderNodeTags();
+    }
+    function onTagMouseUp() {
+        document.removeEventListener('mousemove', onTagMouseMove);
+        document.removeEventListener('mouseup', onTagMouseUp);
+        const d = tagDrag;
+        tagDrag = null;
+        if (d && d.moved) markDirty();
+    }
+
+    /** Sets where a node's name goes: 'below', 'moved' or 'hidden' (the Name buttons in the panel). */
+    function setNodeLabel(n, mode) {
+        if (!canEdit() || labelMode(n) === mode) return;
+        const st = Object.assign({}, n.style || {});
+        if (mode === 'below') { delete st.label; delete st.labelDx; delete st.labelDy; }
+        else {
+            st.label = mode;
+            if (mode === 'moved' && st.labelDx == null) {
+                const off = defaultTagOffset(Object.assign({}, n, { style: st }));
+                st.labelDx = off.dx; st.labelDy = off.dy;
+            }
+        }
+        n.style = Object.keys(st).length ? st : null;
+        rerenderNode(n);
+        renderConnectors();
+        markDirty();
+        renderNodeStyleControls(n);
     }
 
     // ---- GH #433: connector ends, look and routing ----
@@ -1409,7 +1633,7 @@
 
     /** Removes the selected connector and marks the diagram dirty. */
     function deleteSelectedConnector() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (selectedConnectorKey == null) return;
         const c = findConnectorByKey(selectedConnectorKey);
         if (!c) return;
@@ -1421,7 +1645,7 @@
 
     /** Shows an inline text box at the connector midpoint to edit its label - Enter or blur saves, Escape cancels. */
     function promptConnectorLabel(c) {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         const from = endOf(c, 'from');
         const to   = endOf(c, 'to');
         if (!from || !to) return;
@@ -1481,7 +1705,7 @@
 
     /** GH #433: starts drawing a connector from one of a node's or a shape's four connection dots. */
     function startConnectFrom(e, end, side) {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         e.stopPropagation();
         e.preventDefault();
         const box = end.kind === 'n' ? nodeIconBBox(end.it) : shapeBox(end.it);
@@ -1582,7 +1806,7 @@
         if (elNdIconPreview) {
             elNdIconPreview.innerHTML = window.nmRenderIcon ? window.nmRenderIcon(iconKey, 20) : '';
         }
-        const editable = diagram && diagram.is_current;
+        const editable = canEdit();
         if (elNdIconChangeBtn) {
             elNdIconChangeBtn.disabled = !editable;
             elNdIconChangeBtn.title = editable
@@ -1616,7 +1840,7 @@
      * read-only version.
      */
     function renderNodeStyleControls(n) {
-        const editable = !!(diagram && diagram.is_current);
+        const editable = canEdit();
         const colours = document.getElementById('ndColours');
         if (colours) {
             const cur = (n.colour_override || '').toLowerCase();
@@ -1640,10 +1864,20 @@
         const sizes = document.getElementById('ndIconSize');
         if (sizes) {
             const curSize = n.size || 'medium';
-            sizes.innerHTML = ['small', 'medium', 'large'].map(s =>
+            sizes.innerHTML = ['marker', 'small', 'medium', 'large'].map(s =>   // discussion #503: marker
                 '<button type="button" data-size="' + s + '" class="' + (s === curSize ? 'active' : '') + '"' + (editable ? '' : ' disabled') + '>'
                 + escapeHtml(t('network-mapper.detail.size_' + s)) + '</button>').join('');
             sizes.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setNodeIconSize(n, b.dataset.size)));
+        }
+        const labels = document.getElementById('ndLabelPos');   // discussion #503
+        if (labels) {
+            const cur = labelMode(n);
+            labels.innerHTML = ['below', 'moved', 'hidden'].map(m =>
+                '<button type="button" data-label="' + m + '" class="' + (m === cur ? 'active' : '') + '"' + (editable ? '' : ' disabled') + '>'
+                + escapeHtml(t('network-mapper.detail.label_' + m)) + '</button>').join('');
+            labels.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setNodeLabel(n, b.dataset.label)));
+            const hint = document.getElementById('ndLabelHint');
+            if (hint) hint.style.display = (editable && cur === 'moved') ? '' : 'none';
         }
         const box = document.getElementById('ndBoxSize');
         if (box) {
@@ -1659,11 +1893,12 @@
         const lay = document.getElementById('ndLayer');   // GH #433
         if (lay) { lay.innerHTML = layerSelectHtml(n, 'ndLayerSel'); bindLayerSelect('ndLayerSel', n); }
         renderKbField(document.getElementById('ndArticle'), n);   // GH #433
+        renderMapLinkField(document.getElementById('ndMapLink'), n);   // discussion #503
     }
 
     /** Sets (or with null clears) the selected node's colour. */
     function setNodeColour(n, hex) {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         const v = hex ? String(hex).toLowerCase() : null;
         if ((n.colour_override || null) === v) return;
         n.colour_override = v;
@@ -1674,7 +1909,7 @@
 
     /** Changes the selected node's icon size (small / medium / large). */
     function setNodeIconSize(n, size) {
-        if (!diagram || !diagram.is_current || !NODE_SIZES[size] || (n.size || 'medium') === size) return;
+        if (!canEdit() || !NODE_SIZES[size] || (n.size || 'medium') === size) return;
         n.size = size;
         // An own box must still fit the bigger icon.
         const ext = NODE_SIZES[size] + NODE_PADDING * 2;
@@ -1689,7 +1924,7 @@
     /** Puts the selected node's box back to the automatic size. */
     function resetBoxSize() {
         const n = selectedNodeKey ? findNodeByKey(selectedNodeKey) : null;
-        if (!n || !diagram || !diagram.is_current || !hasBoxSize(n)) return;
+        if (!n || !canEdit() || !hasBoxSize(n)) return;
         n.w = null;
         n.h = null;
         rerenderNode(n);
@@ -1721,16 +1956,9 @@
         }
     }
 
-    /** Renders the property rows in the detail panel, skipping properties with no value (per-type rules). */
-    function renderNodeProperties(props) {
-        // Filter out empty values — Ed's explicit ask is "don't show empty
-        // properties". Per-type emptiness rules:
-        //   text/dropdown: null or empty string
-        //   number:        null (zero IS a value, show it)
-        //   date:          null or empty string
-        //   boolean:       null (explicit yes/no should both show)
-        //   object_ref:    value (the int id) is null/0
-        const withValues = props.filter(p => {
+    /** The properties that have a value (per-type rules) - the detail panel and, discussion #503, the hover card. */
+    function shownProps(props) {
+        return props.filter(p => {
             switch (p.property_type) {
                 case 'text':
                 case 'dropdown': return p.value !== null && p.value !== undefined && String(p.value).trim() !== '';
@@ -1741,6 +1969,18 @@
                 default: return p.value !== null && p.value !== undefined && String(p.value).trim() !== '';
             }
         });
+    }
+
+    /** Renders the property rows in the detail panel, skipping properties with no value (per-type rules). */
+    function renderNodeProperties(props) {
+        // Filter out empty values — Ed's explicit ask is "don't show empty
+        // properties". Per-type emptiness rules:
+        //   text/dropdown: null or empty string
+        //   number:        null (zero IS a value, show it)
+        //   date:          null or empty string
+        //   boolean:       null (explicit yes/no should both show)
+        //   object_ref:    value (the int id) is null/0
+        const withValues = shownProps(props);
 
         if (!withValues.length) {
             elNdProperties.innerHTML = '<div class="nm-prop-empty">' + escapeHtml(t('network-mapper.detail.properties_empty')) + '</div>';
@@ -1806,6 +2046,7 @@
                 // detail page's reference styling. Click opens in a new tab.
                 if (!p.value_object) return '<span class="nm-prop-value">&mdash;</span>';
                 const ref = p.value_object;
+                if (PORTAL) return '<span class="nm-prop-value">' + escapeHtml(ref.name) + '</span>';   // discussion #503
                 const href = '../cmdb/object.php?id=' + ref.id;
                 return '<a class="nm-prop-ref" href="' + escapeAttr(href) + '" target="_blank" title="' + escapeAttr(t('network-mapper.detail.ref_open_title')) + '">' +
                     escapeHtml(ref.name) +
@@ -1861,7 +2102,7 @@
     //  Add-related-objects modal
     // =========================================================
     function openRelatedModal() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (selectedNodeKey == null) return;
         const src = findNodeByKey(selectedNodeKey);
         if (!src) return;
@@ -2121,7 +2362,10 @@
     /** Stable key for a shape - its real id, or its temp id while unsaved. */
     function shapeKey(s) { return s.id ? 's' + s.id : 't' + s.tempId; }
     function findShapeByKey(key) { return key == null ? null : (shapes.find(s => shapeKey(s) === key) || null); }
-    function canEdit() { return !!(diagram && diagram.is_current); }
+    // Discussion #503: Read only Network Mapper (System -> Modules) edits nothing, on any version.
+    // TRAP: every edit gate goes through canEdit() - a bare diagram.is_current check lets a Read only
+    // analyst start an edit the server then refuses. is_current alone is only for the version pill and list.
+    function canEdit() { return !!(diagram && diagram.is_current && !window.NM_READ_ONLY); }
     function shapeName(type) {
         const v = t('network-mapper.shapes.name_' + type);
         return (v && v !== 'network-mapper.shapes.name_' + type) ? v : type.replace(/_/g, ' ');
@@ -2237,7 +2481,7 @@
         e.stopPropagation();
         const s = findShapeByKey(key);
         if (!s) return;
-        if (isPresenting() && s.article_id) { e.preventDefault(); openArticle(s.article_id); return; }   // GH #433
+        if (isPresenting()) return;   // discussion #503: Present is look-only - onPresentMouseDown handles it
         if (multiMouseDown(e, 's', s)) return;   // GH #433
         if (selectedShapeKey !== key) selectShape(key);
         if (!canEdit()) return;
@@ -2489,7 +2733,7 @@
     let libImporting = null;      // {slug, done, total}
 
     const ICON_API = API + 'icon_libraries.php';
-    function iconUrl(id) { return API + 'icon.php?id=' + encodeURIComponent(id); }
+    function iconUrl(id) { return PORTAL ? PORTAL.iconUrl(id) : API + 'icon.php?id=' + encodeURIComponent(id); }
 
     /** Loads the imported libraries and their icon list (no pictures) for the Shapes tab. */
     async function loadIconPalette() {
@@ -2787,6 +3031,7 @@
 
     /** The small book on a node or shape that links to an article; clicking it opens the article. */
     function addKbMark(el, it) {
+        if (mapLinkOf(it)) el.classList.add('has-map-link');   // discussion #503: opens another map
         if (!it.article_id) return;
         el.classList.add('has-article');
         const b = document.createElement('button');
@@ -2798,6 +3043,91 @@
         b.addEventListener('mousedown', e => { e.stopPropagation(); e.preventDefault(); });
         b.addEventListener('click', e => { e.stopPropagation(); openArticle(it.article_id); });
         el.appendChild(b);
+    }
+
+    // =========================================================
+    //  Discussion #503: a node or shape that opens another map
+    //  ("room 15 on this map is a Data Center ... click on something in there that would take me
+    //  to presentation mode of that sub map"). Kept in style.mapLink - any version of the target
+    //  chain; a click while presenting opens that chain's CURRENT version in Present, with a Back
+    //  button to the map it came from (?present=1&from=<id>).
+    // =========================================================
+    let mapList = null;   // [{id, title}] - the current version of every diagram, loaded once
+    async function loadMapList() {
+        if (mapList) return mapList;
+        if (PORTAL) {   // discussion #503: only the maps this person may open, named by the server
+            mapList = Object.keys(portalLinks).map(k => ({ id: +k, title: portalLinks[k].title }));
+            return mapList;
+        }
+        try {
+            const resp = await fetch(API + 'list_diagrams.php', { credentials: 'same-origin' });
+            const data = await resp.json();
+            mapList = data.success ? (data.diagrams || []).map(d => ({ id: +d.id, title: d.title || ('#' + d.id) })) : [];
+        } catch (_) { mapList = []; }
+        return mapList;
+    }
+    function mapLinkOf(it) { return it && it.style && +it.style.mapLink > 0 ? +it.style.mapLink : null; }
+    function mapTitle(id) {
+        const m = (mapList || []).find(x => x.id === id);
+        return m ? m.title : t('network-mapper.maplink.map_number', { id });
+    }
+
+    /** The "Opens map" line in the node and shape panels: a list of the other maps, or the linked one. */
+    async function renderMapLinkField(host, it) {
+        if (!host) return;
+        host._mapItem = it;
+        const cur = mapLinkOf(it);
+        await loadMapList();
+        if (host._mapItem !== it) return;   // another item was selected meanwhile
+        if (!canEdit()) {
+            host.innerHTML = cur ? '<span class="nm-kb-name">' + escapeHtml(mapTitle(cur)) + '</span>'
+                : '<span class="nm-kb-none">' + escapeHtml(t('network-mapper.maplink.none')) + '</span>';
+            return;
+        }
+        const others = mapList.filter(m => m.id !== (diagram && +diagram.id));
+        const known = cur === null || others.some(m => m.id === cur);
+        host.innerHTML = '<select class="nm-maplink-select" aria-label="' + escapeAttr(t('network-mapper.maplink.field')) + '">'
+            + '<option value="">' + escapeHtml(t('network-mapper.maplink.none')) + '</option>'
+            + (known ? '' : '<option value="' + cur + '" selected>' + escapeHtml(mapTitle(cur)) + '</option>')
+            + others.map(m => '<option value="' + m.id + '"' + (m.id === cur ? ' selected' : '') + '>' + escapeHtml(m.title) + '</option>').join('')
+            + '</select>';
+        host.querySelector('select').addEventListener('change', e => setItemMapLink(it, e.target.value ? +e.target.value : null));
+    }
+
+    /** Links (or with null unlinks) another map on a node or shape. Saved with the diagram. */
+    function setItemMapLink(it, id) {
+        if (!canEdit()) return;
+        const st = Object.assign({}, it.style || {});
+        if (id) st.mapLink = id; else delete st.mapLink;
+        it.style = Object.keys(st).length ? st : null;
+        if (nodes.includes(it)) { rerenderNode(it); renderConnectors(); } else { rerenderShape(it); }
+        markDirty();
+    }
+
+    /** Opens the current version of a linked map, in Present, with a way back to this one. */
+    async function openLinkedMap(id, noReturn) {
+        if (PORTAL) {   // discussion #503: open the target map's portal view
+            const l = portalLinks[id];
+            if (!l) { if (window.showToast) showToast(t('network-mapper.maplink.gone'), 'error'); return; }
+            location.href = PORTAL.viewUrl(l.view_id, noReturn ? 0 : diagram.portal_view);
+            return;
+        }
+        try {
+            const resp = await fetch(API + 'list_versions.php?id=' + encodeURIComponent(id), { credentials: 'same-origin' });
+            const data = await resp.json();
+            const current = data.success ? (data.versions || []).find(v => v.is_current) : null;
+            if (!current) throw new Error('not found');
+            // Remember in THIS page's address that it was presenting, so the browser's Back (and our
+            // Back button, which uses it) returns to Present rather than to the editor.
+            if (isPresenting()) {
+                const q = new URLSearchParams(location.search);
+                q.set('present', '1');
+                history.replaceState(history.state, '', location.pathname + '?' + q.toString());
+            }
+            location.href = 'diagram.php?id=' + current.id + '&present=1' + (noReturn ? '' : '&from=' + encodeURIComponent(diagram.id));
+        } catch (_) {
+            if (window.showToast) showToast(t('network-mapper.maplink.gone'), 'error');
+        }
     }
 
     /** Links (or with null unlinks) an article on a node or shape. Saved with the diagram. */
@@ -2891,7 +3221,7 @@
         if (lab) lab.textContent = String(kbRelated.length);
         const dd = document.getElementById('articlesDropdown');
         if (!dd || dd.style.display === 'none') return;
-        const ed = !!(diagram && diagram.is_current);
+        const ed = canEdit();
         dd.innerHTML = '<div class="nm-layers-head">' + escapeHtml(t('network-mapper.kb.related_title')) + '</div>'
             + (kbRelated.length ? kbRelated.map(id => '<div class="nm-kb-row">'
                     + (kbTitle(id) !== null
@@ -3297,6 +3627,7 @@
             + '</div>'
             + '<div class="nm-fmt-row"><span>' + escapeHtml(t('network-mapper.layers.field')) + '</span>' + layerSelectHtml(s, 'spLayer') + '</div>'
             + '<div class="nm-fmt-row"><span>' + escapeHtml(t('network-mapper.kb.field')) + '</span><span class="nm-kb-field" id="spArticle"></span></div>'
+            + '<div class="nm-fmt-row"><span>' + escapeHtml(t('network-mapper.maplink.field')) + '</span><span class="nm-kb-field" id="spMapLink"></span></div>'   // discussion #503
             + '<div class="nm-fmt-row"><span>' + escapeHtml(t('network-mapper.layers.placement')) + '</span>'
             + seg([['layer_back', t('network-mapper.shapes.layer_back')], ['layer_front', t('network-mapper.shapes.layer_front')]], s.layer === 'front' ? 'layer_front' : 'layer_back', 'arrange', !ed) + '</div>'
             + '<div class="nm-fmt-btns">'
@@ -3324,6 +3655,7 @@
         const dup = document.getElementById('spDup'); if (dup) dup.addEventListener('click', duplicateSelectedShape);
         bindLayerSelect('spLayer', s);
         renderKbField(document.getElementById('spArticle'), s);   // GH #433
+        renderMapLinkField(document.getElementById('spMapLink'), s);   // discussion #503
         const del = document.getElementById('spDel'); if (del) del.addEventListener('click', deleteSelectedShape);
         renderStyleEditor(document.getElementById('spStyle'), window.nmShapeStyle(s.shape_type, s.style), {
             rounded: !!def.rounded, valign: true, editable: ed,
@@ -3592,6 +3924,7 @@
         renderShapes();
         renderPageTabs();
         renderLayersPanel();
+        renderPresentLayers();   // discussion #503: PageUp / PageDown while presenting
     }
 
     // ---- the tab bar ----
@@ -4567,7 +4900,7 @@
     // any of it. No-op on read-only versions so even programmatic edits can't
     // dirty a historical diagram.
     function markDirty() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         dirty = true;
         editSeq++;
         setStatus('unsaved');
@@ -4634,7 +4967,7 @@
         if (elAutosaveToggle) elAutosaveToggle.checked = autosaveOn;
         if (!diagram) {
             setStatus('idle');
-        } else if (!diagram.is_current) {
+        } else if (!canEdit()) {
             // Read-only versions don't show a save status — banner does the work
             setStatus('idle');
         } else if (dirty) {
@@ -4657,7 +4990,7 @@
     function toggleAutosave(on) {
         clearTimeout(autosaveTimer);
         applyAutosaveState(on, true);
-        if (autosaveOn && dirty && diagram && diagram.is_current) scheduleAutosave();
+        if (autosaveOn && dirty && canEdit()) scheduleAutosave();
     }
 
     // =========================================================
@@ -4668,7 +5001,7 @@
     //  NM_ICONS works (not constrained to the cmdb_icons table).
     // =========================================================
     function openIconPicker() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (selectedNodeKey == null) return;
         const n = findNodeByKey(selectedNodeKey);
         if (!n) return;
@@ -4763,7 +5096,7 @@
 
     /** Clears the selected node's icon override so it uses the class icon again. */
     function resetIconOverride() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (selectedNodeKey == null) return;
         const n = findNodeByKey(selectedNodeKey);
         if (!n || !n.icon_override) return;
@@ -4873,7 +5206,7 @@
         const cur = diagram || {};
         const curSize = cur.paper_size || null;
         const curOrient = cur.paper_orientation || 'landscape';
-        const editable = !!(diagram && diagram.is_current);
+        const editable = canEdit();
 
         const offRow =
             '<a class="nm-vd-row' + (!curSize ? ' active' : '') + '" href="#" data-size="" data-orient="">' +
@@ -5162,7 +5495,7 @@
      */
     function openBrandingModal() {
         if (!diagram) return;
-        if (!diagram.is_current) {
+        if (!canEdit()) {
             if (window.showToast) showToast(t('network-mapper.branding.readonly'), 'info');
             return;
         }
@@ -5194,7 +5527,7 @@
     // placeholder already previews that default, so a blank field naturally
     // reads as "use that". Non-empty input is an explicit override.
     function commitBrandingOverrides() {
-        if (!diagram || !diagram.is_current) { closeBrandingModal(); return; }
+        if (!canEdit()) { closeBrandingModal(); return; }
         let changed = false;
         BRAND_SLOT_MAP.forEach(pair => {
             const inputId = pair[0]; const key = pair[1];
@@ -5217,7 +5550,7 @@
     // so the slots inherit the org-wide defaults again. Marks the diagram
     // dirty so the change persists on next save.
     function resetBrandingOverrides() {
-        if (!diagram || !diagram.is_current) { closeBrandingModal(); return; }
+        if (!canEdit()) { closeBrandingModal(); return; }
         let changed = false;
         ['header_left','header_center','header_right','footer_left','footer_center','footer_right'].forEach(key => {
             if (diagram[key] != null) { changed = true; }
@@ -5234,7 +5567,7 @@
     //  Save
     // =========================================================
     async function save(isAutoSave) {
-        if (!diagram || !diagram.is_current || saveInFlight) return;
+        if (!canEdit() || saveInFlight) return;
         saveInFlight = true;
         setStatus('saving');
         lastSavingShownAt = Date.now();
@@ -5387,7 +5720,7 @@
     // =========================================================
     /** GH #433: opens the details modal to change the current version's title and description. */
     function openDetailsModal() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         document.getElementById('dtTitle').value = diagram.title || '';
         document.getElementById('dtDescription').value = diagram.description || '';
         document.getElementById('detailsModal').classList.add('active');
@@ -5405,7 +5738,7 @@
      * are sent, so unsaved canvas edits are left alone for the next Save.
      */
     async function saveDetails() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         const title = document.getElementById('dtTitle').value.trim();
         const description = document.getElementById('dtDescription').value.trim();
         if (!title) {
@@ -5436,7 +5769,7 @@
     }
 
     async function openNewVersionModal() {
-        if (!diagram || !diagram.is_current) {
+        if (!canEdit()) {
             if (window.showToast) showToast(t('network-mapper.newversion.only_current'), 'error');
             return;
         }
@@ -5629,6 +5962,9 @@
             zoom = Math.max(min, Math.min(max, target));
             applyZoom();
         }
+        // Discussion #503: the fitted zoom and the content size, so Present can stop zooming out
+        // past "the whole thing" and keep a pan inside the drawing.
+        presentFit = { zoom, w: contentW, h: contentH };
         // Scroll back to the origin so the fitted content shows from top-left
         elCanvas.scrollLeft = 0;
         elCanvas.scrollTop  = 0;
@@ -5637,6 +5973,9 @@
     // Pre-Present zoom + scroll, restored on exit so the user lands back
     // on what they were looking at before the presentation.
     let presentRestore = null;
+    let presentFit = null;   // discussion #503: { zoom, w, h } from the last fit
+    let presentPan = null;   // discussion #503: the press being dragged in Present
+    let presentLayerSnap = null;   // discussion #503: every layer's visibility when Present opened
 
     /**
      * Enters Present mode - hides the editor chrome and fits the diagram to the screen, remembering the
@@ -5650,6 +5989,8 @@
             scrollLeft: elCanvas ? elCanvas.scrollLeft : 0,
             scrollTop:  elCanvas ? elCanvas.scrollTop  : 0,
         };
+        presentLayerSnap = layers.map(l => ({ l, visible: l.visible }));   // discussion #503
+        loadMapList();   // discussion #503: so the hover card can name a linked map
         elEditor.classList.add('is-presenting');
         // Also mark <body> so CSS can reach elements that live outside
         // .nm-editor — specifically the module .header bar.
@@ -5684,18 +6025,241 @@
             requestAnimationFrame(() => zoomFit({ pad: 0, snap: false }));
             return;
         }
-        // The model point in the middle of the screen, kept there across the zoom.
-        const cx = (elCanvas.scrollLeft + elCanvas.clientWidth / 2) / zoom;
-        const cy = (elCanvas.scrollTop + elCanvas.clientHeight / 2) / zoom;
+        // Zooming out past the fitted size is just Fit again.
+        if (dir < 0 && presentFit && zoomNext(-1) <= presentFit.zoom) { presentZoom(0); return; }
+        presentZoomAt(zoomNext(dir), elCanvas.clientWidth / 2, elCanvas.clientHeight / 2);
+    }
+
+    /**
+     * Discussion #503: sets the Present zoom to z, keeping the drawing under the screen point
+     * (px, py) - measured from the canvas's top left - where it was. Used by the buttons (the middle
+     * of the screen) and the mouse wheel (the pointer).
+     */
+    function presentZoomAt(z, px, py) {
+        const mx = (elCanvas.scrollLeft + px) / zoom;
+        const my = (elCanvas.scrollTop + py) / zoom;
         elEditor.classList.add('is-present-zoomed');
-        setZoom(zoomNext(dir));
-        elCanvas.scrollLeft = Math.max(0, cx * zoom - elCanvas.clientWidth / 2);
-        elCanvas.scrollTop = Math.max(0, cy * zoom - elCanvas.clientHeight / 2);
+        zoom = Math.max(ZOOM_LEVELS[0], Math.min(ZOOM_LEVELS[ZOOM_LEVELS.length - 1], z));
+        applyZoom();
+        presentScrollTo(mx * zoom - px, my * zoom - py);
+    }
+
+    /**
+     * Scrolls the Present view, kept near the drawing so a pan never wanders off into empty canvas:
+     * the far edge of the drawing can come as far as the middle of the screen, no further.
+     * TRAP: not "the far edge to the screen's edge" - while the drawing is narrower than the screen
+     * (a portrait plan on a landscape monitor) that range is 0, and the wheel could not keep the
+     * spot under the pointer still sideways (found testing discussion #503).
+     */
+    function presentScrollTo(x, y) {
+        const w = presentFit ? presentFit.w * zoom : Infinity;
+        const h = presentFit ? presentFit.h * zoom : Infinity;
+        elCanvas.scrollLeft = Math.max(0, Math.min(x, w - elCanvas.clientWidth / 2));
+        elCanvas.scrollTop  = Math.max(0, Math.min(y, h - elCanvas.clientHeight / 2));
+    }
+
+    /**
+     * Discussion #503: the mouse wheel zooms toward the pointer while presenting. Smooth rather
+     * than in steps, so a trackpad's small movements zoom gently; zooming out stops at Fit.
+     */
+    function onPresentWheel(e) {
+        if (!isPresenting()) return;
+        e.preventDefault();
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;                       // lines
+        else if (e.deltaMode === 2) dy *= elCanvas.clientHeight; // pages
+        const z = zoom * Math.exp(-dy * 0.0015);
+        const fitZ = presentFit ? presentFit.zoom : ZOOM_LEVELS[0];
+        if (z <= fitZ) {
+            if (elEditor.classList.contains('is-present-zoomed')) presentZoom(0);
+            return;
+        }
+        const rect = elCanvas.getBoundingClientRect();
+        presentZoomAt(z, e.clientX - rect.left, e.clientY - rect.top);
+    }
+
+    /**
+     * Discussion #503: a press on the canvas while presenting. Dragging pans the view (when zoomed
+     * in); a press and release without moving is a click, which opens what the item links to.
+     * Nothing in the diagram is selected, moved or changed. Registered in the capture phase.
+     */
+    function onPresentMouseDown(e) {
+        if (!isPresenting() || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        hideHoverCard();
+        presentPan = {
+            x: e.clientX, y: e.clientY,
+            left: elCanvas.scrollLeft, top: elCanvas.scrollTop,
+            moved: false,
+            item: e.target.closest ? e.target.closest('.nm-node, .nm-shape, .nm-node-tag') : null,
+        };
+        document.addEventListener('mousemove', onPresentPanMove);
+        document.addEventListener('mouseup', onPresentPanUp);
+    }
+    function onPresentPanMove(e) {
+        if (!presentPan) return;
+        const dx = e.clientX - presentPan.x, dy = e.clientY - presentPan.y;
+        if (!presentPan.moved && Math.abs(dx) + Math.abs(dy) < 5) return;   // a click, not a drag yet
+        presentPan.moved = true;
+        if (!elEditor.classList.contains('is-present-zoomed')) return;      // fitted: nothing to pan
+        elEditor.classList.add('is-present-panning');
+        presentScrollTo(presentPan.left - dx, presentPan.top - dy);
+    }
+    function onPresentPanUp() {
+        document.removeEventListener('mousemove', onPresentPanMove);
+        document.removeEventListener('mouseup', onPresentPanUp);
+        elEditor.classList.remove('is-present-panning');
+        const p = presentPan;
+        presentPan = null;
+        if (!p || p.moved || !p.item) return;
+        presentItemClick(p.item);
+    }
+
+    /**
+     * Discussion #503: the Layers list while presenting - show or hide layers to look at one thing
+     * (phones, printers, network) on the same plan. Only for this presentation: nothing is marked
+     * changed or saved, and leaving Present puts every layer back as it was (presentLayerSnap).
+     * TRAP: never markDirty() here - layer visibility is part of the saved diagram (Shapes and
+     * Layers developer guide), so a toggle that marked it changed would save a viewer's choice.
+     */
+    function togglePresentLayers(force) {
+        const box = document.getElementById('presentLayers');
+        const btn = document.getElementById('presentLayersBtn');
+        if (!box) return;
+        const open = typeof force === 'boolean' ? force : box.hidden;
+        box.hidden = !open;
+        if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) renderPresentLayers();
+    }
+    function renderPresentLayers() {
+        const box = document.getElementById('presentLayers');
+        if (!box || box.hidden) return;
+        const list = pageLayers(currentPage).slice().reverse();   // top layer first, as in the editor
+        const count = l => nodes.filter(n => itemPage(n) === currentPage && itemLayer(n) === l.layer_key).length
+                         + shapes.filter(s => itemPage(s) === currentPage && itemLayer(s) === l.layer_key).length;
+        box.innerHTML = '<div class="nm-present-layers-head">' + escapeHtml(t('network-mapper.editor.present_layers')) + '</div>'
+            + list.map(l => '<label><input type="checkbox" data-layer="' + l.layer_key + '"' + (l.visible === false ? '' : ' checked') + '>'
+                + '<span>' + escapeHtml(l.name) + '</span><span class="nm-pl-count">' + count(l) + '</span></label>').join('')
+            + '<div class="nm-present-layers-hint">' + escapeHtml(t('network-mapper.editor.present_layers_hint')) + '</div>';
+        box.querySelectorAll('input[data-layer]').forEach(cb => cb.addEventListener('change', () => {
+            const l = findLayer(currentPage, +cb.dataset.layer);
+            if (!l) return;
+            l.visible = cb.checked;
+            renderNodes();
+            renderShapes();
+            renderConnectors();
+        }));
+    }
+
+    // ---- Discussion #503: an object's details on hover while presenting ----
+    // ("hover over specific CMDB objects and at a quick glance get details on what is where").
+    // The same properties the detail panel shows (shownProps), read from the CMDB once per object.
+    // Only while presenting: in the editor a click already opens the detail panel.
+    let hoverTimer = null, hoverKey = null;
+    const hoverCache = new Map();
+
+    function onPresentHover(e) {
+        if (!isPresenting() || presentPan) return;
+        const el = e.target.closest ? e.target.closest('.nm-node, .nm-node-tag') : null;
+        const key = el ? el.dataset.key : null;
+        if (key === hoverKey) return;
+        hideHoverCard();
+        hoverKey = key;
+        if (!key) return;
+        hoverTimer = setTimeout(() => { const n = findNodeByKey(key); if (n && hoverKey === key) showHoverCard(n, el); }, 250);
+    }
+
+    function hideHoverCard() {
+        clearTimeout(hoverTimer);
+        hoverKey = null;
+        const c = document.getElementById('nmHoverCard');
+        if (c) c.hidden = true;
+    }
+
+    async function showHoverCard(n, el) {
+        let card = document.getElementById('nmHoverCard');
+        if (!card) {
+            card = document.createElement('div');
+            card.id = 'nmHoverCard';
+            card.className = 'nm-hover-card';
+            card.setAttribute('role', 'tooltip');
+            document.body.appendChild(card);
+        }
+        const key = nodeKey(n);
+        const draw = props => {
+            if (hoverKey !== key) return;
+            const rows = props ? shownProps(props) : null;
+            card.innerHTML = '<div class="nm-hover-name">' + escapeHtml(n.name) + '</div>'
+                + '<div class="nm-hover-class">' + escapeHtml(n.class_name || '') + '</div>'
+                + (rows === null ? '<div class="nm-hover-note">' + escapeHtml(t('network-mapper.detail.properties_loading')) + '</div>'
+                    : rows.slice(0, 8).map(p => '<div class="nm-prop-row"><span class="nm-prop-label">' + escapeHtml(p.label || p.property_key || '')
+                        + '</span>' + renderPropertyValue(p) + '</div>').join('')
+                      + (rows.length > 8 ? '<div class="nm-hover-note">' + escapeHtml(t('network-mapper.editor.present_hover_more', { count: rows.length - 8 })) + '</div>' : ''))
+                + (mapLinkOf(n) ? '<div class="nm-hover-note">' + escapeHtml(t('network-mapper.maplink.hover', { title: mapTitle(mapLinkOf(n)) })) + '</div>'
+                    : n.article_id ? '<div class="nm-hover-note">' + escapeHtml(t('network-mapper.editor.present_hover_article')) + '</div>' : '');
+            card.hidden = false;
+            // Beside the item, kept on the screen.
+            const r = el.getBoundingClientRect(), cw = card.offsetWidth, ch = card.offsetHeight;
+            let x = r.right + 10, y = r.top;
+            if (x + cw > window.innerWidth - 8) x = Math.max(8, r.left - cw - 10);
+            if (y + ch > window.innerHeight - 8) y = Math.max(8, window.innerHeight - ch - 8);
+            card.style.left = x + 'px';
+            card.style.top = y + 'px';
+        };
+        const id = n.cmdb_object_id;
+        if (PORTAL) {   // discussion #503: only what the view chose, already filtered by the server
+            const h = portalHover[String(id)] || { props: [], linked: [] };
+            draw(h.props || []);
+            if ((h.linked || []).length && hoverKey === key) {
+                card.insertAdjacentHTML('beforeend', '<div class="nm-hover-linked">'
+                    + h.linked.map(l => '<div class="nm-hover-linked-item"><div class="nm-hover-linked-name">' + escapeHtml(l.name)
+                        + ' <span class="nm-hover-class">' + escapeHtml(l.class_name || '') + '</span></div>'
+                        + shownProps(l.props || []).map(p => '<div class="nm-prop-row"><span class="nm-prop-label">' + escapeHtml(p.label || '')
+                            + '</span>' + renderPropertyValue(p) + '</div>').join('') + '</div>').join('')
+                    + (h.more ? '<div class="nm-hover-note">' + escapeHtml(t('network-mapper.portal.linked_more')) + '</div>' : '')
+                    + '</div>');
+                // Taller now: keep it on the screen (draw() placed it before the linked items were added).
+                const ch2 = card.offsetHeight, top = parseFloat(card.style.top) || 0;
+                if (top + ch2 > window.innerHeight - 8) card.style.top = Math.max(8, window.innerHeight - ch2 - 8) + 'px';
+            }
+            return;
+        }
+        if (hoverCache.has(id)) { draw(hoverCache.get(id)); return; }
+        draw(null);
+        let props = [];
+        try {
+            const resp = await fetch(CMDB_API + 'get_object.php?id=' + encodeURIComponent(id), { credentials: 'same-origin' });
+            const data = await resp.json();
+            if (data.success && data.object) props = data.object.properties || [];
+        } catch (_) { /* the name and class are still worth showing */ }
+        hoverCache.set(id, props);
+        draw(props);
+    }
+
+    /** A click on an item in Present mode: opens its Knowledge article, if it has one. */
+    function presentItemClick(el) {
+        const key = el.dataset.key;
+        const isNode = el.classList.contains('nm-node') || el.classList.contains('nm-node-tag');   // a moved name is its node
+        const item = isNode ? findNodeByKey(key) : findShapeByKey(key);
+        if (!item) return;
+        if (mapLinkOf(item)) { openLinkedMap(mapLinkOf(item)); return; }   // discussion #503: another map first
+        if (item.article_id) openArticle(item.article_id);   // GH #433
     }
 
     /** Leaves Present mode and restores the zoom and scroll position from before. */
     function exitPresent() {
+        if (PORTAL) { location.href = PORTAL.listUrl; return; }   // discussion #503: "All maps"
         if (!elEditor) return;
+        // Discussion #503: layers shown or hidden while presenting go back as they were.
+        togglePresentLayers(false);
+        hideHoverCard();
+        if (presentLayerSnap) {
+            const changed = presentLayerSnap.some(s => s.l.visible !== s.visible);
+            presentLayerSnap.forEach(s => { s.l.visible = s.visible; });
+            presentLayerSnap = null;
+            if (changed) { renderNodes(); renderShapes(); renderConnectors(); renderLayersPanel(); }
+        }
         elEditor.classList.remove('is-present-zoomed');
         elEditor.classList.remove('is-presenting');
         document.body.classList.remove('nm-presenting');
@@ -5730,7 +6294,7 @@
     //  selected page in either dimension.
     // =========================================================
     function centreOnPage() {
-        if (!diagram || !diagram.is_current) return;
+        if (!canEdit()) return;
         if (!visibleNodes().length && !visibleShapes().length) {
             if (window.showToast) showToast(t('network-mapper.toast.centre_no_nodes'), 'info');
             return;
@@ -6067,6 +6631,8 @@
         enterPresent,
         exitPresent,
         presentZoom,   // discussion #503
+        togglePresentLayers,   // discussion #503
+        presentBack,           // discussion #503
         // export
         exportPng,
         exportPdf,

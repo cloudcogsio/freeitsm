@@ -102,6 +102,8 @@ return [
         'access' => 'Zugriff',
         'purchase_orders' => 'Bestellungen',
         'logistics' => 'Logistik',
+        'news' => 'News',
+        'major_incidents' => 'Major Incidents',
         'knowledge' => 'Wissen',
         'assets' => 'Assets',
         'tasks' => 'Aufgaben',
@@ -156,6 +158,7 @@ return [
         'metric_notices' => 'Fristen',
         'expiring' => '<span class="wt-attention-bold">{count}</span> Vertrag/Verträge laufen innerhalb von 30 Tagen aus',
         'notices' => '<span class="wt-attention-bold">{count}</span> Kündigungsfrist(en) stehen bevor',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> Vertrag/Verträge brauchen vor Ablauf der Kündigungsfrist eine Entscheidung zur Verlängerung',
         'all_clear' => 'Keine Verträge erfordern Aufmerksamkeit',
     ],
     'software' => [
@@ -189,6 +192,16 @@ return [
         'spend_month' => 'Ausgaben in diesem Monat: {amount}',
         'all_clear' => 'Nichts wartet',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Aktuell aktiv',
+        'metric_missing' => 'Offene Rollen',
+        'metric_ended' => 'Beendet in 30 Tagen',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> aktive(r) Major Incident(s) mit einer Pflichtrolle, die noch niemand innehat',
+        'active' => '<span class="wt-attention-bold">{count}</span> Major Incident(s) aktuell aktiv',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> Post-Incident-Review(s) über dem Fälligkeitsdatum',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> Hinweis(e) auf einen Major Incident',
+        'all_clear' => 'Keine aktiven Major Incidents',
+    ],
     'logistics' => [
         'metric_exception' => 'Ausnahmen',
         'metric_overdue' => 'Überfällig',
@@ -196,6 +209,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> Sendung(en) warten auf die Empfangsbestätigung der Person',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> Sendung(en) unterwegs',
         'all_clear' => 'Nichts nachzuverfolgen',
+    ],
+    'news' => [
+        'metric_overdue' => 'Überfällig',
+        'metric_outstanding' => 'Zu bestätigen',
+        'metric_live' => 'Online',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> Meldung(en) zur Veröffentlichung geplant',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> Entwurf/Entwürfe noch nicht veröffentlicht',
+        'all_clear' => 'Keine Bestätigungen ausstehend',
     ],
     'domains' => [
         'metric_30d' => '30 Tage',

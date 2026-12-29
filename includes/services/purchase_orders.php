@@ -384,6 +384,44 @@ final class PurchaseOrdersService
         }));
     }
 
+    /** The stages a PO can be marked Completed from (GH #614): approved and everything after, up to delivered. */
+    public const COMPLETABLE_STAGES = ['approved', 'ordered', 'part_delivered', 'delivered'];
+
+    /**
+     * The status Complete would move this PO to - its company's first status meaning Completed -
+     * or null when the PO cannot be completed now (not yet approved, already finished) or the
+     * company has no such status. The PO page offers Complete only when this is not null.
+     *
+     * @return ?array{id: int, name: string}
+     */
+    public static function completeStatus(PDO $conn, int $id): ?array
+    {
+        $po = self::summaryRow($conn, $id);
+        if (!$po || !in_array($po['stage'], self::COMPLETABLE_STAGES, true)) return null;
+        foreach (self::statusesFor($conn, $po['tenant_id'] !== null ? (int)$po['tenant_id'] : null) as $s) {
+            if ($s['stage'] === 'closed') return ['id' => (int)$s['id'], 'name' => (string)$s['name']];
+        }
+        return null;
+    }
+
+    /**
+     * Marks a PO Completed (GH #614: "how do we close a PO once the purchasing is finished?").
+     * One click on the PO page instead of Edit -> Status. Goes through save(), so the history,
+     * the delivered date, budgets and workflows see an ordinary status change.
+     */
+    public static function complete(PDO $conn, ActorContext $ctx, int $id): void
+    {
+        self::mustSee($conn, $ctx, $id);
+        $to = self::completeStatus($conn, $id);
+        if (!$to) {
+            $po = self::summaryRow($conn, $id);
+            throw new ServiceError('validation', 'invalid_field', $po && in_array($po['stage'], self::COMPLETABLE_STAGES, true)
+                ? 'There is no status meaning Completed for this company - add one in Purchase orders -> Settings -> Statuses.'
+                : 'Only an approved, ordered or delivered purchase order can be marked completed.');
+        }
+        self::save($conn, $ctx, ['status_id' => $to['id']], $id);
+    }
+
     /** The first status in use with this meaning in a PO's company, or null when it has none. */
     public static function statusIdFor(PDO $conn, string $stage, ?int $tenantId): ?int
     {
@@ -711,8 +749,70 @@ final class PurchaseOrdersService
      * The list, with filters: q (number, their number, party, title, notes, line text),
      * status_id, stage, tile (a dashboard tile), direction, supplier_id, cost_centre_id,
      * contract_id, from, to (po_date), overdue (1), limit, offset.
+     *
+     * Tile and overdue are computed from the shaped row, so they cannot be applied in
+     * the SQL WHERE. Fetch and filter the complete result BEFORE slicing it: filtering
+     * one SQL page afterwards makes older matches unreachable and can return an empty
+     * list even when the dashboard tile counts matches across the whole install. The
+     * existing ROWS_CAP still bounds the filtered path.
      */
     public static function list(PDO $conn, ActorContext $ctx, array $f = []): array
+    {
+        return self::listWithMeta($conn, $ctx, $f)['rows'];
+    }
+
+    /**
+     * The list plus whether a filtered fetch found rows beyond ROWS_CAP. The
+     * ordinary list() shape stays unchanged for its many callers; capped here
+     * describes the fetch-all safety bound, not the requested limit/offset window.
+     * has_more is known for the filtered path and null for an unprobed SQL window.
+     *
+     * @return array{rows: list<array>, capped: bool, has_more: bool|null}
+     */
+    public static function listWithMeta(PDO $conn, ActorContext $ctx, array $f = []): array
+    {
+        // PR #621: a tile of '0' or an array is a filter (that matches nothing), never "no tile" -
+        // empty() would read the string '0' as no filter and show every PO.
+        $hasTile = array_key_exists('tile', $f) && $f['tile'] !== null && $f['tile'] !== '';
+        if (empty($f['overdue']) && !$hasTile) {
+            // The SQL window has not looked beyond itself; the REST adapter
+            // probes one row when it needs to distinguish full from capped.
+            return ['rows' => self::listPage($conn, $ctx, $f), 'capped' => false, 'has_more' => null];
+        }
+
+        $limit  = max(1, min(500, (int)($f['limit'] ?? 200)));
+        $offset = max(0, (int)($f['offset'] ?? 0));
+        [$rows, $capped] = self::allRows($conn, $ctx, $f);
+        return [
+            'rows' => array_slice($rows, $offset, $limit),
+            'capped' => $capped,
+            // This path already holds the complete filtered result (up to the
+            // safety cap), so it need not be fetched again for a boundary probe.
+            'has_more' => count($rows) > $offset + $limit,
+        ];
+    }
+
+    /** Apply the filters which need a shaped row, after the raw SQL pages are complete. */
+    private static function filterListRows(PDO $conn, ActorContext $ctx, array $rows, array $f): array
+    {
+        if (!empty($f['overdue'])) {
+            $rows = array_values(array_filter($rows, function ($r) { return $r['overdue']; }));
+        }
+        if (!array_key_exists('tile', $f) || $f['tile'] === null || $f['tile'] === '') return $rows;
+        $tile = is_scalar($f['tile']) ? (string)$f['tile'] : '';   // An array is invalid, never "no filter".
+        if ($tile === 'mine') {
+            // Waiting on me is asked of the approval engine, never stored on the PO.
+            $mine = self::waitingOn($conn, $ctx->actorId);
+            $rows = array_values(array_filter($rows, function ($r) use ($mine) { return in_array($r['id'], $mine, true); }));
+        } else {
+            $fin = self::settings($conn)['finished_at'];
+            $rows = array_values(array_filter($rows, function ($r) use ($tile, $fin) { return self::inTile($r, $tile, $fin); }));
+        }
+        return $rows;
+    }
+
+    /** One raw SQL page. Post-filters are deliberately handled by list()/allRows(). */
+    private static function listPage(PDO $conn, ActorContext $ctx, array $f = []): array
     {
         self::need($conn);
         [$scope, $args] = self::scopeSql($conn, $ctx->actorId, $ctx->companyScope);
@@ -730,6 +830,14 @@ final class PurchaseOrdersService
         }
         // 7.1: cost_centre_id 'none' = the POs with no cost centre, so they can be found and fixed.
         if (($f['cost_centre_id'] ?? null) === 'none') { $where .= ' AND po.cost_centre_id IS NULL'; unset($f['cost_centre_id']); }
+        // GH #614: cc_children - a cost centre AND the ones under it (a site with its departments), as the
+        // list and the Dashboard ask. Without it (the REST API, reports) cost_centre_id means that one alone.
+        if (!empty($f['cc_children']) && (int)($f['cost_centre_id'] ?? 0) > 0) {
+            $ids = self::costCentreTree($conn, (int)$f['cost_centre_id']);
+            $where .= ' AND po.cost_centre_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            array_push($args, ...$ids);
+            unset($f['cost_centre_id']);
+        }
         foreach (['status_id' => 'po.status_id', 'supplier_id' => 'po.supplier_id', 'cost_centre_id' => 'po.cost_centre_id', 'contract_id' => 'po.contract_id'] as $k => $col) {
             if (!empty($f[$k])) { $where .= " AND $col = ?"; $args[] = (int)$f[$k]; }
         }
@@ -740,24 +848,23 @@ final class PurchaseOrdersService
         // 7.0.0: one organisation's POs (the list's From / to links) - a customer company, or a one-off by its name.
         if (!empty($f['customer_tenant_id'])) { $where .= " AND po.party_type = 'customer' AND po.customer_tenant_id = ?"; $args[] = (int)$f['customer_tenant_id']; }
         if (isset($f['party_name']) && trim((string)$f['party_name']) !== '') { $where .= " AND po.party_type = 'other' AND po.party_name = ?"; $args[] = trim((string)$f['party_name']); }
-        if (!empty($f['from'])) { $where .= " AND po.po_date >= ?"; $args[] = substr((string)$f['from'], 0, 10); }
-        if (!empty($f['to'])) { $where .= " AND po.po_date <= ?"; $args[] = substr((string)$f['to'], 0, 10); }
+        // #637 (discussion): From / To on whichever date was chosen - the PO date unless date_field
+        // names another. TRAP: the column comes from this fixed list, never from the request, because
+        // it goes into the SQL as it is; a column Database Verification has not added yet falls back
+        // to the PO date. A From or To that is not a date is ignored rather than matching nothing.
+        $dateCols = ['po_date' => 'po.po_date', 'created' => 'DATE(po.created_datetime)'];
+        if (self::deliveryReady($conn)) $dateCols['expected'] = 'po.expected_delivery_date';
+        if (self::deliveryCostReady($conn)) $dateCols['delivered'] = 'po.delivered_date';
+        $dateCol = $dateCols[(string)($f['date_field'] ?? 'po_date')] ?? 'po.po_date';
+        $isDay = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', substr($v, 0, 10)) ? substr($v, 0, 10) : null; };
+        if (($from = $isDay($f['from'] ?? null)) !== null) { $where .= " AND $dateCol >= ?"; $args[] = $from; }
+        if (($to = $isDay($f['to'] ?? null)) !== null) { $where .= " AND $dateCol <= ?"; $args[] = $to; }
         $limit = max(1, min(500, (int)($f['limit'] ?? 200)));
         $offset = max(0, (int)($f['offset'] ?? 0));
         $st = $conn->prepare(self::baseSelect($conn) . " WHERE $where ORDER BY po.created_datetime DESC, po.id DESC LIMIT $limit OFFSET $offset");
         $st->execute($args);
         $days = self::settings($conn)['overdue_days'];
-        $rows = array_map(function ($r) use ($days) { return self::shape($r, $days); }, $st->fetchAll(PDO::FETCH_ASSOC));
-        if (!empty($f['overdue'])) $rows = array_values(array_filter($rows, function ($r) { return $r['overdue']; }));
-        if (!empty($f['tile']) && $f['tile'] === 'mine') {
-            // 7.0.0 stage 2: waiting on me - asked of the approval engine, never stored.
-            $mine = self::waitingOn($conn, $ctx->actorId);
-            $rows = array_values(array_filter($rows, function ($r) use ($mine) { return in_array($r['id'], $mine, true); }));
-        } elseif (!empty($f['tile'])) {
-            $fin = self::settings($conn)['finished_at'];
-            $rows = array_values(array_filter($rows, function ($r) use ($f, $fin) { return self::inTile($r, (string)$f['tile'], $fin); }));
-        }
-        return $rows;
+        return array_map(function ($r) use ($days) { return self::shape($r, $days); }, $st->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**
@@ -766,9 +873,9 @@ final class PurchaseOrdersService
      * status on its own ("Awaiting supervisor approval", "Awaiting manager approval" - or
      * whatever the team calls theirs).
      */
-    public static function dashboard(PDO $conn, ActorContext $ctx): array
+    public static function dashboard(PDO $conn, ActorContext $ctx, array $f = []): array
     {
-        [$rows] = self::allRows($conn, $ctx, []);   // every PO, not just the latest 500
+        [$rows, $capped] = self::allRows($conn, $ctx, self::costCentreFilter($f));   // every PO, not just the latest 500 (GH #614: of one cost centre, when chosen)
         $settings = self::settings($conn);
         // #603: whose tile choice and statuses - the company this person is working in (its own
         // choice, else the install's); in the all-companies view, the install's.
@@ -802,7 +909,7 @@ final class PurchaseOrdersService
                 $tiles[] = ['key' => $k, 'count' => $n];
             }
         }
-        return ['tiles' => $tiles, 'overdue_days' => $settings['overdue_days']];
+        return ['tiles' => $tiles, 'overdue_days' => $settings['overdue_days'], 'capped' => $capped];
     }
 
     /**
@@ -822,19 +929,20 @@ final class PurchaseOrdersService
 
     private static function inTile(array $r, string $tile, string $finishedAt = 'delivered'): bool
     {
-        if (strpos($tile, 'status:') === 0) return $r['status_id'] === (int)substr($tile, 7);
+        if (preg_match('/\Astatus:(\d+)\z/', $tile, $m)) return $r['status_id'] === (int)$m[1];
         switch ($tile) {
             case 'open':      return self::isOpenStage($r['stage'], $finishedAt);   // #603
             case 'delivered': return $r['stage'] === 'delivered';
             case 'closed':    return $r['stage'] === 'closed';
             case 'received': return $r['direction'] === 'received';
             case 'new':      return in_array($r['stage'], ['new', 'documents'], true);
+            case 'approval': return $r['stage'] === 'approval';
             case 'returned': return $r['stage'] === 'returned';
             case 'overdue':  return $r['overdue'];
             case 'approved': return $r['stage'] === 'approved';
             case 'ordered':  return in_array($r['stage'], self::DELIVERY_STAGES, true);   // #603: and partially delivered
         }
-        return true;
+        return false;   // An unknown or malformed key must not silently disable the filter.
     }
 
     /**
@@ -870,6 +978,9 @@ final class PurchaseOrdersService
         $po['main_contact_id'] = isset($r['main_contact_id']) && $r['main_contact_id'] !== null ? (int)$r['main_contact_id'] : null;
         $po['contacts'] = $r['party_type'] === 'supplier' && $r['supplier_id'] ? PurchaseOrderParties::contacts($conn, (int)$r['supplier_id'], $po['main_contact_id']) : [];
         $po['parties'] = PurchaseOrderParties::forPo($conn, $id);
+        // GH #614: whom it is billed to - its cost centre's billing details, or the nearest parent's.
+        require_once __DIR__ . '/cost_centres.php';
+        $po['bill_to'] = CostCentresService::billTo($conn, $po['cost_centre_id'] ?? null);
         return $po;
     }
 
@@ -2968,14 +3079,14 @@ final class PurchaseOrdersService
      * added together - the money figures come one block per currency.
      *
      * @param array $party  one of ['supplier_id' => int], ['customer_tenant_id' => int], ['party_name' => string]
-     * @return array{name:string, kind:string, link:?string, count:int, open:int, waiting:int, years:array{0:int,1:int}, months:string[], money:array, statuses:array}
+     * @return array{name:string, kind:string, link:?string, capped:bool, count:int, open:int, waiting:int, years:array{0:int,1:int}, months:string[], money:array, statuses:array}
      */
     public static function partySummary(PDO $conn, ActorContext $ctx, array $party): array
     {
         $f = array_intersect_key($party, array_flip(['supplier_id', 'customer_tenant_id', 'party_name']));
         if (!$f) throw new ServiceError('validation', 'invalid_field', 'Say which organisation.');
         if (!analystCanAccessModule($conn, $ctx->actorId, 'purchase-orders')) throw new ServiceError('forbidden', 'forbidden', 'You need the Purchase orders module for that.');
-        [$rows] = self::allRows($conn, $ctx, $f);
+        [$rows, $capped] = self::allRows($conn, $ctx, $f);
         $kind = isset($f['supplier_id']) ? 'supplier' : (isset($f['customer_tenant_id']) ? 'customer' : 'other');
         $name = $rows ? (string)$rows[0]['party'] : '';
         if ($name === '' && $kind === 'supplier') {
@@ -2990,7 +3101,7 @@ final class PurchaseOrdersService
             $link = $kind === 'supplier' ? entityLink('supplier', (int)$f['supplier_id']) : entityLink('company', (int)$f['customer_tenant_id']);
         }
 
-        return ['name' => $name, 'kind' => $kind, 'link' => $link] + self::summarise($conn, $rows);
+        return ['name' => $name, 'kind' => $kind, 'link' => $link, 'capped' => $capped] + self::summarise($conn, $rows);
     }
 
     /**
@@ -2998,27 +3109,135 @@ final class PurchaseOrdersService
      * organisation's panel (partySummary), over every PO this reader can see, plus the busiest
      * organisations of the last 12 months in each currency.
      */
-    public static function overview(PDO $conn, ActorContext $ctx): array
+    public static function overview(PDO $conn, ActorContext $ctx, array $f = []): array
     {
         if (!analystCanAccessModule($conn, $ctx->actorId, 'purchase-orders')) throw new ServiceError('forbidden', 'forbidden', 'You need the Purchase orders module for that.');
-        [$rows, $capped] = self::allRows($conn, $ctx, []);
-        return ['name' => '', 'kind' => 'all', 'link' => null, 'capped' => $capped] + self::summarise($conn, $rows, true);
+        $cf = self::costCentreFilter($f);
+        [$rows, $capped] = self::allRows($conn, $ctx, $cf);
+        // GH #614: narrowed to a cost centre, the panel is headed with it
+        $name = ''; $kind = 'all';
+        require_once __DIR__ . '/../i18n.php';
+        if (($cf['cost_centre_id'] ?? null) === 'none') { $kind = 'cost_centre'; $name = t('purchase-orders.list.no_cost_centre'); }
+        elseif (!empty($cf['cost_centre_id'])) {
+            // TRAP: by id AND within the reader's companies, as the rows above are - a cost
+            // centre is one company's, so its code and name are only for those who may see it.
+            // Another company's id reads exactly like an unknown one (an empty heading).
+            [$ccSql, $ccArgs] = readerCompanySql($conn, ['analyst_id' => $ctx->actorId, 'company_scope' => $ctx->companyScope], 'cc.tenant_id');
+            $st = $conn->prepare("SELECT CONCAT(cc.code, ' ', cc.name) FROM cost_centres cc WHERE cc.id = ?" . $ccSql);
+            $st->execute(array_merge([(int)$cf['cost_centre_id']], $ccArgs));
+            $kind = 'cost_centre'; $name = (string)$st->fetchColumn();
+        }
+        return ['name' => $name, 'kind' => $kind, 'link' => null, 'capped' => $capped] + self::summarise($conn, $rows, true);
     }
 
     /**
-     * All the rows list() gives for $f, a page at a time - list() alone stops at 500, which
-     * would make a dashboard quietly wrong on a busy install. Stops at ROWS_CAP and says so.
+     * GH #614: the Dashboard's cost centre filter, as list() takes it - a cost centre's id, or
+     * 'none' for the POs with no cost centre; anything else means every PO.
+     */
+    private static function costCentreFilter(array $f): array
+    {
+        $v = $f['cost_centre_id'] ?? '';
+        if ($v === 'none') return ['cost_centre_id' => 'none'];
+        return (int)$v > 0 ? ['cost_centre_id' => (int)$v, 'cc_children' => 1] : [];   // a site includes its departments
+    }
+
+    /**
+     * A cost centre and every cost centre below it (GH #614: a site and its departments). The
+     * hierarchy never crosses companies and the service refuses loops; the walk stops anyway.
+     *
+     * @return int[]
+     */
+    public static function costCentreTree(PDO $conn, int $id): array
+    {
+        $children = [];
+        foreach ($conn->query("SELECT id, parent_id FROM cost_centres WHERE parent_id IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $children[(int)$r['parent_id']][] = (int)$r['id'];
+        }
+        $out = []; $todo = [$id];
+        while ($todo && count($out) < 5000) {
+            $c = array_shift($todo);
+            if (isset($out[$c])) continue;
+            $out[$c] = true;
+            foreach ($children[$c] ?? [] as $k) $todo[] = $k;
+        }
+        return array_keys($out);
+    }
+
+    /**
+     * The POs by cost centre (GH #614: "the total number and value of POs per location; outstanding,
+     * approved and completed for each site") - one row per cost centre in use, and one for the POs
+     * with none, over every PO this reader can see. Value is per currency and never adds a
+     * rejected PO (spend()'s rule), the same as the rest of the Dashboard.
+     *
+     * @return array{rows: list<array>, capped: bool}
+     */
+    public static function byCostCentre(PDO $conn, ActorContext $ctx): array
+    {
+        if (!analystCanAccessModule($conn, $ctx->actorId, 'purchase-orders')) throw new ServiceError('forbidden', 'forbidden', 'You need the Purchase orders module for that.');
+        [$rows, $capped] = self::allRows($conn, $ctx, []);
+        $set = self::settings($conn);
+        $finishedAt = $set['finished_at'];
+        // #637 (discussion): beside the all-time value, this financial year's - the figure the
+        // Dashboard's card shows - so the table and the card can be read side by side.
+        $fy = PurchaseOrderBudgets::yearOf(gmdate('Y-m-d'), (int)$set['budget_year_month'], (int)$set['budget_year_day']);
+        [$fyStart, $fyEnd] = PurchaseOrderBudgets::yearBounds($fy, (int)$set['budget_year_month'], (int)$set['budget_year_day']);
+        $out = [];
+        foreach ($rows as $r) {
+            $k = $r['cost_centre_id'] ?? 'none';
+            if (!isset($out[$k])) $out[$k] = ['cost_centre_id' => $k === 'none' ? null : (int)$k, 'name' => $k === 'none' ? null : (string)$r['cost_centre'],
+                                              'count' => 0, 'open' => 0, 'waiting' => 0, 'approved' => 0, 'completed' => 0, 'value' => [], 'value_year' => []];
+            $o = &$out[$k];
+            $o['count']++;
+            if (self::isOpenStage($r['stage'], $finishedAt)) $o['open']++;
+            if (in_array($r['stage'], self::WAITING_STAGES, true)) $o['waiting']++;
+            if ($r['stage'] === 'approved') $o['approved']++;
+            if ($r['stage'] === 'closed') $o['completed']++;
+            if ($r['stage'] !== 'rejected' && $r['total'] !== null) {
+                $cur = (string)$r['currency'];
+                $o['value'][$cur] = round(($o['value'][$cur] ?? 0) + (float)$r['total'], 2);
+                $day = $r['po_date'] ?: substr((string)$r['created'], 0, 10);   // summarise()'s date rule
+                if ($day >= $fyStart && $day <= $fyEnd) $o['value_year'][$cur] = round(($o['value_year'][$cur] ?? 0) + (float)$r['total'], 2);
+            }
+            unset($o);
+        }
+        // Busiest first; "no cost centre" last, so the ones to sort out sit at the bottom.
+        uasort($out, function ($a, $b) {
+            if (($a['cost_centre_id'] === null) !== ($b['cost_centre_id'] === null)) return $a['cost_centre_id'] === null ? 1 : -1;
+            return $b['count'] <=> $a['count'] ?: strcmp((string)$a['name'], (string)$b['name']);
+        });
+        $pairs = function (array $by) { return array_map(function ($c, $v) { return ['currency' => $c, 'total' => $v]; }, array_keys($by), $by); };
+        return ['rows' => array_values(array_map(function ($o) use ($pairs) {
+            $o['value'] = $pairs($o['value']);
+            $o['value_year'] = $pairs($o['value_year']);
+            return $o;
+        }, $out)), 'capped' => $capped, 'fy' => ['start' => $fyStart, 'end' => $fyEnd]];
+    }
+
+    /**
+     * All the rows list() gives for $f, a raw SQL page at a time. Post-filters run only
+     * after every page is present; applying them per page would also stop the loop early
+     * whenever a filtered page happened to contain fewer than 500 matches. ROWS_CAP stays.
+     * The optional cap is a test seam; production callers use ROWS_CAP.
      */
     private const ROWS_CAP = 20000;
-    private static function allRows(PDO $conn, ActorContext $ctx, array $f): array
+    private static function allRows(PDO $conn, ActorContext $ctx, array $f, int $rowCap = self::ROWS_CAP): array
     {
+        $cap = max(1, $rowCap);
         $rows = [];
-        for ($offset = 0; $offset < self::ROWS_CAP; $offset += 500) {
-            $page = self::list($conn, $ctx, $f + ['limit' => 500, 'offset' => $offset]);
+        $capped = true;
+        for ($offset = 0; $offset < $cap; $offset += 500) {
+            $limit = min(500, $cap - $offset);
+            $page = self::listPage($conn, $ctx, array_merge($f, ['limit' => $limit, 'offset' => $offset]));
             $rows = array_merge($rows, $page);
-            if (count($page) < 500) return [$rows, false];
+            if (count($page) < $limit) { $capped = false; break; }
         }
-        return [$rows, true];
+        if ($capped) {
+            // A full final page is not proof of another row: probe once so an
+            // exactly-at-the-cap result is not reported as truncated.
+            $probe = self::listPage($conn, $ctx, array_merge($f, ['limit' => 1, 'offset' => $cap]));
+            $capped = count($probe) > 0;
+        }
+        return [self::filterListRows($conn, $ctx, $rows, $f), $capped];
     }
 
     /**
@@ -3028,14 +3247,22 @@ final class PurchaseOrdersService
      */
     private static function summarise(PDO $conn, array $rows, bool $top = false): array
     {
-        $thisYear = (int)gmdate('Y');
+        // #637 (discussion): "this year" is the financial year - the one budgets use, set in
+        // Settings -> Budgets (1 January unless changed) - so a budget and the Dashboard never
+        // disagree about where a year starts. Named, like a budget year, by the year it starts in.
+        $set = self::settings($conn);
+        [$fm, $fd] = [(int)$set['budget_year_month'], (int)$set['budget_year_day']];
+        $thisYear = PurchaseOrderBudgets::yearOf(gmdate('Y-m-d'), $fm, $fd);
+        [$fyStart, $fyEnd] = PurchaseOrderBudgets::yearBounds($thisYear, $fm, $fd);
+        [$pyStart, $pyEnd] = PurchaseOrderBudgets::yearBounds($thisYear - 1, $fm, $fd);
+        $latest = null;   // the newest dated PO with a value - so an empty chart can say how old it is
         $months = [];
         // TRAP: plain month arithmetic - strtotime("-2 months") is local time and gmdate() UTC, so across the clock change
         // "1 October, midnight" is 30 September in UTC: one month came out twice and October vanished (caught by the test).
         [$cy, $cm] = [(int)gmdate('Y'), (int)gmdate('n')];
         for ($i = 11; $i >= 0; $i--) { $k = $cy * 12 + ($cm - 1) - $i; $months[] = sprintf('%04d-%02d', intdiv($k, 12), $k % 12 + 1); }
         $money = []; $statuses = []; $open = 0; $waiting = 0; $orgs = []; $customerIds = [];
-        $finishedAt = self::settings($conn)['finished_at'];
+        $finishedAt = $set['finished_at'];
         foreach ($rows as $r) {
             if (self::isOpenStage($r['stage'], $finishedAt)) $open++;   // #603: one rule for "open"
             if (in_array($r['stage'], self::WAITING_STAGES, true)) $waiting++;
@@ -3046,10 +3273,11 @@ final class PurchaseOrdersService
             $cur = (string)$r['currency'];
             if (!isset($money[$cur])) $money[$cur] = ['currency' => $cur, 'issued' => [0.0, 0.0], 'received' => [0.0, 0.0], 'months' => array_fill_keys($months, ['issued' => 0.0, 'received' => 0.0])];
             $day = $r['po_date'] ?: substr((string)$r['created'], 0, 10);
-            $y = (int)substr($day, 0, 4);
             $dir = $r['direction'] === 'issued' ? 'issued' : 'received';
-            if ($y === $thisYear) $money[$cur][$dir][0] += (float)$r['total'];
-            if ($y === $thisYear - 1) $money[$cur][$dir][1] += (float)$r['total'];
+            if ($day >= $fyStart && $day <= $fyEnd) $money[$cur][$dir][0] += (float)$r['total'];
+            if ($day >= $pyStart && $day <= $pyEnd) $money[$cur][$dir][1] += (float)$r['total'];
+            if ($latest === null || $day > $latest) $latest = $day;
+            $money[$cur]['has'][$dir] = true;   // #637: a direction with POs keeps its card, even at 0 this year
             $ym = substr($day, 0, 7);
             if (!isset($money[$cur]['months'][$ym])) continue;
             $money[$cur]['months'][$ym][$dir] += (float)$r['total'];
@@ -3089,7 +3317,9 @@ final class PurchaseOrdersService
         $statuses = array_values($statuses);
         usort($statuses, function ($a, $b) { return $b['count'] <=> $a['count']; });
         return ['count' => count($rows), 'open' => $open, 'waiting' => $waiting,
-                'years' => [$thisYear, $thisYear - 1], 'months' => $months, 'money' => $money, 'statuses' => $statuses];
+                'years' => [$thisYear, $thisYear - 1], 'months' => $months, 'money' => $money, 'statuses' => $statuses,
+                // #637: the financial year's dates, so the card can say exactly what it counts
+                'fy' => ['start' => $fyStart, 'end' => $fyEnd, 'prev_start' => $pyStart, 'prev_end' => $pyEnd], 'latest' => $latest];
     }
 
     public static function spend(PDO $conn, ActorContext $ctx, string $by, array $f = []): array

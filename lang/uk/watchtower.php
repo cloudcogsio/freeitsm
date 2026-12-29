@@ -102,6 +102,8 @@ return [
         'access' => 'Доступ',
         'purchase_orders' => 'Замовлення на закупівлю',
         'logistics' => 'Логістика',
+        'news' => 'Новини',
+        'major_incidents' => 'Серйозні інциденти',
         'knowledge' => 'База знань',
         'assets' => 'Активи',
         'tasks' => 'Завдання',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Повідомлення',
         'expiring' => '<span class="wt-attention-bold">{count}</span> контрактів закінчуються протягом 30 днів',
         'notices' => '<span class="wt-attention-bold">{count}</span> строків повідомлення наближаються',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> контракт(ів) потребують рішення про поновлення до терміну повідомлення',
         'all_clear' => 'Немає контрактів, що потребують уваги',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Витрати цього місяця: {amount}',
         'all_clear' => 'Нічого не чекає',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Діють зараз',
+        'metric_missing' => 'Ролі для заповнення',
+        'metric_ended' => 'Завершені за 30 днів',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> діючих серйозних інцидентів, де обов\'язкову роль ще ніхто не виконує',
+        'active' => '<span class="wt-attention-bold">{count}</span> серйозних інцидентів діють зараз',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> аналізів після інциденту прострочено',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> сигналів, що наводять на серйозний інцидент',
+        'all_clear' => 'Діючих серйозних інцидентів немає',
+    ],
     'logistics' => [
         'metric_exception' => 'Винятки',
         'metric_overdue' => 'Прострочено',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> відправлення очікує, поки особа підтвердить отримання',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> відправлення в дорозі',
         'all_clear' => 'Нічого відстежувати',
+    ],
+    'news' => [
+        'metric_overdue' => 'Прострочено',
+        'metric_outstanding' => 'Підтвердити',
+        'metric_live' => 'Активні',
+        'scheduled' => 'Новини, заплановані до публікації: <span class="wt-attention-bold">{count}</span>',
+        'drafts' => 'Ще не опубліковані чернетки: <span class="wt-attention-bold">{count}</span>',
+        'all_clear' => 'Немає неотриманих підтверджень',
     ],
     'domains' => [
         'metric_30d' => '30 днів',

@@ -55,6 +55,7 @@ return [
     'actions' => [
         'view' => 'View',
         'edit' => 'Edit',
+        'delete' => 'Delete',   // #615
     ],
 
     // Search result type badges (used by index.php search)
@@ -142,6 +143,10 @@ return [
         'asset_reference_placeholder'  => 'Reference',
         'unlink_asset'                 => 'Remove',
         'unlink_asset_message'         => 'This removes the equipment from this contract. The equipment itself is not deleted and stays in Asset Management.',
+        // #615: deleting a contract
+        'delete_title'                 => 'Delete this contract',
+        'delete_message'               => 'This deletes the contract, its terms, its earlier terms and its equipment links for good. Tasks, calendar events, purchase orders, domains, projects and documents linked to it are kept and simply lose the link. It cannot be undone - to keep its history, give it an inactive status instead.',
+        'delete_failed'                => 'The contract could not be deleted. Please try again.',
         'asset_picker_title'           => 'Add equipment to this contract',
         'asset_search_placeholder'     => 'Search by name, model, serial, asset tag or location',
         'no_assets_found'              => 'Nothing matched. Try a model, a serial number or a location.',
@@ -219,6 +224,65 @@ return [
 
     // Who a contract is WITH (#153): a supplier (you buy) or a customer (you sell)
     // GH #569: DPA, TOMs and third-country transfers - includes/contracts/data_protection.php.
+    // GH #570: the term, the notice period and the last day to give notice - includes/contracts/notice.php.
+    'notice' => [
+        'term'              => 'Term',
+        'term_fixed'        => 'Fixed term',
+        'term_auto'         => 'Renews automatically',
+        'term_open'         => 'Open-ended',
+        'renewal_months'    => 'Renews for (months)',
+        'renewal_ph'        => 'e.g. 12',
+        'notice_period'     => 'Notice period',
+        'notice_amount_ph'  => 'e.g. 3',
+        'unit_days'         => 'days',
+        'unit_weeks'        => 'weeks',
+        'unit_months'       => 'months',
+        'end_of'            => 'Ending at the end of',
+        'end_of_any'        => 'Any day',
+        'end_of_month'      => 'a month',
+        'end_of_quarter'    => 'a quarter',
+        'end_of_year'       => 'a year',
+        'last_day'          => 'Last day to give notice',
+        'override'          => 'Set the date by hand',
+        'override_hint'     => 'For an unusual clause. The date you type is kept, even if the end date changes.',
+        'working'           => '{end} - {period} = {deadline}',
+        'working_end_of'    => 'The contract can end on {end} (the end of {endof})',
+        'next_term'         => 'Too late for this term - the next chance is {deadline}, to end on {end}.',
+        'any_time'          => 'Notice can be given any day; the contract ends {period} later.',
+        'not_enough'        => 'Add a notice period (and an end date for a fixed or renewing term) to work it out.',
+        'by_hand'           => 'set by hand',
+        'period_days'       => '{n} days',
+        'period_weeks'      => '{n} weeks',
+        'period_months'     => '{n} months',
+        'period_days_one'   => '{n} day',
+        'period_weeks_one'  => '{n} week',
+        'period_months_one' => '{n} month',
+        'term_auto_every'   => 'Renews automatically every {n} months',
+        'next_termination'  => 'Can end on',
+        // Stage 2: the decision, notice sent, Watchtower.
+        'decision'          => 'Decision',
+        'decision_none'     => 'Not decided',
+        'decision_renew'    => 'Renew',
+        'decision_renegotiate' => 'Renegotiate',
+        'decision_terminate'   => 'Terminate',
+        'decided_meta'      => '{name}, {when}',
+        'notice_sent'       => 'Notice sent on',
+        'notice_sent_meta'  => 'recorded by {name}',
+        'not_sent'          => 'Not sent',
+        'record'            => 'Save',
+        'recorded'          => 'Recorded',
+        'never_sends'       => 'FreeITSM never sends a notice to the supplier - record here what was done.',
+        'settings_watchtower'      => 'Show contracts with an undecided notice deadline on Watchtower',
+        'settings_watchtower_help' => 'A contract whose last day to give notice is within 30 days, with no decision and no notice sent, is shown as needing a decision.',
+        'watch_undecided'   => 'Undecided, last day to give notice within {days} days',
+        // Stage 3: roll-forward.
+        'earlier_terms'      => 'Earlier terms',
+        'earlier_terms_hint' => 'Each line is a term that ended and renewed by itself because notice was not sent.',
+        'col_ended'          => 'Ended',
+        'col_renewed_to'     => 'Renewed to',
+        'notice_end_of_txt' => '{period}, ending at the end of {endof}',
+    ],
+
     'dp' => [
         'section'          => 'Data protection',
         'collapsed_note'   => 'Not assessed yet',
@@ -529,6 +593,20 @@ return [
 
         // Section: Data protection (#569)
         'nav_dp'                       => 'Data protection',
+        // GH #570: notice deadlines and renewals.
+        'nav_notice'                   => 'Notice deadlines and renewals',
+        'notice_intro'                 => 'Many contracts renew by themselves unless you give notice - often months before they end. The date that matters is the <strong>last day to give notice</strong>, not the end date. FreeITSM works it out for you, reminds you before it, records what you decided, and moves a contract on when it renews.',
+        'notice_terms_heading'         => 'The term and the notice period',
+        'notice_terms_body'            => 'On the contract\'s form, choose its <strong>Term</strong>: <strong>Fixed term</strong> (it ends), <strong>Renews automatically</strong> (for a number of months, unless notice is given) or <strong>Open-ended</strong> (it runs until someone gives notice). Then the <strong>Notice period</strong> - a number of days, weeks or months - and, if the contract says so, <strong>Ending at the end of</strong> a month, a quarter or a year ("three months to the end of a quarter").',
+        'notice_last_heading'          => 'The last day to give notice',
+        'notice_last_body'             => 'The form shows the last day as you type, with how it was worked out: <em>31 Dec 2027 - 6 months = 30 Jun 2027</em>. Months are counted from the end of a month, so 31 December less six months is 30 June. If that day has gone for a contract that renews automatically, it shows the next chance, a term later. For an unusual clause, tick <strong>Set the date by hand</strong> and type it: it is kept as typed, even if the end date changes.',
+        'notice_decision_heading'      => 'The decision, and notice sent',
+        'notice_decision_body'         => 'On the contract\'s page, record the <strong>Decision</strong> - Renew, Renegotiate or Terminate - and, once it has really gone, the date <strong>Notice sent on</strong>. Who recorded each, and when, is kept. FreeITSM never sends a notice to a supplier: it only records what was done. Watchtower\'s Contracts card shows, in red, the contracts whose last day is within 30 days with no decision yet (Contracts - Settings - Contract statuses can switch that off).',
+        'notice_workflow_heading'      => 'Reminders before the deadline',
+        'notice_workflow_body'         => 'The workflow trigger <strong>A contract\'s last day to give notice is approaching</strong> fires 90, 30, 7 and 1 days before it, and on any other day a workflow names with the condition <strong>Notice - Days before</strong> - so a workflow with <em>Days before equals 30</em> can email the owner or create a decision task due on the deadline (<code>{{notice.deadline}}</code>), linked to the contract. It fires once per contract per day chosen, never again for the same deadline, and not at all once notice has been sent. The trigger on the end date is still there, unchanged.',
+        'notice_roll_heading'          => 'When a contract renews',
+        'notice_roll_body'             => 'When a contract that renews automatically passes its end date and notice was not sent with a decision to terminate, it moves on by its renewal period overnight: the new end date, the next last day to give notice, and the decision back to Not decided for the new term. The term that ended - its dates, its decision and notice sent - is kept under <strong>Earlier terms</strong> on the contract. A decision to terminate with notice sent stops it.',
+        'notice_upgrade_note'          => 'Contracts from before this keep their notice date exactly as it was - they count as set by hand until you untick it.',
         'dp_intro'                     => 'When a supplier handles personal data for you, the law expects you to keep a record of three things: the <strong>data processing agreement (DPA)</strong> it signed, the <strong>technical and organisational measures (TOMs)</strong> it uses to protect the data, and any <strong>transfer of the data to a country outside the EU / EEA</strong> with the legal safeguard that covers it. Contracts keeps all three, so you can answer an auditor from one screen.',
         'dp_supplier_heading'          => 'Record it once, on the supplier',
         'dp_supplier_body'             => 'Usually one DPA and one set of TOMs cover everything a supplier does for you. Open <strong>Suppliers</strong>, edit the supplier and fill in its <strong>Data protection</strong> section: whether a DPA is required, how far it has got (Outstanding, Received, Signed), the date signed and a link to the signed copy; then the TOMs review (Requested, Received, Reviewed, Not applicable), the date you last reviewed them and a link to the evidence. Every contract with that supplier shows these values.',
@@ -560,6 +638,7 @@ return [
         'managing_step6'     => '<strong>Save</strong> and the contract appears on your dashboard. You can return to edit it at any time or update the status as it moves through its lifecycle.',
         'managing_dashboard' => 'The contracts dashboard gives you an at-a-glance view of all active, expiring, and expired contracts. The sidebar shows summary statistics &mdash; total contracts, those expiring soon, and quick links to create new records or jump to suppliers.',
         'managing_customers' => '<strong>Contracts you sell.</strong> A contract can be with a <em>customer</em> as well as a supplier &mdash; for example a support contract you provide. Choose <strong>Customer</strong> under <em>Contract with</em>, then pick the company, a person, or both. The list shows who each contract is with, and the drop-down above it narrows the list to suppliers or customers. Every contract also <strong>belongs to a company</strong> &mdash; chosen in <em>Company</em> at the top of the form, the company you are working in by default. Only analysts who can see that company see the contract, and the contracts list shows the company you have switched to. Who a contract is <em>with</em> is separate: a contract can belong to your own company and be with a customer.',
+        'managing_delete'    => '<strong>Deleting a contract.</strong> Open it and press <strong>Delete</strong> at the top. Its terms, earlier terms and equipment links go with it; tasks, calendar events, purchase orders, domains, projects and documents linked to it are kept and simply lose the link. It cannot be undone, so to keep a contract\'s history give it an inactive status instead.',
         'managing_tip'       => 'Use the review date field to set reminders well before a contract\'s end date. This gives your procurement or legal team enough lead time to negotiate renewals on favourable terms.',
 
         'terms_title'             => 'Contract terms &mdash; rich text tabs',

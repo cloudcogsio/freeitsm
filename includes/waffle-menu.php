@@ -85,6 +85,12 @@ $modules = [
         'path' => 'problem-management/',
         'icon' => '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>'
     ],
+    // Major incidents (wiki Major-Incidents-Design): beside Problems - the incident family. A siren.
+    'major-incidents' => [
+        'name' => t('common.modules.major-incidents.name'),
+        'path' => 'major-incidents/',
+        'icon' => '<path d="M7 18v-6a5 5 0 0 1 10 0v6"></path><path d="M5 21a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1z"></path><path d="M21 12h1"></path><path d="M18.5 4.5 18 5"></path><path d="M2 12h1"></path><path d="M12 2v1"></path><path d="m4.93 4.93.71.71"></path>'
+    ],
     'calendar' => [
         'name' => t('common.modules.calendar.name'),
         'path' => 'calendar/',
@@ -163,6 +169,12 @@ $modules = [
         'name' => t('common.modules.service-status.name'),
         'path' => 'service-status/',
         'icon' => '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>'
+    ],
+    // News (wiki News-Design): beside Service Status - the two that tell people things. A newspaper.
+    'news' => [
+        'name' => t('common.modules.news.name'),
+        'path' => 'news/',
+        'icon' => '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M18 14h-8"></path><path d="M15 18h-5"></path><path d="M10 6h8v4h-8V6Z"></path>'
     ],
     'war-room' => [
         'name' => t('common.modules.war-room.name'),
@@ -521,6 +533,12 @@ $modules = [
     }
     /* GH #591: a link with no icon shows its first letter, white like the icons */
     .waffle-ext-letter { color: var(--on-accent); font-weight: 700; font-size: var(--font-size-2xl, 20px); line-height: 1; }
+    /* Discussion #599: the Links tab's group headings and search. */
+    .waffle-links-head { padding: var(--space-3, 12px) var(--space-2, 8px) 0; font-size: var(--font-size-xs, 11px); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+    .waffle-links-head-mine { display: flex; justify-content: space-between; align-items: baseline; }
+    .waffle-links-head-mine a { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--accent); text-decoration: none; }
+    .waffle-links-head-mine a:hover { text-decoration: underline; }
+    .waffle-links-section[hidden] { display: none; }
 
     @media (prefers-reduced-motion: reduce) {
         .waffle-module-icon { transition: none; }
@@ -801,6 +819,12 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
     // GH #591: the Links tab - only when there is a link for this analyst (System -> Links).
     require_once __DIR__ . '/app_links.php';
     $__links = isset($_SESSION['analyst_id']) ? appLinksForAnalyst(connectToDatabase(), (int)$_SESSION['analyst_id']) : [];
+    // Discussion #599 stage 2: My links first - shaped like shared links (no icon: the first letter)
+    // in a section of their own, so the tab, its search and Ctrl+K treat them the same way.
+    $__mine = isset($_SESSION['analyst_id']) ? appLinkPersonalList(connectToDatabase(), 'analyst', (int)$_SESSION['analyst_id']) : [];
+    if ($__mine) {
+        $__links = array_merge(array_map(fn($l) => $l + ['icon' => null, 'description' => '', 'group_id' => 'mine'], $__mine), $__links);
+    }
     $__accent = isset($__colours[$current_module])
         ? moduleAccentCss((string)$current_module, $__colours[$current_module], $defaultModuleColors[$current_module] ?? [])
         : '';
@@ -856,12 +880,36 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
         </div>
         </div>
 
-        <?php if ($__links): /* GH #591: the other tools - apart from the modules, opened in a new tab */ ?>
+        <?php if ($__links): /* GH #591: the other tools - apart from the modules, opened in a new tab */
+            // Discussion #599: ungrouped first, then each group under its heading; a search box once
+            // there are more than a screenful (by name, description and group).
+            $__groups = appLinkGroupsForCompany(connectToDatabase(), getActiveTenantId(connectToDatabase(), (int)$_SESSION['analyst_id']));
+            // The ungrouped shared links need a heading of their own once My links sit above them,
+            // or they read as part of My links.
+            $__sections = [['id' => 'mine', 'name' => t('common.waffle.my_links')], ['id' => null, 'name' => $__mine ? t('common.waffle.shared_links') : '']];
+            foreach ($__groups as $__gr) $__sections[] = $__gr;
+        ?>
         <div class="waffle-tabpanel" id="waffleTabLinks" role="tabpanel">
+            <?php if (count($__links) > 12): ?>
+            <div class="waffle-trail-search waffle-links-search">
+                <input type="search" id="waffleLinksSearch" autocomplete="off"
+                       placeholder="<?php echo htmlspecialchars(t('common.waffle.links_search')); ?>"
+                       aria-label="<?php echo htmlspecialchars(t('common.waffle.links_search')); ?>"
+                       oninput="waffleLinksFilter(this.value)">
+            </div>
+            <?php endif; ?>
+            <?php foreach ($__sections as $__sec):
+                $__in = array_values(array_filter($__links, fn($l) => ($l['group_id'] ?? null) === $__sec['id']));
+                if (!$__in) continue; ?>
+            <div class="waffle-links-section">
+            <?php if ($__sec['id'] === 'mine'): ?><div class="waffle-links-head waffle-links-head-mine"><?php echo htmlspecialchars($__sec['name']); ?>
+                <a href="<?php echo BASE_URL; ?>system/preferences/#links"><?php echo htmlspecialchars(t('common.waffle.my_links_edit')); ?></a></div>
+            <?php elseif ($__sec['name'] !== ''): ?><div class="waffle-links-head"><?php echo htmlspecialchars($__sec['name']); ?></div><?php endif; ?>
         <div class="waffle-modules">
-            <?php foreach ($__links as $__l): $__g = appLinkGradient($__l['colour']); ?>
+            <?php foreach ($__in as $__l): $__g = appLinkGradient($__l['colour']); ?>
             <a href="<?php echo htmlspecialchars($__l['url']); ?>" class="waffle-module-link waffle-ext-link" target="_blank" rel="noopener noreferrer"
-               title="<?php echo htmlspecialchars(t('common.waffle.link_opens', ['name' => $__l['name']])); ?>">
+               data-find="<?php echo htmlspecialchars(mb_strtolower($__l['name'] . ' ' . ($__l['description'] ?? '') . ' ' . $__sec['name'])); ?>"
+               title="<?php echo htmlspecialchars(($__l['description'] ?? '') !== '' ? $__l['name'] . ' - ' . $__l['description'] : t('common.waffle.link_opens', ['name' => $__l['name']])); ?>">
                 <div class="waffle-module-icon" style="background: linear-gradient(135deg, <?php echo htmlspecialchars($__g[0]); ?>, <?php echo htmlspecialchars($__g[1]); ?>);">
                     <?php if ($__l['icon'] !== null): ?>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?php echo APP_LINK_ICONS[$__l['icon']]; ?></svg>
@@ -873,6 +921,8 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
             </a>
             <?php endforeach; ?>
         </div>
+            </div>
+            <?php endforeach; ?>
         </div>
         <?php endif; ?>
 
@@ -912,6 +962,49 @@ function renderWaffleMenuPanel($modules, $current_module, $path_prefix) {
  *
  * Must never break a page: any error and it shows nothing.
  */
+/**
+ * GH #632: on a test system, a small notice on every analyst page saying so and where
+ * email goes - so nobody mistakes it for live, and nobody wonders why a customer
+ * "never got" an email. It cannot be put away: it is the point. Nothing on a normal
+ * install. Must never break a page.
+ */
+function renderTestSystemNotice(): void {
+    if (empty($_SESSION['analyst_id'])) return;
+    try {
+        require_once __DIR__ . '/test_system.php';
+        if (!testSystemOn()) return;
+        $tr = function (string $k, string $en, array $p = []): string {
+            $v = function_exists('t') ? t('common.test_system.' . $k, $p) : '';
+            if ($v === '' || $v === 'common.test_system.' . $k) { $v = $en; foreach ($p as $pk => $pv) $v = str_replace('{' . $pk . '}', (string)$pv, $v); }
+            return $v;
+        };
+        $to = testMailRedirect();
+        $label = $tr('label', 'Test system');
+        $text = $to !== ''
+            ? $tr('notice_redirect', 'Email to anyone not on the allow-list goes to {address} instead.', ['address' => $to])
+            : $tr('notice_held', 'Email goes only to the addresses on the allow-list; the rest is not sent.');
+        $read = testSystemMayReadMail() ? '' : ' ' . $tr('notice_no_read', 'Mailboxes are not checked for new email.');
+    } catch (Throwable $e) {
+        return;
+    }
+    ?>
+    <?php /* A small label in the corner, so it never sits on the centred "Run Database
+             Verification" notice; the details open on hover or keyboard focus. */ ?>
+    <div id="testSystemNotice" class="test-system-notice" role="status" tabindex="0" aria-label="<?php echo htmlspecialchars($label . ': ' . $text . $read, ENT_QUOTES, 'UTF-8'); ?>">
+        <strong><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></strong>
+        <span class="test-system-text"><?php echo htmlspecialchars($text . $read, ENT_QUOTES, 'UTF-8'); ?></span>
+    </div>
+    <style>
+        .test-system-notice{position:fixed;left:var(--space-3);bottom:var(--space-3);z-index:10040;padding:var(--space-1) var(--space-3);border-radius:var(--radius-md);font-size:var(--font-size-sm);line-height:1.35;cursor:default;
+            background:var(--warning-bg);color:var(--warning-text);border:1px solid var(--warning-border);box-shadow:var(--shadow-2)}
+        .test-system-notice strong{white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+        .test-system-text{display:none;position:absolute;left:0;bottom:calc(100% + var(--space-2));width:max-content;max-width:min(360px,calc(100vw - 24px));padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);
+            background:var(--warning-bg);color:var(--warning-text);border:1px solid var(--warning-border);box-shadow:var(--shadow-2)}
+        .test-system-notice:hover .test-system-text,.test-system-notice:focus .test-system-text{display:block}
+    </style>
+    <?php
+}
+
 function renderDbBehindNotice(): void {
     if (empty($_SESSION['analyst_id'])) return;
     try {
@@ -1024,14 +1117,32 @@ function renderCommandPalette(): void {
         require_once __DIR__ . '/search/switch.php';   // the switch only, not the whole search
         $gsOn = !empty($_SESSION['analyst_id']) && globalSearchAvailableFor(connectToDatabase(), (int)$_SESSION['analyst_id']);
     } catch (Throwable) { /* no setting readable: the palette works as it always has */ }
+    // Discussion #599: the launcher's Links in the palette - exactly the links this analyst's
+    // Links tab shows (their company, their roles), so the palette can never offer more.
+    $cpLinks = [];
+    try {
+        if (!empty($_SESSION['analyst_id'])) {
+            require_once __DIR__ . '/app_links.php';
+            $cpGroups = array_column(appLinkGroupsForCompany(connectToDatabase(), getActiveTenantId(connectToDatabase(), (int)$_SESSION['analyst_id'])), 'name', 'id');
+            // Stage 2: My links first, tagged as such.
+            foreach (appLinkPersonalList(connectToDatabase(), 'analyst', (int)$_SESSION['analyst_id']) as $l) {
+                $cpLinks[] = ['name' => $l['name'], 'url' => $l['url'], 'icon' => APP_LINK_ICONS['link'], 'desc' => '', 'group' => t('common.waffle.my_links')];
+            }
+            foreach (appLinksForAnalyst(connectToDatabase(), (int)$_SESSION['analyst_id']) as $l) {
+                $cpLinks[] = ['name' => $l['name'], 'url' => $l['url'], 'icon' => APP_LINK_ICONS[$l['icon'] ?? 'link'] ?? APP_LINK_ICONS['link'],
+                              'desc' => $l['description'] ?? '', 'group' => $cpGroups[$l['group_id'] ?? 0] ?? ''];
+            }
+        }
+    } catch (Throwable) { $cpLinks = []; }
     ?>
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/command-palette.css?v=1">
     <script>
         window.CP_BASE = <?php echo json_encode(BASE_URL); ?>;
         window.CP_MODULES = <?php echo json_encode($cpModules, JSON_UNESCAPED_SLASHES); ?>;
         window.CP_GLOBAL_SEARCH = <?php echo $gsOn ? 'true' : 'false'; ?>;
+        window.CP_LINKS = <?php echo json_encode($cpLinks, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
-    <script src="<?php echo BASE_URL; ?>assets/js/command-palette.js?v=18"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/command-palette.js?v=23"></script>
     <?php
     // The palette can return documents, and a document row offers an ⓘ that opens
     // the "attached to" dialogue — which lives in the documents component. The
@@ -1091,6 +1202,7 @@ function renderWaffleMenuJS() {
         }
     }
     renderDbBehindNotice();
+    renderTestSystemNotice();   // GH #632
     ?>
     <!-- Search panel dismissal (#144, per analyst, off by default). The search
          panel is a DRAGGABLE floating panel, not a modal with a backdrop, so
@@ -1390,6 +1502,20 @@ function renderWaffleMenuJS() {
      * match is visible: a collapsed heading that happens to contain the answer is
      * indistinguishable from one that does not.
      */
+    /** Discussion #599: the Links tab's search - hides tiles (and emptied group headings) that do not match every word. */
+    function waffleLinksFilter(term) {
+        const words = String(term || '').toLowerCase().split(/\s+/).filter(Boolean);
+        document.querySelectorAll('#waffleTabLinks .waffle-links-section').forEach(sec => {
+            let shown = 0;
+            sec.querySelectorAll('.waffle-ext-link').forEach(a => {
+                const hit = words.every(w => (a.dataset.find || '').indexOf(w) !== -1);
+                a.hidden = !hit;
+                if (hit) shown++;
+            });
+            sec.hidden = !shown;
+        });
+    }
+
     function waffleTrailFilter(term) {
         var box = document.getElementById('waffleTrail');
         if (!box) return;
@@ -1765,6 +1891,21 @@ function renderHeaderRight($analyst_name, $path_prefix) {
     }
     $analyst_username = $_SESSION['analyst_username'] ?? '';
 
+    // Discussion #545: the analyst's own photo in the avatar when photos are shown and they
+    // have one - the initials otherwise, exactly as before. Every page draws this header,
+    // so a missing table or a database hiccup falls back to the initials, never an error.
+    $__avatarInner = htmlspecialchars($initials);
+    try {
+        if (!empty($_SESSION['analyst_id'])) {
+            if (!function_exists('connectToDatabase')) require_once __DIR__ . '/functions.php';
+            require_once __DIR__ . '/person_photos.php';
+            $__pc = connectToDatabase();
+            if (personPhotosReady($__pc)) $__avatarInner = personPhotoAvatarInner($__pc, 'analyst', (int)$_SESSION['analyst_id'], $initials, 96);
+        }
+    } catch (Throwable) {
+        $__avatarInner = htmlspecialchars($initials);
+    }
+
     /**
      * Does this analyst also have a self-service portal account they could
      * actually sign in to? (discussion #81)
@@ -1930,6 +2071,8 @@ function renderHeaderRight($analyst_name, $path_prefix) {
         .user-avatar:hover {
             border-color: rgba(255,255,255,0.6);
         }
+        /* Discussion #545: the analyst's photo fills the circle (person-photo.css is not on every page). */
+        .user-avatar .pp-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 
         .user-menu-overlay {
             position: fixed;
@@ -2273,7 +2416,7 @@ function renderHeaderRight($analyst_name, $path_prefix) {
         </button>
         <div class="user-menu-overlay" id="userMenuOverlay" onclick="closeUserMenu()"></div>
         <div class="user-avatar" onclick="toggleUserMenu()" title="<?php echo htmlspecialchars($analyst_name); ?>">
-            <?php echo htmlspecialchars($initials); ?>
+            <?php echo $__avatarInner; /* escaped initials or an <img> - personPhotoAvatarInner() */ ?>
         </div>
         <div class="user-menu" id="userMenu">
             <div class="user-menu-header">

@@ -71,6 +71,8 @@ function wtExtCards(PDO $conn, array $data, string $scope, int $analystId): arra
         'domains'        => fn() => wtExtDomains($data['domains'] ?? null),
         'purchase_orders' => fn() => wtExtPurchaseOrders($data['purchase_orders'] ?? null),   // 7.0.0
         'logistics'      => fn() => wtExtLogistics($data['logistics'] ?? null),   // #554
+        'news'           => fn() => wtExtNews($data['news'] ?? null),
+        'major_incidents' => fn() => wtExtMajorIncidents($data['major_incidents'] ?? null),
         'knowledge'      => fn() => wtExtKnowledge($data['knowledge'] ?? null),
         'assets'         => fn() => wtExtAssets($data['assets'] ?? null),
         'tasks'          => fn() => wtExtTasks($data['tasks'] ?? null),
@@ -244,6 +246,27 @@ function wtExtPurchaseOrders(?array $po): ?array
 }
 
 /** Logistics (#554) - mirrors renderLogistics() in watchtower/index.php. */
+function wtExtMajorIncidents(?array $mi): ?array
+{
+    // Mirrors renderMajorIncidents() in watchtower/index.php.
+    if (!$mi || empty($mi['allowed'])) return null;
+    $T = fn(string $k, array $p = []) => t('watchtower.major_incidents.' . $k, $p);
+    $act = (int)$mi['active']; $miss = (int)$mi['roles_missing']; $end = (int)$mi['ended_30d'];
+    $m = [wtExtMetric($act, $T('metric_active'), $act > 0 ? 'red' : 'muted', 'major-incidents/?status=active'),
+          wtExtMetric($miss, $T('metric_missing'), $miss > 0 ? 'amber' : 'muted', 'major-incidents/?status=active'),
+          wtExtMetric($end, $T('metric_ended'), 'muted', 'major-incidents/?status=closed')];
+    $l = [];
+    if ($act > 0) $l[] = wtExtLine(strip_tags($T('active', ['count' => $act])), 'red', 'major-incidents/?status=active');
+    if ($miss > 0) $l[] = wtExtLine(strip_tags($T('roles_missing', ['count' => $miss])), 'amber', 'major-incidents/?status=active');
+    $rev = (int)($mi['reviews_overdue'] ?? 0);   // stage 4
+    if ($rev > 0) $l[] = wtExtLine(strip_tags($T('reviews_overdue', ['count' => $rev])), 'amber', 'major-incidents/?status=review_overdue');
+    $sug = (int)($mi['suggested'] ?? 0);   // stage 6
+    if ($sug > 0) $l[] = wtExtLine(strip_tags($T('suggested', ['count' => $sug])), 'amber', 'major-incidents/dashboard.php');
+    if (!$act && !$rev && !$sug) $l[] = wtExtLine($T('all_clear'), 'green');
+    return ['title' => t('watchtower.cards.major_incidents'), 'link' => 'major-incidents/dashboard.php', 'dot' => $act ? 'red' : 'green', 'metrics' => $m, 'lines' => $l];
+}
+
+/** Logistics (#554) - mirrors renderLogistics() in watchtower/index.php. */
 function wtExtLogistics(?array $lg): ?array
 {
     if (!$lg || empty($lg['allowed'])) return null;
@@ -257,6 +280,22 @@ function wtExtLogistics(?array $lg): ?array
     if ($road > 0) $l[] = wtExtLine(strip_tags($T('in_transit', ['count' => $road])), 'neutral', 'logistics/?tile=in_transit');
     if (!$exc && !$over && !$arr && !$ack) $l[] = wtExtLine($T('all_clear'), 'green');
     return ['title' => t('watchtower.cards.logistics'), 'link' => 'logistics/dashboard.php', 'dot' => ($exc || $over) ? 'red' : (($arr || $ack) ? 'amber' : 'green'), 'metrics' => $m, 'lines' => $l];
+}
+
+/** News - mirrors renderNews() in watchtower/index.php. */
+function wtExtNews(?array $nw): ?array
+{
+    if (!$nw || empty($nw['allowed'])) return null;
+    $T = fn(string $k, array $p = []) => t('watchtower.news.' . $k, $p);
+    $over = (int)$nw['overdue']; $out = (int)$nw['outstanding']; $live = (int)$nw['live']; $sch = (int)$nw['scheduled']; $dr = (int)$nw['draft'];
+    $m = [wtExtMetric($over, $T('metric_overdue'), $over > 0 ? 'red' : 'muted', 'news/dashboard.php'),
+          wtExtMetric($out, $T('metric_outstanding'), $out > 0 ? 'amber' : 'muted', 'news/dashboard.php'),
+          wtExtMetric($live, $T('metric_live'), 'muted', 'news/?state=live')];
+    $l = [];
+    if ($sch > 0) $l[] = wtExtLine(strip_tags($T('scheduled', ['count' => $sch])), 'neutral', 'news/?state=scheduled');
+    if ($dr > 0) $l[] = wtExtLine(strip_tags($T('drafts', ['count' => $dr])), 'neutral', 'news/?state=draft');
+    if (!$over && !$out) $l[] = wtExtLine($T('all_clear'), 'green');
+    return ['title' => t('watchtower.cards.news'), 'link' => 'news/dashboard.php', 'dot' => $over ? 'red' : ($out ? 'amber' : 'green'), 'metrics' => $m, 'lines' => $l];
 }
 
 function wtExtKnowledge(?array $kb): ?array

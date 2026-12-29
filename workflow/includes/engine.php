@@ -185,6 +185,22 @@ class WorkflowEngine
             'shipment.received'      => 'A shipment is received (its assets move or are assigned)',
             'shipment.exception'     => 'A shipment has a delivery exception',
             'shipment.closed'        => 'A shipment is closed',
+            // Major incidents (wiki Major-Incidents-Design, stage 1): fired by MajorIncidentsService after
+            // the change is saved. The ticket's payload rides along, so ticket actions work on them too.
+            'major_incident.declared'   => 'A major incident is declared',
+            'major_incident.resolved'   => 'A major incident is resolved',
+            'major_incident.stood_down' => 'A major incident is stood down (declared in error)',
+            // Stage 3: an update was sent - take it to Teams, Slack or a webhook from here.
+            'major_incident.update_sent' => 'A major incident update is sent',
+            // Stage 4: its post-incident review was completed.
+            'major_incident.review_completed' => 'A major incident review is completed',
+            // Stage 5: a playbook's stage steps - a workflow whose condition names the stage (major_incident.stage.id).
+            'major_incident.stage_entered' => 'A major incident enters a stage of its playbook',
+            // News (wiki News-Design): fired by NewsService after the change is saved - from the screens
+            // and REST alike. A story belongs to no one company (it may reach several, or everyone), so
+            // its runs are filed under no company: shared workflows run for it (workflow_tenancy.php).
+            'news_story.published' => 'A news story is published (or scheduled to go live)',
+            'news_story.withdrawn' => 'A news story is withdrawn',
             // GH #348: the requester withdrew it while it waited for approval.
             'catalogue_request.cancelled' => 'A catalogue request is cancelled by the requester',
             // GH #160 Part C1: one approval step passed and the request moved on to the next.
@@ -245,6 +261,7 @@ class WorkflowEngine
             // Waiting · Days conditions - includes/ticket_waiting.php.
             'ticket.waiting'           => 'A ticket has waited a number of days in its status (time-based)',
             'contract.expiring'        => 'A contract is approaching its end date (time-based)',
+            'contract.notice_due'      => 'A contract\'s last day to give notice is approaching (time-based)',   // GH #570
             'asset.warranty_expiring'  => 'An asset\'s warranty is approaching expiry (time-based)',
             // Domains (#154). Found by the Domains scheduled run (cron/domains.php, or
             // a short run when somebody opens the module), fire-once per window.
@@ -276,6 +293,7 @@ class WorkflowEngine
             // ── Starters & leavers (4.6.0) - includes/starters/service.php.
             'jml.case_created'           => 'A starter, mover or leaver case is opened',
             'jml.case_completed'         => 'A starter, mover or leaver case is marked done',
+            'jml.steps_finished'         => 'Every step of a starter, mover or leaver case is finished',   // discussion #548
             // ── Issue trackers. NOT time-based: something genuinely happened —
             // a developer moved the issue or wrote a comment. The poll is only
             // how we find out, because a self-hosted install cannot be called.
@@ -326,6 +344,8 @@ class WorkflowEngine
         'domain' => 'domains', 'domain_status' => 'domains',
         'purchase_order' => 'purchase-orders',   // 7.0.0 PO stage 2
         'shipment' => 'logistics',   // #554
+        'major_incident' => 'major-incidents',   // its workflows stop while the module is off
+        'news_story' => 'news',   // News (wiki News-Design)
         'project' => 'projects',
         'jml' => 'starters',   // jml.* - Starters & leavers
         'calendar_event' => 'calendar', 'calendar_category' => 'calendar',
@@ -492,6 +512,12 @@ class WorkflowEngine
                        'shipment.state_id', 'shipment.meaning', 'shipment.from', 'shipment.to', 'shipment.to_person.id', 'shipment.to_person.name',
                        'shipment.to_person.email', 'shipment.courier', 'shipment.tracking_ref', 'shipment.tracking_url', 'shipment.expected_date',
                        'shipment.asset_count', 'shipment.created_by', 'shipment.url', 'tenant_id'];
+        // Major incidents: MajorIncidentsService::dispatch() - the major incident, and its ticket ($fullTicket).
+        // Stage 5: playbook and stage on every major incident trigger.
+        $miFields = ['major_incident.id', 'major_incident.reference', 'major_incident.status', 'major_incident.summary',
+                     'major_incident.playbook.id', 'major_incident.playbook.name', 'major_incident.stage.name',
+                     'major_incident.bridge_url', 'major_incident.manager.id', 'major_incident.manager.name',
+                     'major_incident.manager.email', 'major_incident.url', 'tenant_id'];
         $byTrigger = [
             // The team only on these two: ticketDispatchCreated() sends it, and
             // ticket.team_assigned is ABOUT a team (its own top-level team_id).
@@ -565,6 +591,18 @@ class WorkflowEngine
             'shipment.received'      => $shipFields,
             'shipment.exception'     => $shipFields,
             'shipment.closed'        => $shipFields,
+            'major_incident.declared'   => array_merge($miFields, $fullTicket),
+            'major_incident.resolved'   => array_merge($miFields, $fullTicket),
+            'major_incident.stood_down' => array_merge($miFields, ['major_incident.stood_down_reason'], $fullTicket),
+            'major_incident.update_sent' => array_merge($miFields, ['major_incident.update.message'], $fullTicket),
+            'major_incident.review_completed' => array_merge($miFields, ['major_incident.review.due_date'], $fullTicket),
+            'major_incident.stage_entered' => array_merge($miFields, ['major_incident.stage.id'], $fullTicket),
+            // News: the story as it is after the change - NewsService::fireWorkflow().
+            'news_story.published' => $newsFields = ['news_story.id', 'news_story.title', 'news_story.summary', 'news_story.state', 'news_story.topic',
+                'news_story.is_everyone', 'news_story.companies', 'news_story.groups', 'news_story.audience_size', 'news_story.is_pinned',
+                'news_story.confirm_required', 'news_story.confirm_by', 'news_story.publish_at', 'news_story.expire_at',
+                'news_story.by.id', 'news_story.by.name', 'news_story.url', 'news_story.portal_url'],
+            'news_story.withdrawn' => $newsFields,
             'access.change_approved' => [
                 'access_change.id', 'access_change.action', 'access_change.service.id', 'access_change.service.name',
                 'access_change.group.name', 'access_change.group.external_id', 'access_change.request_id', 'access_change.report_to',
@@ -696,6 +734,15 @@ class WorkflowEngine
                 'contract.party_type', 'contract.party_name', 'contract.customer_tenant_id', 'contract.customer_user_id',
                 'window_days',
             ],
+            // GH #570 - includes/workflow_scheduled.php workflowEmitContractNoticeDue().
+            // notice.days_before is the lead time that fired (what a condition tests, and
+            // where the lead times are read from); notice.decision is undecided until set.
+            'contract.notice_due' => [
+                'contract.id', 'contract.number', 'contract.title', 'contract.end_date',
+                'contract.supplier_id', 'contract.supplier_name',
+                'contract.party_type', 'contract.party_name', 'contract.customer_tenant_id', 'contract.customer_user_id',
+                'notice.deadline', 'notice.days_before', 'notice.days_left', 'notice.termination', 'notice.term_type', 'notice.decision',
+            ],
             'asset.warranty_expiring' => [
                 'asset.id', 'asset.hostname', 'asset.warranty_end', 'asset.days_remaining',
                 'window_days',
@@ -744,6 +791,7 @@ class WorkflowEngine
             // Starters & leavers: StartersService::eventPayload().
             'jml.case_created'           => $jmlFields,
             'jml.case_completed'         => $jmlFields,
+            'jml.steps_finished'         => $jmlFields,
         ];
         // GH #274: every task event carries the ticket the task belongs to (TasksService),
         // so a task workflow can act on its ticket - or check it has one.
@@ -1670,6 +1718,10 @@ class WorkflowEngine
         'ticket.subject'         => 'text',
         'ticket.requester_email' => 'text',
         'waiting.days'           => 'numeric',   // GH #504
+        'notice.days_before'     => 'numeric',   // GH #570
+        'notice.days_left'       => 'numeric',
+        'notice.decision'        => 'text',
+        'notice.term_type'       => 'text',
         'waiting.actual'         => 'numeric',
         'form.name'              => 'text',
         'submission.id'          => 'numeric',
@@ -2025,10 +2077,12 @@ class WorkflowEngine
             ],
             'create_task' => [
                 'label'       => 'Create a task',
-                'description' => 'Spawn a task. If a ticket is in scope it\'s linked automatically.',
+                'description' => 'Spawn a task. If a ticket or a contract is in scope it\'s linked automatically.',
                 'args'        => [
                     'title'       => ['type' => 'text', 'label' => 'Title', 'required' => true, 'supports_vars' => true],
                     'description' => ['type' => 'textarea', 'label' => 'Description', 'supports_vars' => true],
+                    // GH #570: e.g. {{notice.deadline}} - a decision task due on the last day to give notice.
+                    'due_date'    => ['type' => 'text', 'label' => 'Due date (YYYY-MM-DD, blank = none)', 'supports_vars' => true],
                     'status_id'   => ['type' => 'lookup', 'label' => 'Status (blank = default)', 'lookup' => 'task_status'],
                     'priority_id' => ['type' => 'lookup', 'label' => 'Priority (blank = default)', 'lookup' => 'task_priority'],
                     'assignee_id' => ['type' => 'lookup', 'label' => 'Assign to', 'lookup' => 'analyst'],
@@ -2042,6 +2096,12 @@ class WorkflowEngine
                     'subject'             => ['type' => 'text', 'label' => 'Subject', 'required' => true, 'supports_vars' => true],
                     'body'                => ['type' => 'textarea', 'label' => 'Body', 'supports_vars' => true],
                     'priority_id'         => ['type' => 'lookup', 'label' => 'Priority', 'lookup' => 'ticket_priority'],
+                    // #624: a form's "what happens next" only - the priority comes from the answer to one
+                    // of its own choice questions, each answer mapped to a priority. An answer that is
+                    // blank or not mapped keeps Priority above (or the default). The Workflows canvas has
+                    // no form to read, so it hides both (forms_only), as for requester_question.
+                    'priority_question'   => ['type' => 'lookup', 'label' => 'Priority from the answer to', 'lookup' => 'form_choice_question', 'forms_only' => true],
+                    'priority_map'        => ['type' => 'answer_map', 'label' => 'The priority each answer gives', 'lookup' => 'ticket_priority', 'question_arg' => 'priority_question', 'forms_only' => true],
                     'department_id'       => ['type' => 'lookup', 'label' => 'Department', 'lookup' => 'department'],
                     'type_id'             => ['type' => 'lookup', 'label' => 'Ticket type', 'lookup' => 'ticket_type'],
                     // #1566. Sits above 'Assign to' because it is the coarser
@@ -2337,6 +2397,19 @@ class WorkflowEngine
             searchIndexHandleEvent($event, $payload);
         } catch (Throwable $sEx) {
             error_log('[WorkflowEngine::dispatch] search index: ' . $sEx->getMessage());
+        }
+
+        // Discussion #548: a Starters & leavers case whose last step this was. Here, like the
+        // two above, so every way of closing a ticket or task that fires the event counts
+        // (the background job catches the ways that fire none), and BEFORE the "Workflows
+        // is switched off" return: a template's "mark the case done" is not a workflow.
+        if ($event === 'ticket.status_changed' || $event === 'task.status_changed' || $event === 'task.completed') {
+            try {
+                require_once __DIR__ . '/../../includes/starters/service.php';
+                StartersService::stepEvent(connectToDatabase(), $event, $payload);
+            } catch (Throwable $jEx) {
+                error_log('[WorkflowEngine::dispatch] starters finished: ' . $jEx->getMessage());
+            }
         }
 
         try {
@@ -4572,6 +4645,10 @@ class WorkflowEngine
         $assigneeId  = self::argInt($args, 'assignee_id', $payload);
         $ticketId    = self::argInt($args, 'ticket_id',   $payload);
         if ($title === '') throw new Exception('title is required');
+        // GH #570: an optional due date - a real date or nothing, never a guess.
+        $dueDate = self::argString($args, 'due_date', $payload);
+        if ($dueDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', substr($dueDate, 0, 10))) throw new Exception('due_date must be a date (YYYY-MM-DD)');
+        $dueDate = $dueDate !== '' ? substr($dueDate, 0, 10) : null;
 
         $conn = connectToDatabase();
         if ($ticketId) self::assertRecordInRunCompany($conn, 'tickets', $ticketId, 'ticket');
@@ -4642,6 +4719,19 @@ class WorkflowEngine
             $taskTenant,
         ]);
         $newId = (int)$conn->lastInsertId();
+        if ($dueDate !== null) $conn->prepare("UPDATE tasks SET due_date = ? WHERE id = ?")->execute([$dueDate, $newId]);
+        // GH #570: a task made by a contract's event (the notice deadline) is linked to the
+        // contract, as one made by a ticket's event is linked to the ticket - it shows on the
+        // contract's Tasks and the contract shows on the task.
+        $fromContract = (int)($payload['contract']['id'] ?? 0);
+        if ($fromContract > 0) {
+            require_once dirname(__DIR__, 2) . '/includes/db_errors.php';
+            try {
+                $conn->prepare("UPDATE tasks SET contract_id = ? WHERE id = ? AND EXISTS (SELECT 1 FROM contracts WHERE id = ?)")->execute([$fromContract, $newId, $fromContract]);
+            } catch (PDOException $e) {
+                if (!dbErrorIsUnknownColumn($e)) throw $e;
+            }
+        }
         // GH #426: a task a form's "What happens next" made remembers the request
         // (submission) it came from, as a raised ticket does (form_submissions.ticket_id).
         // Only when the run is about a submission, and once Database Verification has
@@ -4654,6 +4744,14 @@ class WorkflowEngine
             } catch (PDOException $e) {
                 if (!dbErrorIsUnknownColumn($e)) throw $e;
             }
+            // #625: the files attached on the form become the task's documents (the same
+            // documents, linked - questions that say "copy", the default). Best effort.
+            try {
+                require_once dirname(__DIR__, 2) . '/includes/form_files.php';
+                formFilesLinkTo($conn, $fromSubmission, 'task', $newId);
+            } catch (Throwable $e) {
+                error_log('Form files onto task ' . $newId . ': ' . $e->getMessage());
+            }
         }
         // Global Search: this INSERT bypasses TasksService, so it indexes the task itself.
         require_once __DIR__ . '/../../includes/search/records.php';
@@ -4665,6 +4763,8 @@ class WorkflowEngine
             'priority_id' => $priorityId,
             'assignee_id' => $assigneeId,
             'ticket_id'   => $ticketId,
+            'due_date'    => $dueDate,
+            'contract_id' => $fromContract > 0 ? $fromContract : null,
         ];
     }
 
@@ -4972,6 +5072,38 @@ class WorkflowEngine
         return $result + ['child_of' => $parentId];
     }
 
+    /**
+     * #624: the priority a form's answer gives - "Priority from the answer to <question>", with
+     * each of that question's answers mapped to a priority (args priority_question, priority_map).
+     * Null when nothing is set up, the answer is blank, or the answer is not mapped: the caller
+     * then keeps the step's fixed Priority, or the default. The answer is read from
+     * submission.fields, the map keyed by question label the payload already carries. The
+     * priority is still checked for the ticket's company when the ticket is raised
+     * (ticketPriorityForNewTicket()), so a mapping to a priority that company does not use falls
+     * back to its default rather than failing the request.
+     *
+     * @param array $args  the step's args
+     * @param array $payload  the run's payload (a form submission's)
+     */
+    private static function priorityFromAnswer(array $args, array $payload): ?int
+    {
+        $question = trim((string)($args['priority_question'] ?? ''));
+        $map = $args['priority_map'] ?? null;
+        if ($question === '' || !is_array($map)) return null;
+        $fields = self::dotGet($payload, 'submission.fields');
+        $answer = is_array($fields) ? trim((string)($fields[$question] ?? '')) : '';
+        if ($answer === '' || empty($map[$answer])) return null;
+        $id = (int)$map[$answer];
+        if ($id <= 0) return null;
+        // TRAP: a mapping outlives the priority it names - one deleted or no longer in use since the
+        // form was set up. Unchecked it reached the ticket INSERT and failed the request on an install
+        // without per-company priorities (ticketPriorityForNewTicket() only checks per company), so a
+        // stale mapping would stop every ticket from that form. Now it falls back like an unmapped answer.
+        $ok = connectToDatabase()->prepare("SELECT 1 FROM ticket_priorities WHERE id = ? AND is_active = 1");
+        $ok->execute([$id]);
+        return $ok->fetchColumn() ? $id : null;
+    }
+
     /** "Create a ticket" itself - the ticket, before any child link (action_create_ticket()). */
     private static function createTicketForRun(array $args, array $payload): array
     {
@@ -5012,6 +5144,7 @@ class WorkflowEngine
         if ($submissionId > 0) {
             require_once __DIR__ . '/../../includes/catalogue_approvals.php';
             $conn = connectToDatabase();
+            $priorityId = self::priorityFromAnswer($args, $payload) ?? $priorityId;   // #624
             self::assertRecordInRunCompany($conn, 'form_submissions', $submissionId, 'form submission');
             if ($assignedAnalystId) self::assertAnalystReachesRunCompany($conn, $assignedAnalystId);
             $mailboxId = self::mailboxForNewTicket($conn, $mailboxId, $payload);

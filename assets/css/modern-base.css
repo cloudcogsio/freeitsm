@@ -117,6 +117,9 @@
     --lms-accent: var(--accent);      --lms-accent-hover: var(--accent-hover);      --lms-accent-soft: var(--accent-soft);      --lms-on-accent: var(--on-accent);
     --wt-accent: var(--accent);       --wt-accent-hover: var(--accent-hover);       --wt-accent-soft: var(--accent-soft);       --wt-on-accent: var(--on-accent);
     --sys-accent: var(--accent);      --sys-accent-hover: var(--accent-hover);      --sys-accent-soft: var(--accent-soft);      --sys-on-accent: var(--on-accent);
+    --lgx-accent: var(--accent);      --lgx-accent-hover: var(--accent-hover);      --lgx-accent-soft: var(--accent-soft);      --lgx-on-accent: var(--on-accent);
+    --mi-accent: var(--accent);       --mi-accent-hover: var(--accent-hover);       --mi-accent-soft: var(--accent-soft);       --mi-on-accent: var(--on-accent);
+    --news-accent: var(--accent);     --news-accent-hover: var(--accent-hover);     --news-accent-soft: var(--accent-soft);     --news-on-accent: var(--on-accent);
     --gs-accent: var(--accent);       --gs-accent-hover: var(--accent-hover);       --gs-accent-soft: var(--accent-soft);       --gs-on-accent: var(--on-accent);   /* Global Search, where installed */
 }
 

@@ -627,6 +627,58 @@ function mcpTools(): array
             'schema' => ['type' => 'object', 'properties' => [], 'required' => []],
             'module' => 'logistics', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolLogisticsAttention',
         ],
+
+        // News (wiki News-Design). Read only, through NewsService with a non-ui ActorContext - so
+        // the key's companies narrow what the reader sees (NewsService::aimScope), exactly as the
+        // REST API. Story text is written by analysts, not outsiders, so it is not fenced.
+        'search_news' => [
+            'description' => 'Find News stories (the announcements published to the self-service portal): title, summary, state (draft, scheduled, live, expired, withdrawn), topic, who it is for, when it went live, how many have read it and confirmed. '
+                           . 'Use it for "what news is live on the portal", "did we announce the office move", "any drafts waiting", "stories about the VPN".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'q'     => ['type' => 'string', 'description' => 'Words in the title or summary.'],
+                'state' => ['type' => 'string', 'enum' => ['live', 'scheduled', 'draft', 'expired', 'withdrawn', 'all'], 'description' => 'live (on the portal now - the default), scheduled, draft, expired, withdrawn, or all.'],
+                'limit' => ['type' => 'integer', 'description' => 'How many (default 15, max 50).'],
+            ], 'required' => []],
+            'module' => 'news', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolSearchNews',
+        ],
+        'get_news_story' => [
+            'description' => 'One News story in full: its text block by block, who it is for, when it goes up and comes down, and how many people have read and confirmed it (and how many still have to). '
+                           . 'Use it for "what does the security alert say", "how many have confirmed the new policy".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'story' => ['type' => 'string', 'description' => 'Its number, or words from its title.'],
+            ], 'required' => ['story']],
+            'module' => 'news', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolGetNewsStory',
+        ],
+        'news_attention' => [
+            'description' => 'What needs attention in News: the Dashboard counts, the live stories still waiting for people to confirm (overdue first), and what is scheduled to go live. '
+                           . 'Use it for "who still has to confirm the policy", "what news goes out this week".',
+            'schema' => ['type' => 'object', 'properties' => [], 'required' => []],
+            'module' => 'news', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolNewsAttention',
+        ],
+
+        // Major incidents. Read only, straight from the tables through mcpTicketScopeSql() - a major
+        // incident is exactly as visible as its ticket (the key's companies, the analyst's departments) -
+        // and the ticket AI rules: on a confidential ticket (block policy) the subject, summary and
+        // timeline stay home. Hence company_safe = true.
+        'search_major_incidents' => [
+            'description' => 'Find major incidents - the incidents big enough to need a manager, roles and a timeline: reference (MI-0007), status, '
+                           . 'summary, its ticket, the manager and when it was declared or ended. Use it for "is there a major incident on", '
+                           . '"any major incidents right now", "major incidents this month", "the email outage last week".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'q'      => ['type' => 'string', 'description' => 'Words in the summary or the ticket subject, the ticket number, or the reference (MI-0007).'],
+                'status' => ['type' => 'string', 'enum' => ['active', 'ended', 'all'], 'description' => 'active (live now - the default), ended (resolved or stood down) or all.'],
+                'limit'  => ['type' => 'integer', 'description' => 'How many (default 10, max 30).'],
+            ], 'required' => []],
+            'module' => 'major-incidents', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolSearchMajorIncidents',
+        ],
+        'get_major_incident' => [
+            'description' => 'One major incident in full: status, summary, its ticket, who holds each role, the criteria it met, the meeting link '
+                           . 'and the latest of its timeline. Use it for "what is happening with MI-0007", "who is running the outage", "latest update on the major incident".',
+            'schema' => ['type' => 'object', 'properties' => [
+                'major_incident' => ['type' => 'string', 'description' => 'Its reference (MI-0007) or number, or its ticket number.'],
+            ], 'required' => ['major_incident']],
+            'module' => 'major-incidents', 'company_safe' => true, 'capability' => null, 'sensitive' => false, 'handler' => 'mcpToolGetMajorIncident',
+        ],
     ];
     // Every tool knows its own name and says whether it is sensitive (System -> AI -> Tools).
     foreach ($tools as $n => &$def) { $def['name'] = $n; $def['sensitive'] = $def['sensitive'] ?? false; }
@@ -1432,6 +1484,7 @@ function mcpToolProblemSummary(PDO $conn, array $args, int $analystId, array $ap
 function mcpToolRenewalsDue(PDO $conn, array $args, int $analystId, array $apiKey): string
 {
     require_once __DIR__ . '/../services/contracts.php';
+    require_once __DIR__ . '/../money.php';
     $days = max(1, min(365, (int)($args['days'] ?? 30)));
     $rows = ContractsService::renewalsFor($conn, ['analyst_id' => $analystId, 'company_scope' => $apiKey['company_scope'] ?? null], $days);
     $span = "the next $days day" . ($days === 1 ? '' : 's');
@@ -1443,7 +1496,11 @@ function mcpToolRenewalsDue(PDO $conn, array $args, int $analystId, array $apiKe
         if ($r['notice_due'])        $bits[] = 'NOTICE BY ' . $d($r['notice_date']);
         elseif ($r['notice_passed']) $bits[] = 'notice date passed (' . $d($r['notice_date']) . ')';
         if ($r['contract_end'])      $bits[] = 'ends ' . $d($r['contract_end']);
-        if ($r['value'] !== null)    $bits[] = trim(($r['currency'] ?? '') . ' ' . number_format((float)$r['value'], 2));
+        if ($r['value'] !== null) {
+            $code = (string)($r['currency'] ?? '');
+            $decimals = Money::registry()[strtoupper($code)][2] ?? 2;
+            $bits[] = trim($code . ' ' . number_format((float)$r['value'], $decimals));
+        }
         $bits[] = 'owner ' . ($r['owner'] ?: 'none');
         $out[] = sprintf('- %s "%s"%s [%s] - %s', $r['contract_number'], $r['title'], $r['party'] ? ' with ' . $r['party'] : '', $r['status'] ?: '?', implode('; ', $bits));
     }
@@ -2689,5 +2746,308 @@ function mcpToolLogisticsAttention(PDO $conn, array $args, int $analystId, array
         if (count($rows) > 10) $out[] = '- ... and ' . (count($rows) - 10) . ' more';
     }
     if (count($out) === 1) $out[] = 'Nothing needs chasing.';
+    return implode("\n", $out);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   NEWS (wiki News-Design) - read only, through NewsService. The reader is a
+   non-ui ActorContext carrying the key's company scope, so a key limited to some
+   companies never sees a story aimed only at others (NewsService::aimScope).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function mcpNewsReader(int $analystId, array $apiKey): ActorContext
+{
+    require_once __DIR__ . '/../services/news.php';
+    return new ActorContext($analystId, $apiKey['company_scope'] ?? null, 'api', 'en', (string)($apiKey['analyst_name'] ?? ''));
+}
+
+/** Who a story is for, in words. */
+function mcpNewsAudience(array $s): string
+{
+    if ($s['is_everyone']) return 'everyone';
+    $bits = [];
+    if ($s['company_count']) $bits[] = $s['company_count'] . ' compan' . ($s['company_count'] === 1 ? 'y' : 'ies');
+    if ($s['group_count']) $bits[] = $s['group_count'] . ' group' . ($s['group_count'] === 1 ? '' : 's');
+    return $bits ? implode(' and ', $bits) : 'nobody yet';
+}
+
+/** One story as a line of text. Times are UTC. */
+function mcpNewsLine(array $s): string
+{
+    $bits = ['#' . $s['id'] . ' "' . $s['title'] . '"', $s['state'] . ($s['is_pinned'] ? ', pinned' : '')];
+    if ($s['topic']) $bits[] = 'topic ' . $s['topic']['name'];
+    $bits[] = 'for ' . mcpNewsAudience($s);
+    if ($s['state'] === 'scheduled' && $s['publish_at_utc']) $bits[] = 'goes live ' . $s['publish_at_utc'] . ' UTC';
+    elseif ($s['published_utc']) $bits[] = 'published ' . substr($s['published_utc'], 0, 10);
+    if ($s['expire_at_utc'] && in_array($s['state'], ['live', 'scheduled'], true)) $bits[] = 'comes down ' . $s['expire_at_utc'] . ' UTC';
+    $bits[] = $s['reads'] . ' read' . ($s['confirm_required'] ? ', ' . $s['confirmed'] . ' confirmed' . ($s['confirm_by'] ? ' (due ' . $s['confirm_by'] . ')' : '') : '');
+    return '- ' . implode(', ', $bits) . ($s['summary'] ? "\n  " . mb_substr($s['summary'], 0, 300) : '');
+}
+
+/** A block's words as plain text (rich text stripped, links kept as text). */
+function mcpNewsBlockText(array $b): string
+{
+    $c = $b['content'] ?? [];
+    $plain = fn($h) => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace(['</p>', '<br>', '<br/>', '</li>'], ["\n", "\n", "\n", "\n"], (string)$h)), ENT_QUOTES, 'UTF-8')));
+    $list = fn($a) => is_array($a) ? $a : [];
+    switch ($b['type']) {
+        case 'headline': return '';
+        case 'text':  return $plain($c['html'] ?? '');
+        case 'quote': return 'Quote: "' . $plain($c['text'] ?? '') . '"' . (!empty($c['by']) ? ' - ' . $c['by'] : '');
+        case 'facts': return 'Facts: ' . implode('; ', array_map(fn($i) => trim(($i['label'] ?? '') . ': ' . ($i['value'] ?? ''), ': '), $list($c['items'] ?? [])));
+        case 'steps': return 'Steps: ' . implode('; ', array_map(fn($i, $n) => ($n + 1) . '. ' . $plain(is_array($i) ? ($i['text'] ?? '') : $i), $list($c['items'] ?? []), array_keys($list($c['items'] ?? []))));
+        case 'cta':   return 'Button: ' . trim(($c['text'] ?? '') . ' [' . ($c['label'] ?? '') . ']') . (!empty($c['url']) ? ' ' . $c['url'] : '');
+        case 'event': return 'Event: ' . trim(($c['title'] ?? '') . ' on ' . ($c['date'] ?? '?') . (!empty($c['start']) ? ' ' . $c['start'] . (!empty($c['end']) ? '-' . $c['end'] : '') : '') . (!empty($c['place']) ? ' at ' . $c['place'] : ''));
+        case 'people': return 'People: ' . implode('; ', array_map(fn($p) => trim(($p['name'] ?? '') . (!empty($p['line']) ? ' - ' . $p['line'] : '')), $list($c['people'] ?? [])));
+        case 'gallery': return count($list($c['images'] ?? [])) . ' picture(s)';
+        case 'items': return implode("\n", array_map(fn($i) => '* ' . trim(($i['heading'] ?? '') . ': ' . ($i['text'] ?? ''), ': ') . (!empty($i['url']) ? ' ' . $i['url'] : ''), $list($c['items'] ?? [])));
+    }
+    return '';
+}
+
+/**
+ * MCP tool: find stories.
+ *
+ * @param array $args  q, state, limit - untrusted, each checked here
+ */
+function mcpToolSearchNews(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpNewsReader($analystId, $apiKey);
+    if (!NewsService::ready($conn)) return 'News is not set up on this install yet.';
+    $f = [];
+    if (isset($args['q']) && is_string($args['q']) && trim($args['q']) !== '') $f['q'] = mb_substr(trim($args['q']), 0, 200);
+    $state = in_array($args['state'] ?? '', ['live', 'scheduled', 'draft', 'expired', 'withdrawn', 'all'], true) ? $args['state'] : 'live';
+    if ($state !== 'all') $f['state'] = $state;
+    $rows = NewsService::listFor($conn, $ctx, $f, 500);
+    $limit = max(1, min(50, (int)($args['limit'] ?? 15)));
+    $label = $state === 'all' ? '' : " $state";
+    if (!$rows) return 'No' . $label . ' stories' . (isset($f['q']) ? ' match "' . $f['q'] . '"' : '') . ' that you can see.';
+    $out = [count($rows) . $label . ' stor' . (count($rows) === 1 ? 'y' : 'ies') . (count($rows) > $limit ? ", the first $limit (pinned, then newest):" : ':')];
+    foreach (array_slice($rows, 0, $limit) as $s) $out[] = mcpNewsLine($s);
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: one story in full - by number, or by words from its title.
+ *
+ * @param array $args  story - untrusted
+ */
+function mcpToolGetNewsStory(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpNewsReader($analystId, $apiKey);
+    if (!NewsService::ready($conn)) return 'News is not set up on this install yet.';
+    $ref = mb_substr(trim((string)($args['story'] ?? '')), 0, 200);
+    if ($ref === '') return 'Say which story - its number or words from its title.';
+    $id = preg_match('/^#?(\d+)$/', $ref, $m) ? (int)$m[1] : 0;
+    if (!$id) {
+        $hits = NewsService::listFor($conn, $ctx, ['q' => $ref], 20);
+        if (count($hits) > 1) return count($hits) . " stories match \"$ref\" - which one?\n" . implode("\n", array_map('mcpNewsLine', $hits));
+        $id = $hits ? $hits[0]['id'] : 0;
+    }
+    try {
+        if (!$id) throw new ServiceError('not_found', 'not_found', '');
+        $s = NewsService::get($conn, $ctx, $id);
+    } catch (ServiceError $e) {
+        return "No story \"$ref\" that you can see.";
+    }
+    $lines = ['Story #' . $s['id'] . ': ' . $s['title'], mcpNewsLine($s), 'It reaches ' . $s['audience_size'] . ' people on the portal.'];
+    if ($s['confirm_required'] && in_array($s['state'], ['live', 'expired'], true)) {
+        $lines[] = max(0, $s['audience_size'] - $s['confirmed']) . ' still have to confirm they have read it.';
+    }
+    $lines[] = 'The story:';
+    foreach ($s['blocks'] as $b) {
+        $t = mcpNewsBlockText($b);
+        if ($t !== '') $lines[] = mb_substr($t, 0, 2000);
+    }
+    return implode("\n", $lines);
+}
+
+/** MCP tool: what needs attention - the Dashboard counts, confirmations waiting, what is scheduled. */
+function mcpToolNewsAttention(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    $ctx = mcpNewsReader($analystId, $apiKey);
+    if (!NewsService::ready($conn)) return 'News is not set up on this install yet.';
+    $d = NewsService::dashboard($conn, $ctx);
+    $c = $d['counts'];
+    $out = ["News: {$c['live']} live, {$c['scheduled']} scheduled, {$c['draft']} draft(s), {$c['confirmations_outstanding']} confirmation(s) outstanding"
+            . ($c['confirmations_overdue'] ? " on {$c['confirmations_overdue']} story(ies) past their confirm-by date" : '') . ", {$c['reads_7_days']} read(s) in the last 7 days."];
+    $waiting = array_values(array_filter($d['confirm'], fn($s) => $s['waiting'] > 0));
+    usort($waiting, fn($a, $b) => strcmp((string)($a['confirm_by'] ?? '9999'), (string)($b['confirm_by'] ?? '9999')));
+    if ($waiting) {
+        $out[] = 'Waiting for confirmation:';
+        foreach ($waiting as $s) {
+            $late = $s['confirm_by'] && $s['confirm_by'] < gmdate('Y-m-d');
+            $out[] = '- #' . $s['id'] . ' "' . $s['title'] . '": ' . $s['waiting'] . ' of ' . $s['audience'] . ' still to confirm'
+                   . ($s['confirm_by'] ? ($late ? ', OVERDUE since ' : ', due ') . $s['confirm_by'] : '');
+        }
+    }
+    $sched = array_values(array_filter($d['recent'], fn($s) => $s['state'] === 'scheduled'));
+    if ($sched) {
+        $out[] = 'Scheduled:';
+        foreach ($sched as $s) $out[] = mcpNewsLine($s);
+    }
+    if (!$waiting && !$sched && !$c['draft']) $out[] = 'Nothing needs attention.';
+    return implode("\n", $out);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MAJOR INCIDENTS - read only. Visible exactly as its ticket is (mcpTicketScopeSql),
+   and under the ticket AI rules: a confidential ticket's subject, the major
+   incident's summary and its timeline are not sent while the block policy holds.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** The columns a major incident line reads, the confidential parts already masked. */
+function mcpMajorIncidentSelect(PDO $conn): string
+{
+    require_once __DIR__ . '/../ticket_sensitivity.php';
+    $conf = ticketAiExclusionSql($conn, 't') !== '';   // the block policy is on and the column exists
+    $summary = $conf ? "CASE WHEN t.sensitivity = 'confidential' THEN NULL ELSE m.summary END" : 'm.summary';
+    return "m.id, m.status, $summary AS summary, m.declared_datetime, m.resolved_datetime, m.bridge_url,
+            t.id AS ticket_id, t.ticket_number, " . ticketAiSubjectSql($conn, 't') . " AS subject,
+            " . ($conf ? "(t.sensitivity = 'confidential')" : '0') . " AS confidential,
+            (SELECT a.full_name FROM major_incident_role_holders h JOIN major_incident_roles r ON r.id = h.role_id
+               JOIN analysts a ON a.id = h.analyst_id WHERE h.major_incident_id = m.id AND r.is_manager = 1 LIMIT 1) AS manager";
+}
+
+/** One major incident as a line of text. */
+function mcpMajorIncidentLine(array $m): string
+{
+    $status = ['active' => 'LIVE', 'resolved' => 'resolved', 'stood_down' => 'stood down'][$m['status']] ?? $m['status'];
+    $bits = [MajorIncidentsService::reference((int)$m['id']), $status];
+    $bits[] = $m['summary'] !== null && $m['summary'] !== '' ? '"' . mb_substr($m['summary'], 0, 200) . '"' : '(no summary)';
+    $bits[] = 'ticket ' . $m['ticket_number'] . ' "' . $m['subject'] . '"';
+    if ($m['manager']) $bits[] = 'manager ' . $m['manager'];
+    $bits[] = 'declared ' . date('j M Y H:i', strtotime($m['declared_datetime'])) . ' UTC';
+    if ($m['resolved_datetime']) $bits[] = 'ended ' . date('j M Y H:i', strtotime($m['resolved_datetime'])) . ' UTC';
+    return '- ' . implode(', ', $bits);
+}
+
+/**
+ * MCP tool: find major incidents.
+ *
+ * @param array $args  q, status, limit - untrusted, each checked here
+ */
+function mcpToolSearchMajorIncidents(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/major_incidents.php';
+    if (!MajorIncidentsService::ready($conn)) return 'Major incidents is not set up on this install yet.';
+    [$scope, $sArgs] = mcpTicketScopeSql($conn, $apiKey);
+    $status = in_array($args['status'] ?? '', ['active', 'ended', 'all'], true) ? $args['status'] : 'active';
+    $where = $status === 'active' ? "m.status = 'active'" : ($status === 'ended' ? "m.status IN ('resolved', 'stood_down')" : '1 = 1');
+    $wArgs = [];
+    $q = isset($args['q']) && is_string($args['q']) ? mb_substr(trim($args['q']), 0, 200) : '';
+    if ($q !== '') {
+        $refId = preg_match('/^(?:mi-?)?0*(\d{1,9})$/i', $q, $rm) ? (int)$rm[1] : 0;
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+        // Words never match the hidden parts of a confidential one: the match itself would tell the AI they are there.
+        $conf = ticketAiExclusionSql($conn, 't');
+        $text = $conf !== '' ? "(t.sensitivity <> 'confidential' AND (m.summary LIKE ? OR t.subject LIKE ?))" : '(m.summary LIKE ? OR t.subject LIKE ?)';
+        $where .= " AND ($text OR t.ticket_number LIKE ?" . ($refId > 0 ? ' OR m.id = ?' : '') . ')';
+        array_push($wArgs, $like, $like, $like);
+        if ($refId > 0) $wArgs[] = $refId;
+    }
+    $limit = max(1, min(30, (int)($args['limit'] ?? 10)));
+    $st = $conn->prepare("SELECT " . mcpMajorIncidentSelect($conn) . " FROM major_incidents m JOIN tickets t ON t.id = m.ticket_id
+                          WHERE $where $scope ORDER BY (m.status = 'active') DESC, m.declared_datetime DESC LIMIT " . ($limit + 1));
+    $st->execute(array_merge($wArgs, $sArgs));
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    $what = ['active' => 'live', 'ended' => 'ended', 'all' => ''][$status];
+    if (!$rows) return 'No ' . ($what !== '' ? $what . ' ' : '') . 'major incidents' . ($q !== '' ? ' matching "' . $q . '"' : '') . '.';
+    $more = count($rows) > $limit;
+    $rows = array_slice($rows, 0, $limit);
+    $out = [count($rows) . ($more ? '+' : '') . ' ' . ($what !== '' ? $what . ' ' : '') . 'major incident' . (count($rows) === 1 && !$more ? '' : 's') . ':'];
+    foreach ($rows as $m) $out[] = mcpMajorIncidentLine($m);
+    return implode("\n", $out);
+}
+
+/**
+ * MCP tool: one major incident in full.
+ *
+ * @param array $args  major_incident - MI-0007, 7, or its ticket number - untrusted
+ */
+function mcpToolGetMajorIncident(PDO $conn, array $args, int $analystId, array $apiKey): string
+{
+    require_once __DIR__ . '/../services/major_incidents.php';
+    require_once __DIR__ . '/../ai_untrusted.php';
+    if (!MajorIncidentsService::ready($conn)) return 'Major incidents is not set up on this install yet.';
+    $ask = isset($args['major_incident']) && is_string($args['major_incident']) ? mb_substr(trim($args['major_incident']), 0, 60) : '';
+    if ($ask === '') return 'Say which major incident: its reference (MI-0007) or its ticket number.';
+    [$scope, $sArgs] = mcpTicketScopeSql($conn, $apiKey);
+    if (preg_match('/^(?:mi-?)?0*(\d{1,9})$/i', $ask, $rm)) { $where = 'm.id = ?'; $w = [(int)$rm[1]]; }
+    else { $where = "t.ticket_number = ? ORDER BY (m.status = 'active') DESC, m.declared_datetime DESC"; $w = [$ask]; }
+    // TRAP: the scope must come before any ORDER BY, so it is joined into the WHERE first.
+    $sql = "SELECT " . mcpMajorIncidentSelect($conn) . " FROM major_incidents m JOIN tickets t ON t.id = m.ticket_id WHERE 1 = 1 $scope AND ";
+    $st = $conn->prepare($sql . $where . ' LIMIT 1');
+    $st->execute(array_merge($sArgs, $w));
+    $m = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$m) return 'No major incident "' . $ask . '" that you can see.';
+    $id = (int)$m['id'];
+    $out = [mcpMajorIncidentLine($m)];
+    if ($m['bridge_url'] && !$m['confidential']) $out[] = 'Meeting link: ' . $m['bridge_url'];
+    $roles = $conn->prepare("SELECT r.name, r.is_manager, r.is_required, a.full_name FROM major_incident_roles r
+                        LEFT JOIN major_incident_role_holders h ON h.role_id = r.id AND h.major_incident_id = ?
+                        LEFT JOIN analysts a ON a.id = h.analyst_id
+                            WHERE r.is_active = 1 OR h.id IS NOT NULL ORDER BY r.is_manager DESC, r.display_order, r.id");
+    $roles->execute([$id]);
+    $out[] = '';
+    $out[] = 'Roles:';
+    foreach ($roles->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $out[] = '- ' . $r['name'] . ': ' . ($r['full_name'] ?: ((int)$r['is_required'] || (int)$r['is_manager'] ? 'NOBODY YET (required)' : 'nobody'));
+    }
+    $cm = $conn->prepare("SELECT name FROM major_incident_criteria_met WHERE major_incident_id = ? ORDER BY id");
+    $cm->execute([$id]);
+    $crit = $cm->fetchAll(PDO::FETCH_COLUMN);
+    if ($crit) $out[] = 'Criteria met: ' . implode('; ', $crit) . '.';
+    // Stage 2: the child tickets - a count only (the children are ordinary tickets, read with the ticket tools).
+    $kids = $conn->prepare("SELECT COUNT(*) AS n, SUM(COALESCE(ts.is_closed, 0) = 0) AS open FROM ticket_links tl
+                              JOIN tickets c ON c.id = tl.target_ticket_id AND c.deleted_datetime IS NULL
+                         LEFT JOIN ticket_statuses ts ON ts.id = c.status_id
+                             WHERE tl.relation_type = 'parent' AND tl.source_ticket_id = ?");
+    $kids->execute([(int)$m['ticket_id']]);
+    $k = $kids->fetch(PDO::FETCH_ASSOC);
+    if ((int)$k['n'] > 0) $out[] = 'Child tickets: ' . (int)$k['n'] . ' (' . (int)$k['open'] . ' open) - other tickets about the same outage.';
+    // Stage 3: communication - when the last update went out and whether the next is late (facts, no text).
+    if (MajorIncidentsService::commsReady($conn)) {
+        $c = $conn->prepare("SELECT status, declared_datetime, last_comms_datetime, update_every_minutes, status_incident_id, warroom_channel_id FROM major_incidents WHERE id = ?");
+        $c->execute([$id]);
+        $cm = $c->fetch(PDO::FETCH_ASSOC);
+        $every = $cm['update_every_minutes'] !== null ? (int)$cm['update_every_minutes'] : MajorIncidentsService::settings($conn)['update_every_minutes'];
+        $line = 'Updates: ' . ($every > 0 ? "every $every minutes" : 'no set interval') . '; last sent ' . ($cm['last_comms_datetime'] ? $cm['last_comms_datetime'] . ' UTC' : 'never');
+        if ($cm['status'] === 'active' && $every > 0) {
+            $due = strtotime(($cm['last_comms_datetime'] ?: $cm['declared_datetime']) . ' UTC') + $every * 60;
+            $line .= $due <= time() ? '; the next update is OVERDUE by ' . (int)ceil((time() - $due) / 60) . ' minutes' : '; the next is due in ' . (int)ceil(($due - time()) / 60) . ' minutes';
+        }
+        $out[] = $line . '.';
+        if ($cm['status_incident_id']) $out[] = 'It is on the Service Status page (a status incident is linked).';
+        if ($cm['warroom_channel_id']) $out[] = 'It has a War Room channel.';
+    }
+    // Stage 4: the post-incident review - its state only (the answers are people's words, kept for the page).
+    if (MajorIncidentsService::reviewReady($conn)) {
+        $rv = $conn->prepare("SELECT status, due_date, root_cause_known, problem_id, (SELECT COUNT(*) FROM major_incident_review_actions a WHERE a.review_id = r.id) AS actions
+                                FROM major_incident_reviews r WHERE major_incident_id = ?");
+        $rv->execute([$id]);
+        if ($r = $rv->fetch(PDO::FETCH_ASSOC)) {
+            $out[] = 'Post-incident review: ' . ($r['status'] === 'completed' ? 'completed' : 'open, due ' . $r['due_date'] . ($r['due_date'] < date('Y-m-d') ? ' (OVERDUE)' : ''))
+                   . '; root cause ' . ($r['root_cause_known'] === null ? 'not decided' : ((int)$r['root_cause_known'] ? 'known' : 'not known' . ($r['problem_id'] ? ' (a problem is open for it)' : '')))
+                   . '; ' . (int)$r['actions'] . ' action(s) as tasks.';
+        }
+    }
+    if ($m['confidential']) {
+        $out[] = '';
+        $out[] = 'Its ticket is confidential, so its summary and timeline are not sent to AI. An administrator can change that in Tickets -> Settings -> General.';
+        return implode("\n", $out);
+    }
+    $ev = $conn->prepare("SELECT e.event, e.detail, e.created_datetime, a.full_name FROM major_incident_events e
+                     LEFT JOIN analysts a ON a.id = e.analyst_id WHERE e.major_incident_id = ? ORDER BY e.created_datetime DESC, e.id DESC LIMIT 15");
+    $ev->execute([$id]);
+    $lines = [];
+    foreach (array_reverse($ev->fetchAll(PDO::FETCH_ASSOC)) as $e) {
+        $lines[] = date('j M H:i', strtotime($e['created_datetime'])) . ' ' . str_replace('_', ' ', $e['event'])
+                 . ($e['full_name'] ? ' (' . $e['full_name'] . ')' : '') . ($e['detail'] !== null && $e['detail'] !== '' ? ': ' . $e['detail'] : '');
+    }
+    $out[] = '';
+    $out[] = 'Timeline (latest 15, oldest first, UTC):';
+    // Updates are typed by people and often pasted from outside: fenced as outsider text.
+    $out[] = $lines ? aiUntrustedWrap(mb_substr(implode("\n", $lines), 0, 4000), 'major incident') : 'Nothing on the timeline yet.';
     return implode("\n", $out);
 }

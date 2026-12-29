@@ -36,7 +36,7 @@ $sections = [
     'questions'   => 5,   // questions from Forms (p5: working values out, GH #317)
     'kit'         => 3,
     'leaving'     => 2,
-    'workflows'   => 2,
+    'workflows'   => 3,   // p3: every step finished, the template tick (discussion #548)
     'people'      => 1,
     'portal'      => 2,   // GH #590: the portal page for HR
     'companies'   => 1,
@@ -58,7 +58,7 @@ $para = fn(string $k) => preg_replace(['/\*\*([^*]+)\*\*/', '/`([^`]+)`/'], ['<s
     <?php echo Tz::scriptTag(); ?>
     <script src="../assets/js/tz.js?v=5"></script>
     <script src="../assets/js/i18n.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/help.css?v=6">
     <style>

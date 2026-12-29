@@ -16,6 +16,7 @@
  */
 session_start();
 require_once '../config.php';
+require_once __DIR__ . '/../includes/asset_locations.php';   // a location is named only where the record's company may use it
 require_once '../includes/functions.php';
 require_once '../includes/i18n.php';
 require_once '../includes/theme.php';
@@ -54,7 +55,7 @@ $defaultTenantId = getDefaultTenantId($conn);
 $st = $conn->prepare("SELECT a.id, a.asset_tag, a.hostname, a.service_tag, a.manufacturer, a.model, t.name AS company_name,
                              at.name AS asset_type_name, al.name AS location_name
                         FROM assets a LEFT JOIN tenants t ON t.id = COALESCE(a.tenant_id, $defaultTenantId) LEFT JOIN asset_types at ON at.id = a.asset_type_id
-                        LEFT JOIN asset_locations al ON al.id = a.location_id
+                        LEFT JOIN asset_locations al ON al.id = a.location_id" . assetLocationUsableOn($conn, 'al', 'a.tenant_id') . "
                        WHERE 1 = 1" . $tSql . " ORDER BY a.asset_tag IS NULL, a.asset_tag, a.hostname LIMIT 40");
 $st->execute($tArgs);
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) {
@@ -94,7 +95,7 @@ $translationNamespaces = ['common', 'asset-management'];
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('assets', t('asset-management.label_designer.title') . ' - ' . $design['name'])); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/label-designer.css?v=1">
     <script>window.translations = <?php echo json_encode(I18n::exportForJs($translationNamespaces), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>;</script>

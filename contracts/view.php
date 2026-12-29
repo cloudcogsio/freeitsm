@@ -61,7 +61,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
     <script src="../assets/js/money.js?v=1"></script>
     <link rel="stylesheet" href="../assets/css/record-preview.css?v=1">
     <script src="../assets/js/record-preview.js?v=4"></script>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../assets/css/domain-links.css?v=1">
     <link rel="stylesheet" href="../assets/css/contract-dp.css?v=1">
@@ -163,6 +163,9 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
 
         .btn-edit-contract { background: var(--con-accent, #f59e0b); color: #fff; border: none; }
         .btn-edit-contract:hover { background: var(--con-accent-hover, #d97706); }
+        /* #615: Delete - outlined, so it never reads as the main action beside Edit. */
+        .btn-delete-contract { background: transparent; color: var(--danger-accent, #c62828); border: 1px solid currentColor; }
+        .btn-delete-contract:hover { background: var(--danger-bg, #fee2e2); }
         .btn-back { background: var(--surface-3, #e0e0e0); color: var(--text, #333); border: none; }
         .btn-back:hover { background: var(--surface-hover, #d0d0d0); }
 
@@ -221,6 +224,15 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
 
         .bool-yes { color: #155724; font-weight: 500; }
         .bool-no { color: var(--text-dim, #999); }
+        /* GH #570: how the notice date was worked out, and a date set by hand. */
+        .notice-sub { color: var(--text-dim, #888); font-size: var(--font-size-sm, 12px); font-weight: 400; }
+        .notice-late { color: var(--warning-text, #b45309); }
+        .notice-record select, .notice-record input { max-width: 260px; padding: var(--space-1, 4px) var(--space-2, 8px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-sm, 4px); font: inherit; }
+        .notice-record-row { grid-column: 1 / -1; }
+        .notice-cycles { border-collapse: collapse; font-size: var(--font-size-sm, 12px); margin-top: var(--space-1, 4px); }
+        .notice-cycles th, .notice-cycles td { text-align: left; padding: var(--space-1, 4px) var(--space-3, 12px) var(--space-1, 4px) 0; border-bottom: 1px solid var(--border-soft, #eee); }
+        .notice-cycles th { color: var(--text-dim, #888); font-weight: 600; }
+        .notice-tag { display: inline-block; padding: 0 var(--space-2, 8px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-lg, 8px); font-size: var(--font-size-xs, 11px); color: var(--text-dim, #888); font-weight: 400; }
 
         .dms-link a { color: var(--con-accent, #f59e0b); text-decoration: none; word-break: break-all; }
         .dms-link a:hover { text-decoration: underline; }
@@ -547,6 +559,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                         ${window.CT_SHOW_CALENDAR ? `<button type="button" class="btn btn-create-event" onclick="openEventModal()"><span class="cv-act-icon" aria-hidden="true">📅</span><span class="cv-act-label">${escapeHtml(window.t('contracts.detail.calendar'))}</span></button>` : ''}
                         ${window.CT_SHOW_ASSETS ? `<button type="button" class="btn btn-equipment-report" onclick="openReportModal()"><span class="cv-act-icon" aria-hidden="true">🖨️</span><span class="cv-act-label">${escapeHtml(window.t('contracts.report.button'))}</span></button>` : ''}<!-- GH #217: each button only while its module is on -->
                         <a href="edit.php?id=${c.id}" class="btn btn-edit-contract"><span class="cv-act-icon" aria-hidden="true">✏️</span><span class="cv-act-label">${escapeHtml(window.t('contracts.actions.edit'))}</span></a>
+                        <button type="button" class="btn btn-delete-contract" id="cvDelete" onclick="deleteContract()"><span class="cv-act-icon" aria-hidden="true">🗑️</span><span class="cv-act-label">${escapeHtml(window.t('contracts.actions.delete'))}</span></button>
                     </div>
                 </div>
                 <div class="contract-details">
@@ -560,7 +573,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                     </div>
                     <div class="detail-group">
                         <label>${escapeHtml(window.t('contracts.detail.status'))}</label>
-                        <div class="value"><span class="status-badge ${status.class}">${status.label}</span></div>
+                        <div class="value"><span class="status-badge ${status.class}">${escapeHtml(status.label)}</span></div>
                     </div>
                     <div class="detail-group full-width">
                         <label>${escapeHtml(window.t('contracts.detail.title_label'))}</label>
@@ -595,14 +608,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                         <label>${escapeHtml(window.t('contracts.detail.end_date'))}</label>
                         <div class="value">${formatDate(c.contract_end)}</div>
                     </div>
-                    <div class="detail-group">
-                        <label>${escapeHtml(window.t('contracts.detail.notice_period'))}</label>
-                        <div class="value">${c.notice_period_days ? window.t('contracts.detail.days', { n: c.notice_period_days }) : '-'}</div>
-                    </div>
-                    <div class="detail-group">
-                        <label>${escapeHtml(window.t('contracts.detail.notice_date'))}</label>
-                        <div class="value">${formatDate(c.notice_date)}</div>
-                    </div>
+                    ${noticeDetailHtml(c)}
 
                     <div class="section-divider"><h3>${escapeHtml(window.t('contracts.detail.section_financial'))}</h3></div>
                     <div class="detail-group">
@@ -724,6 +730,96 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
             if (c.contract_status_name && cls !== 'expired') label = c.contract_status_name;
 
             return { class: cls, label: label };
+        }
+
+        /**
+         * GH #570: the term, the notice period and the last day to give notice, with how it
+         * was worked out. Before Database Verification (no c.notice), the two fields as before.
+         */
+        function noticeDetailHtml(c) {
+            const grp = (label, value) => '<div class="detail-group"><label>' + escapeHtml(label) + '</label><div class="value">' + value + '</div></div>';
+            const N = (k, p) => window.t('contracts.notice.' + k, p);
+            const n = c.notice;
+            if (!n) {
+                return grp(window.t('contracts.detail.notice_period'), c.notice_period_days ? escapeHtml(window.t('contracts.detail.days', { n: c.notice_period_days })) : '-')
+                     + grp(window.t('contracts.detail.notice_date'), formatDate(c.notice_date));
+            }
+            const term = n.term_type === 'auto' && n.renewal_months ? N('term_auto_every', { n: n.renewal_months }) : N('term_' + (n.term_type || 'fixed'));
+            let html = grp(N('term'), escapeHtml(term));
+            const amount = n.notice_amount != null ? n.notice_amount : c.notice_period_days;
+            const unit = n.notice_amount != null ? (n.notice_unit || 'days') : 'days';
+            let period = amount != null && amount !== '' ? N('period_' + unit + (Number(amount) === 1 ? '_one' : ''), { n: amount }) : '';
+            if (period && n.notice_end_of) period = N('notice_end_of_txt', { period: period, endof: N('end_of_' + n.notice_end_of) });
+            html += grp(window.t('contracts.detail.notice_period'), period ? escapeHtml(period) : '-');
+            let last = formatDate(c.notice_date);
+            const calc = n.calc;
+            if (n.override && c.notice_date) {
+                last += ' <span class="notice-tag">' + escapeHtml(N('by_hand')) + '</span>';
+            } else if (calc && calc.deadline) {
+                const p = N('period_' + calc.unit + (calc.amount === 1 ? '_one' : ''), { n: calc.amount });
+                let w = N('working', { end: formatDate(calc.termination), period: p, deadline: formatDate(calc.deadline) });
+                if (calc.end_of) w = N('working_end_of', { end: formatDate(calc.termination), endof: N('end_of_' + calc.end_of) }) + '; ' + w;
+                last += '<div class="notice-sub">' + escapeHtml(w) + '</div>';
+                if (calc.next_term) last += '<div class="notice-sub notice-late">' + escapeHtml(N('next_term', { deadline: formatDate(calc.deadline), end: formatDate(calc.termination) })) + '</div>';
+            } else if (calc && !calc.deadline && n.term_type === 'open') {
+                last = '<div class="notice-sub">' + escapeHtml(N('any_time', { period: N('period_' + calc.unit + (calc.amount === 1 ? '_one' : ''), { n: calc.amount }) })) + '</div>';
+            }
+            html += grp(N('last_day'), last);
+            if (n.term_type === 'open' && calc && calc.termination) html += grp(N('next_termination'), formatDate(calc.termination));
+            html += noticeDecisionHtml(n);
+            html += noticeEarlierTermsHtml(n);
+            return html;
+        }
+
+        /** GH #570 stage 3: the terms that ended when the contract rolled forward. */
+        function noticeEarlierTermsHtml(n) {
+            const rows = n.earlier_terms || [];
+            if (!rows.length) return '';
+            const N = (k, p) => window.t('contracts.notice.' + k, p);
+            const body = rows.map(r => '<tr><td>' + formatDate(r.contract_end) + '</td><td>' + formatDate(r.notice_date) + '</td><td>'
+                + escapeHtml(N('decision_' + (r.decision || 'none'))) + '</td><td>' + (r.notice_sent_date ? formatDate(r.notice_sent_date) : escapeHtml(N('not_sent')))
+                + '</td><td>' + formatDate(r.new_contract_end) + '</td></tr>').join('');
+            return '<div class="detail-group notice-record-row"><label>' + escapeHtml(N('earlier_terms')) + '</label><table class="notice-cycles"><thead><tr><th>'
+                + escapeHtml(N('col_ended')) + '</th><th>' + escapeHtml(N('last_day')) + '</th><th>' + escapeHtml(N('decision')) + '</th><th>'
+                + escapeHtml(N('notice_sent')) + '</th><th>' + escapeHtml(N('col_renewed_to')) + '</th></tr></thead><tbody>' + body + '</tbody></table>'
+                + '<div class="notice-sub">' + escapeHtml(N('earlier_terms_hint')) + '</div></div>';
+        }
+
+        /** GH #570 stage 2: the renewal decision and notice sent - who and when, and the controls to record them. */
+        function noticeDecisionHtml(n) {
+            const d = n.decision;
+            if (!d) return '';   // before Database Verification
+            const N = (k, p) => window.t('contracts.notice.' + k, p);
+            const when = s => s ? (window.fmtDateTime ? fmtDateTime(s) : s) : '';
+            const decMeta = d.decision && d.decided_by_name ? '<div class="notice-sub">' + escapeHtml(N('decided_meta', { name: d.decided_by_name, when: when(d.decided_datetime) })) + '</div>' : '';
+            const sentMeta = d.notice_sent_date && d.sent_by_name ? '<div class="notice-sub">' + escapeHtml(N('notice_sent_meta', { name: d.sent_by_name })) + '</div>' : '';
+            if (!n.can_record) {
+                return '<div class="detail-group"><label>' + escapeHtml(N('decision')) + '</label><div class="value">' + escapeHtml(N('decision_' + (d.decision || 'none'))) + decMeta + '</div></div>'
+                     + '<div class="detail-group"><label>' + escapeHtml(N('notice_sent')) + '</label><div class="value">' + (d.notice_sent_date ? formatDate(d.notice_sent_date) : escapeHtml(N('not_sent'))) + sentMeta + '</div></div>';
+            }
+            const opts = ['', 'renew', 'renegotiate', 'terminate'].map(k => '<option value="' + k + '"' + ((d.decision || '') === k ? ' selected' : '') + '>' + escapeHtml(N('decision_' + (k || 'none'))) + '</option>').join('');
+            return '<div class="detail-group"><label for="noticeDecision">' + escapeHtml(N('decision')) + '</label><div class="value notice-record">'
+                 + '<select id="noticeDecision">' + opts + '</select>' + decMeta + '</div></div>'
+                 + '<div class="detail-group"><label for="noticeSentDate">' + escapeHtml(N('notice_sent')) + '</label><div class="value notice-record">'
+                 + '<input type="date" id="noticeSentDate" value="' + escapeHtml(d.notice_sent_date || '') + '">' + sentMeta + '</div></div>'
+                 + '<div class="detail-group notice-record-row"><button type="button" class="btn btn-primary btn-sm" onclick="saveNoticeDecision()">' + escapeHtml(N('record')) + '</button>'
+                 + '<div class="notice-sub">' + escapeHtml(N('never_sends')) + '</div></div>';
+        }
+
+        /** Saves the decision and notice sent (api/contracts/notice_decision.php), then redraws the contract. */
+        async function saveNoticeDecision() {
+            try {
+                const r = await fetch(API_BASE + 'notice_decision.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: parseInt(contractId, 10), decision: document.getElementById('noticeDecision').value, notice_sent_date: document.getElementById('noticeSentDate').value })
+                });
+                const d = await r.json();
+                if (!d.success) throw new Error(d.error || '');
+                showToast(window.t('contracts.notice.recorded'), 'success');
+                loadContract();
+            } catch (e) {
+                showToast(window.t('contracts.detail.error_prefix') + ' ' + (e.message || window.t('contracts.detail.save_failed')), 'error');
+            }
         }
 
         function formatDate(dateStr) {
@@ -905,6 +1001,29 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
                     body: JSON.stringify({ link_id: linkId, reference: value })
                 });
             } catch (e) { /* the field keeps what was typed; the next load corrects it */ }
+        }
+
+        /** #615: delete this contract, after saying exactly what goes with it. */
+        async function deleteContract() {
+            const okToGo = typeof window.showConfirm === 'function'
+                ? await window.showConfirm({
+                      title: window.t('contracts.detail.delete_title'),
+                      message: window.t('contracts.detail.delete_message'),
+                      okLabel: window.t('contracts.actions.delete'), okClass: 'danger'
+                  })
+                : confirm(window.t('contracts.detail.delete_message'));
+            if (!okToGo) return;
+            try {
+                const resp = await fetch(CONTRACTS_API + 'delete_contract.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: parseInt(contractId, 10) })
+                });
+                const data = await resp.json();
+                if (!data.success) { showToast(data.error || window.t('contracts.detail.delete_failed'), 'error'); return; }
+                window.location.href = 'index.php';
+            } catch (e) {
+                showToast(window.t('contracts.detail.delete_failed'), 'error');
+            }
         }
 
         async function unlinkAsset(linkId) {
@@ -1508,7 +1627,7 @@ $peopleBase = analystCanAccessModule(connectToDatabase(), (int)$_SESSION['analys
     <script>window.CT_SHOW_DOMAINS = <?php echo $ctShowDomains ? 'true' : 'false'; ?>; window.CT_SHOW_PROJECTS = <?php echo $ctShowProjects ? 'true' : 'false'; ?>; window.CT_SHOW_POS = <?php echo $ctShowPos ? 'true' : 'false'; ?>; /* 7.0.0 */ /* GH #217 */ window.CT_SHOW_ASSETS = <?php echo $ctShowAssets ? 'true' : 'false'; ?>; window.CT_SHOW_TASKS = <?php echo $ctShowTasks ? 'true' : 'false'; ?>; window.CT_SHOW_CALENDAR = <?php echo $ctShowCalendar ? 'true' : 'false'; ?>; window.CT_SHOW_SOFTWARE = <?php echo $ctShowSoftware ? 'true' : 'false'; ?>; /* GH #577 */ window.CT_BASE = <?php echo json_encode(BASE_URL); ?>;</script>
     <script src="../assets/js/domain-links.js?v=2"></script>
     <script src="../assets/js/project-links.js?v=1"></script>
-    <script src="../assets/js/po-links.js?v=3"></script>
+    <script src="../assets/js/po-links.js?v=4"></script>
     <?php require_once __DIR__ . '/../includes/contracts/dp_fields.php'; echo contractDpBootstrap(); /* GH #569 */ ?>
     <script src="../assets/js/contract-dp.js?v=2"></script>
     <script src="../assets/js/mobile.js?v=87"></script>

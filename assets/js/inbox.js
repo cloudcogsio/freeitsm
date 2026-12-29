@@ -505,6 +505,20 @@ let expandedFolders = {};
 // Guards against out-of-order list responses - see loadEmails().
 let loadEmailsToken = 0;
 let currentNotes = [];
+// Photos in the ticket conversation (28 Dec 2026): set from get_notes / get_ticket_thread's
+// `photos` - true only when photos are shown and this analyst has not turned them off.
+let convPhotosNotes = false;
+let convPhotosThread = false;
+
+/**
+ * The small round photo before a note's author or a message's sender - the photo when the
+ * server sent its address (only ever one this analyst may see), otherwise the initials in a
+ * grey circle so names still line up.
+ */
+function convAvatarHtml(url, name) {
+    if (url) return `<img class="conv-avatar" src="${escapeHtml(url)}" alt="" loading="lazy">`;
+    return `<span class="conv-avatar conv-avatar-initials" aria-hidden="true">${escapeHtml(inboxInitials(name) || '?')}</span>`;
+}
 let emailEditor = null;
 let emailAttachments = [];
 let ticketAttachments = []; // Attachments linked to current ticket
@@ -3669,7 +3683,7 @@ function displayEmail(email, recordings) {
                 <div class="email-meta-row">
                     <div class="email-meta-label">${escapeHtml(t('tickets.change_requester.requester'))}</div>
                     <div class="email-meta-value">${email.requester_email || email.requester_name
-                        ? linkPerson(senderLabel(email.requester_name, email.requester_email, true), email.requester_email, email.user_id) + requesterDialHtml(email)
+                        ? requesterPhotoHtml(email) + linkPerson(senderLabel(email.requester_name, email.requester_email, true), email.requester_email, email.user_id) + requesterDialHtml(email)
                         : '<span class="participant-none">' + escapeHtml(t('tickets.reading_pane.requester_none')) + '</span>'}
                         <a href="#" class="req-change-link" onclick="event.preventDefault();openChangeRequester();">${escapeHtml(t('tickets.change_requester.link'))}</a></div>
                 </div>
@@ -3729,6 +3743,7 @@ function displayEmail(email, recordings) {
                 <span>${escapeHtml(tf('tickets.actions.export', 'Export'))}</span>
             </button>
             ${buildWriteUpButton(email)}
+            ${typeof buildMajorIncidentButton === "function" ? buildMajorIncidentButton(email) : ""}
             ${ticketModuleOn('csat') ? `<button class="action-btn pane-secondary" onclick="requestCsatSurvey()" title="Send a satisfaction survey to the requester">
                 <span class="action-btn-icon">⭐</span>
                 <span>${escapeHtml(t('tickets.actions.request_feedback'))}</span>
@@ -3789,6 +3804,7 @@ function displayEmail(email, recordings) {
     loadTicketDomains(email.ticket_id);
     loadTicketPurchaseOrders(email.ticket_id);   // 7.0.0
     loadTicketShipments(email.ticket_id);   // Logistics #554
+    if (typeof loadTicketMajorIncident === "function") loadTicketMajorIncident(email.ticket_id);   // Major incidents: the banner (major-incident-ticket.js)
     loadTicketArticles(email.ticket_id);   // GH #467: the Knowledge articles it used
     loadTicketProjects(email.ticket_id);
     loadTicketAssets(email.ticket_id);
@@ -5045,6 +5061,7 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
         currentTicketChannel = data.channel || 'email';
         currentChannelWindowOpen = !!data.window_open;
         currentChannelProvider = data.channel_provider || '';
+        convPhotosThread = !!data.photos;
 
         // Render the composer on a fresh open, or when the 24h-window state flips —
         // but NOT on every auto-refresh, so an in-progress draft/template isn't wiped.
@@ -5069,17 +5086,18 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                           to save one click would be a bad trade. */''}
                     <div class="thread-meta" oncontextmenu="event.preventDefault(); openSplitModal(${ticketId}, ${e.id}); return false;">
                         <span class="thread-direction-badge ${isOutbound ? 'outbound' : 'inbound'}">${escapeHtml(isOutbound ? t('tickets.reading_pane.badge_sent') : t('tickets.reading_pane.badge_received'))}</span>
-                        <strong>${senderLabel(e.from_name, e.from_address, false)}</strong>
+                        ${convPhotosThread ? convAvatarHtml(e.sender_photo, (isOutbound && e.sent_by_name) || e.from_name || e.from_address) : ''}<strong>${senderLabel(e.from_name, e.from_address, false)}</strong>
                         ${e.from_address && (addressWorthShowing(e.from_address) || !e.from_name) ? '&lt;' + escapeHtml(e.from_address) + '&gt; ' : ''}&mdash; ${formatFullDateTime(e.received_datetime)}
                         ${/* GH #452: who sent it - the mailbox or the bot is only how it went. */''}
                         ${isOutbound && e.sent_by_name ? `<span class="thread-sent-by">${escapeHtml(t('tickets.reading_pane.sent_by', { name: e.sent_by_name }))}</span>` : ''}
+                        ${entryEditedHtml(e)}
                         ${/* Split starts FROM a message, so the control belongs on the
                               message — not in the toolbar, where you would first have to
                               say which one. Revealed on hover: it is an occasional action
                               and eleven of them would shout over the conversation. */''}
                         ${/* GH #306: Reply / Forward FROM this message - starts from its subject, so a
                               provider's own number ("#TCK89633 - FW: ...") carries into the follow-up. */''}
-                        ${(e.channel || 'email') === 'email' ? `
+                        ${(e.channel || 'email') === 'email' && !e.deleted_at ? `
                         <button type="button" class="thread-split-btn" title="${escapeHtml(t('tickets.thread.reply_this_title'))}" onclick="replyFromThread(${e.id}, 'reply')">
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
                             <span>${escapeHtml(t('tickets.thread.reply'))}</span>
@@ -5090,7 +5108,7 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                         </button>` : ''}
                         ${/* Translate this message (Enterprise readiness roadmap item 3) - only when
                               an administrator has switched it on (Tickets -> Settings -> General). */''}
-                        ${(window.TICKET_AI && window.TICKET_AI.translate_enabled) ? `
+                        ${(window.TICKET_AI && window.TICKET_AI.translate_enabled) && !e.deleted_at ? `
                         <button type="button" class="thread-split-btn" title="${escapeHtml(t('tickets.thread.translate_title'))}" onclick="translateThreadMessage(${ticketId}, ${e.id}, this)">
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
                             <span>${escapeHtml(t('tickets.thread.translate'))}</span>
@@ -5100,6 +5118,10 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a3 3 0 0 0 3 3h6"/><path d="M6 21v-6"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg>
                             <span>${escapeHtml(t('tickets.split.from_here'))}</span>
                         </button>
+                        ${/* GH #626: a reply sent from the ticket - edit or delete the record of it. */''}
+                        ${e.can_change ? `
+                        <button type="button" class="thread-split-btn" onclick="editTicketEntry('reply', ${Number(e.id)})"><span>${escapeHtml(t('tickets.entries.edit'))}</span></button>
+                        <button type="button" class="thread-split-btn" onclick="deleteTicketEntry('reply', ${Number(e.id)})"><span>${escapeHtml(t('tickets.entries.delete'))}</span></button>` : ''}
                     </div>
                     ${(e.channel || 'email') === 'email' ? threadRecipientsHtml(e) : ''}
                     ${e.subject && (e.channel || 'email') === 'email' ? `<div class="thread-subject">${escapeHtml(e.subject)}</div>` : ''}
@@ -5108,7 +5130,7 @@ async function loadCorrespondenceThread(ticketId, isAuto = false) {
                             ? t('tickets.reading.same_as_identical').replace('{time}', formatFullDateTime(e.same_as_time))
                             : t('tickets.reading.same_as_near').replace('{time}', formatFullDateTime(e.same_as_time)))}</div>` : ''}
                     ${+e.is_auto_reply ? `<div class="dup-note">${escapeHtml(t('tickets.reading.auto_reply'))}</div>` : ''}
-                    ${emailBodyHost(e.body_content, 'thread-message-body' + ((e.same_kind && MC.flag_duplicates) || +e.is_auto_reply ? ' mc-force' : ''), e.body_type)}
+                    ${e.deleted_at ? entryDeletedHtml(e) : emailBodyHost(e.body_content, 'thread-message-body' + ((e.same_kind && MC.flag_duplicates) || +e.is_auto_reply ? ' mc-force' : ''), e.body_type)}
                     <div class="thread-translation" id="thread-tr-${e.id}" hidden></div>
                 `;
             }).join('');
@@ -6616,6 +6638,11 @@ function ticketAuditText(e) {
                    + (d.note_changed ? ' ' + t('tickets.audit.and_note') : '');
         case 'Note added':   return t(d.internal ? 'tickets.audit.note_internal' : 'tickets.audit.note_shared');
         case 'Reply sent':   return t('tickets.audit.reply_sent', { via: e.new_value || '' });
+        // GH #626: who and when only - the earlier wording is never kept.
+        case 'Note edited':   return t('tickets.audit.note_edited');
+        case 'Note deleted':  return t('tickets.audit.note_deleted');
+        case 'Reply edited':  return t('tickets.audit.reply_edited');
+        case 'Reply deleted': return t('tickets.audit.reply_deleted');
         case 'Viewed':       return t('tickets.audit.viewed', { what: e.new_value || '' });
     }
     return t('tickets.audit.changed', { field: e.field_name, from: e.old_value || '-', to: e.new_value || '-' });
@@ -6723,6 +6750,15 @@ function inboxRowName(email) {
  * @param {string|null} address
  * @param {number|null} userId
  */
+/**
+ * Discussion #545: the requester's photo before their name - get_email_detail.php sends
+ * requester_photo (app-root relative) only when photos are shown and this analyst may see it.
+ */
+function requesterPhotoHtml(email) {
+    if (!email.requester_photo) return '';
+    return `<img class="req-photo" src="../${escapeHtml(email.requester_photo)}" alt="">`;
+}
+
 function linkPerson(labelHtml, address, userId) {
     const a = (address || '').trim();
     if (!userId && !a) return labelHtml;
@@ -7798,6 +7834,7 @@ async function loadNotes(ticketId) {
         window.TicketWorkspace?.setSectionState(ticketId, 'conversation', 'ready', null, 'notes');
         if (data.success) {
             currentNotes = data.notes;
+            convPhotosNotes = !!data.photos;
             renderNotes();
         }
     } catch (error) {
@@ -8116,6 +8153,18 @@ function renderNotes() {
                 ? t('tickets.note_author.system')
                 : t('tickets.note_author.former');
         }
+        // GH #626: a deleted note keeps its place - who removed it and when, nothing more.
+        if (note.deleted_at) {
+            html += `
+            <div class="note-item note-item-deleted">
+                <div class="note-header">
+                    <span class="note-author">${convPhotosNotes ? convAvatarHtml(note.author_photo, author) : ''}${escapeHtml(author)}</span>
+                    <span>${formatDateTime(note.created_datetime)}</span>
+                </div>
+                ${entryDeletedHtml(note)}
+            </div>`;
+            return;
+        }
         // Files attached to this note (discussion #69). A file is a download
         // link; a DMS entry is a link out. Both go through the documents block's
         // own endpoints, so the permission check happens server-side on every
@@ -8185,11 +8234,12 @@ function renderNotes() {
         html += `
             <div class="note-item${external}${visClass}">
                 <div class="note-header">
-                    <span class="note-author">${escapeHtml(author)}${visBadge}</span>
-                    <span>${formatDateTime(note.created_datetime)}</span>
+                    <span class="note-author">${convPhotosNotes ? convAvatarHtml(note.author_photo, author) : ''}${escapeHtml(author)}${visBadge}</span>
+                    <span>${entryEditedHtml(note)}${formatDateTime(note.created_datetime)}</span>
                 </div>
                 <div class="note-text">${body.html}</div>
                 ${files}
+                ${entryActionsHtml('note', note)}
             </div>
         `;
     });
@@ -8447,6 +8497,115 @@ function openNoteModal() {
     // A note counts as writing too — a colleague should know before they type
     // the same thing (#934).
     setPresenceComposing(true);
+}
+
+// ===== Editing and deleting a note or a sent reply (GH #626) =================
+// Shown only where the server says can_change (the two Tickets permissions, and only a
+// message sent FROM the ticket); the server checks again on every call
+// (includes/ticket_entries.php). The text is fetched as stored, never taken from the
+// screen: the conversation shows a reply with its quoted history stripped.
+
+/** "Edited by Sam Rivera" on an entry changed since it was saved, or nothing. */
+function entryEditedHtml(x) {
+    if (!x || !x.edited_at || x.deleted_at) return '';
+    return `<span class="entry-edited" title="${escapeHtml(formatDateTime(x.edited_at))}">${escapeHtml(t('tickets.entries.edited', { name: x.edited_by || t('tickets.note_author.former') }))}</span>`;
+}
+
+/** The line a deleted entry leaves: who removed it and when. */
+function entryDeletedHtml(x) {
+    return `<div class="entry-deleted">${escapeHtml(t('tickets.entries.deleted', { name: x.deleted_by || t('tickets.note_author.former'), when: formatDateTime(x.deleted_at) }))}</div>`;
+}
+
+/** Edit and Delete under a note the analyst may change. */
+function entryActionsHtml(kind, x) {
+    if (!x || !x.can_change) return '';
+    return `<div class="entry-actions">
+        <button type="button" class="entry-action-btn" onclick="editTicketEntry(${jsArg(kind)}, ${Number(x.id)})">${escapeHtml(t('tickets.entries.edit'))}</button>
+        <button type="button" class="entry-action-btn" onclick="deleteTicketEntry(${jsArg(kind)}, ${Number(x.id)})">${escapeHtml(t('tickets.entries.delete'))}</button>
+    </div>`;
+}
+
+let entryEditing = null;   // {kind, id, html}
+
+async function ticketEntryCall(body) {
+    const r = await fetch(API_BASE + 'ticket_entry.php', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ ticket_id: currentEmail && currentEmail.ticket_id }, body))
+    });
+    return r.json();
+}
+
+/** Open the edit box with the entry's stored text. */
+async function editTicketEntry(kind, id) {
+    let j;
+    try { j = await ticketEntryCall({ action: 'get', kind, id }); } catch (e) { j = null; }
+    if (!j || !j.success) { showToast((j && j.error) || t('tickets.entries.failed'), 'error'); return; }
+    entryEditing = { kind, id, html: !!j.html };
+    document.getElementById('entryEditTitle').textContent = t(kind === 'note' ? 'tickets.entries.edit_note_title' : 'tickets.entries.edit_reply_title');
+    document.getElementById('entryEditHint').textContent = t(kind === 'note' ? 'tickets.entries.note_hint' : 'tickets.entries.reply_hint');
+    const ta = document.getElementById('entryEditText');
+    const wrap = document.getElementById('entryEditHtmlWrap');
+    ta.hidden = entryEditing.html;
+    wrap.hidden = !entryEditing.html;
+    document.getElementById('entryEditModal').classList.add('active');
+    if (entryEditing.html) {
+        const isDark = (document.documentElement.getAttribute('data-theme-mode') || 'light') === 'dark';
+        if (window.tinymce && tinymce.get('entryEditHtml')) tinymce.get('entryEditHtml').remove();
+        document.getElementById('entryEditHtml').value = j.text;
+        tinymce.init({
+            cache_suffix: '?v=' + tinymce.majorVersion + '.' + tinymce.minorVersion,
+            selector: '#entryEditHtml', license_key: 'gpl', height: 360, menubar: false,
+            skin: isDark ? 'oxide-dark' : 'oxide', content_css: isDark ? 'dark' : 'default',
+            plugins: ['lists', 'link', 'table', 'code'],
+            toolbar: 'undo redo | bold italic | bullist numlist | link | removeformat | code',
+            content_style: 'body { font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif; font-size: 14px; } @media (pointer: coarse) { body { font-size: 16px; } }'
+        });
+    } else {
+        ta.value = j.text;
+        requestAnimationFrame(() => ta.focus());
+    }
+}
+
+function closeEntryEdit() {
+    document.getElementById('entryEditModal').classList.remove('active');
+    if (window.tinymce && tinymce.get('entryEditHtml')) tinymce.get('entryEditHtml').remove();
+    entryEditing = null;
+}
+
+async function saveEntryEdit() {
+    if (!entryEditing) return;
+    const { kind, id, html } = entryEditing;
+    const text = html ? (tinymce.get('entryEditHtml') ? tinymce.get('entryEditHtml').getContent() : '') : document.getElementById('entryEditText').value;
+    const btn = document.getElementById('entryEditSave');
+    btn.disabled = true;
+    let j;
+    try { j = await ticketEntryCall({ action: 'edit', kind, id, text }); } catch (e) { j = null; }
+    btn.disabled = false;
+    if (!j || !j.success) { showToast((j && j.error) || t('tickets.entries.failed'), 'error'); return; }
+    closeEntryEdit();
+    showToast(t('tickets.entries.saved'), 'success');
+    entryRefresh(kind);
+}
+
+/** Delete, once the analyst has confirmed. */
+async function deleteTicketEntry(kind, id) {
+    const ok = await showConfirm({
+        title:   t(kind === 'note' ? 'tickets.entries.delete_note_title' : 'tickets.entries.delete_reply_title'),
+        message: t(kind === 'note' ? 'tickets.entries.delete_note_confirm' : 'tickets.entries.delete_reply_confirm'),
+        okLabel: t('tickets.entries.delete'), okClass: 'danger'
+    });
+    if (!ok) return;
+    let j;
+    try { j = await ticketEntryCall({ action: 'delete', kind, id }); } catch (e) { j = null; }
+    if (!j || !j.success) { showToast((j && j.error) || t('tickets.entries.failed'), 'error'); return; }
+    showToast(t('tickets.entries.deleted_toast'), 'success');
+    entryRefresh(kind);
+}
+
+function entryRefresh(kind) {
+    if (!currentEmail) return;
+    if (kind === 'note') loadNotes(currentEmail.ticket_id);
+    else loadCorrespondenceThread(currentEmail.ticket_id);
 }
 
 // The note box (GH #224): a screenshot pasted into it lands at the cursor, and
@@ -11497,7 +11656,7 @@ async function performSearch() {
         if (data.success) {
             renderSearchResults(data.results);
         } else {
-            resultsContainer.innerHTML = `<div class="search-results-empty">Error: ${data.error}</div>`;
+            resultsContainer.innerHTML = `<div class="search-results-empty">Error: ${escapeHtml(data.error || '')}</div>`;
         }
     } catch (error) {
         console.error('Search error:', error);
@@ -11523,7 +11682,7 @@ function renderSearchResults(results) {
                 <div class="search-result-subject">${escapeHtml(ticket.subject)}</div>
                 <div class="search-result-meta">
                     <span>${senderLabel(ticket.from_name, ticket.from_address, false)}</span>
-                    <span>${ticket.status}</span>
+                    <span>${escapeHtml(ticket.status || '')}</span>
                     <span>${formatDateTime(ticket.received_datetime)}</span>
                 </div>
             </div>

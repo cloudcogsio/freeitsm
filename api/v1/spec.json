@@ -809,6 +809,88 @@
                     }
                 },
                 {
+                    "m": "PATCH",
+                    "p": "\/tickets\/{id}\/notes\/{note_id}",
+                    "perm": "ticket_notes.update",
+                    "s": "Edit a note",
+                    "d": "Changes a note's text (GH #626). The key's analyst also needs the Tickets permission \"Edit and delete the notes and replies you wrote\" for a note they wrote, or \"Edit and delete anyone's notes and replies\" for anyone else's - otherwise 403. A deleted note answers 409. The note is marked edited with who and when; the ticket history records the edit, never the earlier wording.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Ticket id",
+                            "req": true
+                        },
+                        {
+                            "name": "note_id",
+                            "in": "path",
+                            "desc": "Note id",
+                            "req": true
+                        },
+                        {
+                            "name": "text",
+                            "in": "body",
+                            "desc": "The new text",
+                            "req": true
+                        }
+                    ],
+                    "body": {
+                        "text": "Chased the supplier - replacement part due Monday."
+                    },
+                    "section": "Ticket notes, conversation & history",
+                    "slug": "patch-tickets-id-notes-note_id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Correct a note",
+                                "note": "Replaces the text; the note shows as edited.",
+                                "path": {
+                                    "id": "42",
+                                    "note_id": "7"
+                                },
+                                "body": {
+                                    "text": "Chased the supplier - replacement part due Monday."
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "DELETE",
+                    "p": "\/tickets\/{id}\/notes\/{note_id}",
+                    "perm": "ticket_notes.delete",
+                    "s": "Delete a note",
+                    "d": "Deletes a note (GH #626): its text is removed, its files are deleted and it leaves search. It stays in the list with deleted_at and deleted_by, and empty text. The same Tickets permissions as Edit a note apply; an already deleted note answers 404.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Ticket id",
+                            "req": true
+                        },
+                        {
+                            "name": "note_id",
+                            "in": "path",
+                            "desc": "Note id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Ticket notes, conversation & history",
+                    "slug": "delete-tickets-id-notes-note_id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Delete a note",
+                                "note": "Removes the text and the note's files.",
+                                "path": {
+                                    "id": "42",
+                                    "note_id": "7"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
                     "m": "GET",
                     "p": "\/tickets\/{id}\/watchers",
                     "perm": "ticket_watchers.read",
@@ -1357,6 +1439,65 @@
                                 "path": {
                                     "id": "42"
                                 }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/tickets\/{id}\/attachments\/{attachment_id}\/content",
+                    "perm": "ticket_attachments.read",
+                    "s": "Download a ticket's attachment",
+                    "d": "The file itself, for one row of GET \/tickets\/{id}\/attachments: give the row's id and its source (message or note) - the two are numbered separately. Needs documents.download as well. A message's file always downloads as application\/octet-stream with its filename (never under the sender's content type); a note's document as it does from a project. Every download is logged and counted against the key's download limits. A note's link document answers JSON with its external_url.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Ticket id",
+                            "req": true
+                        },
+                        {
+                            "name": "attachment_id",
+                            "in": "path",
+                            "desc": "The id from GET \/tickets\/{id}\/attachments",
+                            "req": true
+                        },
+                        {
+                            "name": "source",
+                            "in": "query",
+                            "desc": "message or note - the source from GET \/tickets\/{id}\/attachments",
+                            "req": true
+                        }
+                    ],
+                    "section": "Ticket notes, conversation & history",
+                    "slug": "get-tickets-id-attachments-attachment-id-content",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 400,
+                                "slug": "invalid_parameter",
+                                "when": "'source' is missing or not message \/ note."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key does not have documents.download."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such ticket in the key's scope, or no such file on its messages \/ document on its notes."
+                            },
+                            {
+                                "code": 410,
+                                "slug": "gone",
+                                "when": "The file is recorded but missing from storage."
+                            },
+                            {
+                                "code": 429,
+                                "slug": "download_limit",
+                                "when": "The key has reached its download limits for the hour."
                             }
                         ]
                     }
@@ -8347,9 +8488,15 @@
                             "req": false
                         },
                         {
+                            "name": "term_type \/ renewal_months \/ notice_amount \/ notice_unit \/ notice_end_of \/ notice_date_override",
+                            "in": "body",
+                            "desc": "GH #570: term_type fixed | auto | open, renewal_months for auto; notice_amount + notice_unit days | weeks | months; notice_end_of month | quarter | year (or null). With notice_date_override 0 the last day to give notice is worked out and stored in notice_date; sending notice_date on its own sets it by hand (1)",
+                            "req": false
+                        },
+                        {
                             "name": "contract_value \/ currency",
                             "in": "body",
-                            "desc": "Amount + 3-letter currency code",
+                            "desc": "Amount + 3-letter currency code. For exact decimal writes, send contract_value as a plain-decimal string; exponent notation in strings is refused. JSON numbers are accepted with PHP's normal int/float precision.",
                             "req": false
                         },
                         {
@@ -10672,6 +10819,18 @@
                             "in": "body",
                             "desc": "The deputy - a person, by id or email, in the cost centre's company, not the owner. null or \"\" clears it",
                             "req": false
+                        },
+                        {
+                            "name": "billing_name",
+                            "in": "body",
+                            "desc": "GH #614: the organisation or site a purchase order charged here is billed to (Bill to on the PO sent to a supplier). Empty on both billing fields = the parent's are used. null or \"\" clears it",
+                            "req": false
+                        },
+                        {
+                            "name": "billing_address",
+                            "in": "body",
+                            "desc": "GH #614: the billing address, lines separated by \\n. null or \"\" clears it",
+                            "req": false
                         }
                     ],
                     "body": {
@@ -10892,6 +11051,18 @@
                             "name": "deputy_user_id \/ deputy_email",
                             "in": "body",
                             "desc": "The deputy - a person, by id or email, in the cost centre's company, not the owner. null or \"\" clears it",
+                            "req": false
+                        },
+                        {
+                            "name": "billing_name",
+                            "in": "body",
+                            "desc": "GH #614: the organisation or site a purchase order charged here is billed to (Bill to on the PO sent to a supplier). Empty on both billing fields = the parent's are used. null or \"\" clears it",
+                            "req": false
+                        },
+                        {
+                            "name": "billing_address",
+                            "in": "body",
+                            "desc": "GH #614: the billing address, lines separated by \\n. null or \"\" clears it",
                             "req": false
                         }
                     ],
@@ -11305,7 +11476,7 @@
                     "p": "\/purchase-orders",
                     "perm": "purchase_orders.read",
                     "s": "List \/ search purchase orders",
-                    "d": "Purchase orders in the key's companies, newest first, with their status, other party, total and how long they have been waiting. The same rows the Purchase orders list shows the key's analyst. q searches the number, their number, title, notes, the other party and line text. Up to 500 matches are looked through per call; page through them with page and per_page.",
+                    "d": "Purchase orders in the key's companies, newest first, with their status, other party, total and how long they have been waiting. The same rows the Purchase orders list shows the key's analyst. q searches the number, their number, title, notes, the other party and line text. A window of up to 500 matches is selected per call, then page and per_page slice that window. meta.capped is true when more matches may exist outside the window or rows were found beyond the filtered 20,000-row safety cap; then meta.total is the window count, not the install-wide total. Narrow the filters to reach older rows.",
                     "params": [
                         {
                             "name": "q",
@@ -11352,13 +11523,19 @@
                         {
                             "name": "from",
                             "in": "query",
-                            "desc": "PO date on or after (YYYY-MM-DD)",
+                            "desc": "Date on or after (YYYY-MM-DD) - the PO date unless date_field says otherwise",
                             "req": false
                         },
                         {
                             "name": "to",
                             "in": "query",
-                            "desc": "PO date on or before (YYYY-MM-DD)",
+                            "desc": "Date on or before (YYYY-MM-DD) - the PO date unless date_field says otherwise",
+                            "req": false
+                        },
+                        {
+                            "name": "date_field",
+                            "in": "query",
+                            "desc": "Which date from and to filter on: po_date (default), expected, delivered or created",
                             "req": false
                         },
                         {
@@ -13004,6 +13181,1126 @@
                     },
                     "section": "Logistics",
                     "slug": "get-courier-services"
+                }
+            ]
+        },
+        {
+            "section": "Major incidents",
+            "items": [
+                {
+                    "m": "GET",
+                    "p": "\/major-incidents",
+                    "perm": "major_incidents.read",
+                    "s": "List \/ search major incidents",
+                    "d": "Major incidents whose tickets the key may see (its companies, its analyst's departments), live ones first, then newest. q searches the summary, the ticket's subject and number, and the reference (MI-0007).",
+                    "params": [
+                        {
+                            "name": "status",
+                            "in": "query",
+                            "desc": "active, resolved, stood_down or closed (resolved or stood down)",
+                            "req": false
+                        },
+                        {
+                            "name": "q",
+                            "in": "query",
+                            "desc": "Words to look for",
+                            "req": false
+                        },
+                        {
+                            "name": "since",
+                            "in": "query",
+                            "desc": "Declared on or after this date, YYYY-MM-DD",
+                            "req": false
+                        },
+                        {
+                            "name": "page",
+                            "in": "query",
+                            "desc": "Page number (default 1)",
+                            "req": false
+                        },
+                        {
+                            "name": "per_page",
+                            "in": "query",
+                            "desc": "Rows per page (default 50, max 200)",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 400,
+                                "slug": "invalid_parameter",
+                                "when": "'status' is not one of the listed values, or 'since' is not a date."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "get-major-incidents"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/major-incidents",
+                    "perm": "major_incidents.create",
+                    "s": "Declare a major incident",
+                    "d": "Declares a major incident on an existing ticket (ticket_id) or on a new one (new_ticket), through the same rules as the Declare screen: one active major incident per ticket, the manager given the manager role, a note on the ticket, the workflow trigger. The key's analyst must have Declare major incidents.",
+                    "params": [
+                        {
+                            "name": "ticket_id",
+                            "in": "body",
+                            "desc": "The ticket it is on - or give new_ticket",
+                            "req": false
+                        },
+                        {
+                            "name": "new_ticket",
+                            "in": "body",
+                            "desc": "{subject, description, requester_email, company_id} - the ticket to create first",
+                            "req": false
+                        },
+                        {
+                            "name": "criteria_ids",
+                            "in": "body",
+                            "desc": "The criteria it meets (GET \/major-incident-criteria)",
+                            "req": false
+                        },
+                        {
+                            "name": "manager_analyst_id",
+                            "in": "body",
+                            "desc": "Who manages it (default: the key's analyst)",
+                            "req": false
+                        },
+                        {
+                            "name": "summary",
+                            "in": "body",
+                            "desc": "What is happening, in a sentence",
+                            "req": false
+                        },
+                        {
+                            "name": "meeting_link",
+                            "in": "body",
+                            "desc": "An http(s) link to the call",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "The ticket or company is outside the key's scope."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Declare major incidents and is not its manager."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "Neither ticket_id nor new_ticket with a subject was given."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "already_major",
+                                "when": "That ticket already has a live major incident."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "post-major-incidents"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/major-incidents\/{id}",
+                    "perm": "major_incidents.read",
+                    "s": "Get a major incident",
+                    "d": "One major incident in full: its ticket, the criteria it met, who holds each role, and its timeline.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "get-major-incidents-id"
+                },
+                {
+                    "m": "PATCH",
+                    "p": "\/major-incidents\/{id}",
+                    "perm": "major_incidents.update",
+                    "s": "Change the summary or meeting link",
+                    "d": "Changes only the fields given. Each change goes on the timeline.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        },
+                        {
+                            "name": "summary",
+                            "in": "body",
+                            "desc": "What is happening",
+                            "req": false
+                        },
+                        {
+                            "name": "meeting_link",
+                            "in": "body",
+                            "desc": "An http(s) link, or empty to remove it",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Declare major incidents and is not its manager."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "not_active",
+                                "when": "It has already been resolved or stood down."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "The meeting link is not an http(s) address."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "patch-major-incidents-id"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/major-incidents\/{id}\/updates",
+                    "perm": "major_incidents.update",
+                    "s": "Add a line to the timeline",
+                    "d": "What happened, in your words. Anyone who can see it may add one, as on the screen.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        },
+                        {
+                            "name": "text",
+                            "in": "body",
+                            "desc": "The update",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "not_active",
+                                "when": "It has already been resolved or stood down."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "post-major-incidents-id-updates"
+                },
+                {
+                    "m": "PUT",
+                    "p": "\/major-incidents\/{id}\/roles\/{role_id}",
+                    "perm": "major_incidents.update",
+                    "s": "Give a role to someone, or take it away",
+                    "d": "analyst_id gives the role; null takes it away. The manager role cannot be emptied - give it to someone else to hand over. The analyst given a role is notified.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        },
+                        {
+                            "name": "role_id",
+                            "in": "path",
+                            "desc": "The role (GET \/major-incident-roles)",
+                            "req": true
+                        },
+                        {
+                            "name": "analyst_id",
+                            "in": "body",
+                            "desc": "Who holds it, or null",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Declare major incidents and is not its manager."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "not_active",
+                                "when": "It has already been resolved or stood down."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "The role or analyst does not exist, or the manager role would be emptied."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "put-major-incidents-id-roles"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/major-incidents\/{id}\/resolve",
+                    "perm": "major_incidents.update",
+                    "s": "Resolve a major incident",
+                    "d": "Ends it as resolved: refused while a required role is empty (the error names them). A note on the ticket, the role holders notified, the workflow trigger.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        },
+                        {
+                            "name": "note",
+                            "in": "body",
+                            "desc": "What fixed it",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Declare major incidents and is not its manager."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "not_active",
+                                "when": "It has already been resolved or stood down."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "roles_missing",
+                                "when": "A required role is held by nobody."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "post-major-incidents-id-resolve"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/major-incidents\/{id}\/stand-down",
+                    "perm": "major_incidents.update",
+                    "s": "Stand down a major incident",
+                    "d": "Ends it as stood down - it turned out not to be major. A reason is required.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The major incident's id (7 for MI-0007)",
+                            "req": true
+                        },
+                        {
+                            "name": "reason",
+                            "in": "body",
+                            "desc": "Why it is being stood down",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such major incident, or its ticket is outside the key's companies or its analyst's departments."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Declare major incidents and is not its manager."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "not_active",
+                                "when": "It has already been resolved or stood down."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "No reason was given."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "post-major-incidents-id-stand-down"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/major-incident-roles",
+                    "perm": "major_incidents.read",
+                    "s": "List the roles",
+                    "d": "The roles set in Major incidents > Settings, the manager first: which are required, which are switched off.",
+                    "params": [],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "get-major-incident-roles"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/major-incident-criteria",
+                    "perm": "major_incidents.read",
+                    "s": "List the criteria",
+                    "d": "The criteria offered when declaring, from Major incidents > Settings.",
+                    "params": [],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the Major incidents tables yet."
+                            }
+                        ]
+                    },
+                    "section": "Major incidents",
+                    "slug": "get-major-incident-criteria"
+                }
+            ]
+        },
+        {
+            "section": "News",
+            "items": [
+                {
+                    "m": "GET",
+                    "p": "\/news\/stories",
+                    "perm": "news.read",
+                    "s": "List \/ search stories",
+                    "d": "Stories the key can see, pinned first and then newest, with their state, topic, audience counts and how many have read and confirmed them. A story aimed at companies is seen only by keys that reach one of them. state is worked out from the publish and expiry times against UTC now: draft, scheduled, live, expired or withdrawn.",
+                    "params": [
+                        {
+                            "name": "q",
+                            "in": "query",
+                            "desc": "Words in the title or summary",
+                            "req": false
+                        },
+                        {
+                            "name": "state",
+                            "in": "query",
+                            "desc": "draft, scheduled, live, expired or withdrawn",
+                            "req": false
+                        },
+                        {
+                            "name": "topic_id",
+                            "in": "query",
+                            "desc": "One topic",
+                            "req": false
+                        },
+                        {
+                            "name": "page",
+                            "in": "query",
+                            "desc": "Page number (default 1)",
+                            "req": false
+                        },
+                        {
+                            "name": "per_page",
+                            "in": "query",
+                            "desc": "Rows per page (default 25, max 200)",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 400,
+                                "slug": "invalid_parameter",
+                                "when": "'state' is not one of the listed values."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-stories"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/news\/stories",
+                    "perm": "news.create",
+                    "s": "Write a story (a draft)",
+                    "d": "Creates a draft through the same rules as the News editor. template_id starts it from a template (GET \/news\/templates): its blocks, and whether it is pinned or asks for confirmation, unless the body gives its own. Publish it with POST \/news\/stories\/{id}\/publish. The key's analyst must have Write news stories.",
+                    "params": [
+                        {
+                            "name": "title",
+                            "in": "body",
+                            "desc": "Up to 200 characters",
+                            "req": true
+                        },
+                        {
+                            "name": "template_id",
+                            "in": "body",
+                            "desc": "A template to start from",
+                            "req": false
+                        },
+                        {
+                            "name": "summary",
+                            "in": "body",
+                            "desc": "A line or two, up to 500 characters - shown on the list and the cards",
+                            "req": false
+                        },
+                        {
+                            "name": "topic_id",
+                            "in": "body",
+                            "desc": "A topic (GET \/news\/topics), or null",
+                            "req": false
+                        },
+                        {
+                            "name": "blocks",
+                            "in": "body",
+                            "desc": "The story, as a list of {type, content}: headline, text, facts, steps, quote, cta, event, people, gallery, items - each cleaned as the editor does (text is sanitised HTML; pictures are image ids from POST \/news\/stories\/{id}\/images). At most 40",
+                            "req": false
+                        },
+                        {
+                            "name": "is_everyone",
+                            "in": "body",
+                            "desc": "true = everyone on the portal. A key or analyst limited to some companies cannot use it",
+                            "req": false
+                        },
+                        {
+                            "name": "companies",
+                            "in": "body",
+                            "desc": "Company ids it is for (with groups, a person must match both)",
+                            "req": false
+                        },
+                        {
+                            "name": "groups",
+                            "in": "body",
+                            "desc": "People group ids it is for",
+                            "req": false
+                        },
+                        {
+                            "name": "is_pinned",
+                            "in": "body",
+                            "desc": "Keep it at the top",
+                            "req": false
+                        },
+                        {
+                            "name": "confirm_required",
+                            "in": "body",
+                            "desc": "Ask readers to confirm they have read it",
+                            "req": false
+                        },
+                        {
+                            "name": "confirm_by",
+                            "in": "body",
+                            "desc": "YYYY-MM-DD - when confirmations are due",
+                            "req": false
+                        },
+                        {
+                            "name": "publish_at",
+                            "in": "body",
+                            "desc": "UTC, YYYY-MM-DDTHH:MM:SSZ - when it goes live (in the future = scheduled); null = when published",
+                            "req": false
+                        },
+                        {
+                            "name": "expire_at",
+                            "in": "body",
+                            "desc": "UTC - when it comes down; null = the default from News Settings",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Write news stories, the story is published and they do not have Publish news, or the audience reaches companies outside the key's scope."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "A field is missing or not valid - the message says which (a picture that does not belong to the story, a block over its limits, expire_at before publish_at...)."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "post-news-stories"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/stories\/{id}",
+                    "perm": "news.read",
+                    "s": "Get a story",
+                    "d": "One story with its blocks, its audience (companies, groups and how many people it reaches), the template it came from, and whether the key may change and publish it.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-stories-id"
+                },
+                {
+                    "m": "PATCH",
+                    "p": "\/news\/stories\/{id}",
+                    "perm": "news.update",
+                    "s": "Change a story",
+                    "d": "Changes only the fields the body names. A draft stays a draft and a published story stays published, so changing a published story needs the key's analyst to have Publish news. Sending blocks replaces them all.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        },
+                        {
+                            "name": "title",
+                            "in": "body",
+                            "desc": "Up to 200 characters",
+                            "req": false
+                        },
+                        {
+                            "name": "summary",
+                            "in": "body",
+                            "desc": "A line or two, up to 500 characters - shown on the list and the cards",
+                            "req": false
+                        },
+                        {
+                            "name": "topic_id",
+                            "in": "body",
+                            "desc": "A topic (GET \/news\/topics), or null",
+                            "req": false
+                        },
+                        {
+                            "name": "blocks",
+                            "in": "body",
+                            "desc": "The story, as a list of {type, content}: headline, text, facts, steps, quote, cta, event, people, gallery, items - each cleaned as the editor does (text is sanitised HTML; pictures are image ids from POST \/news\/stories\/{id}\/images). At most 40",
+                            "req": false
+                        },
+                        {
+                            "name": "is_everyone",
+                            "in": "body",
+                            "desc": "true = everyone on the portal. A key or analyst limited to some companies cannot use it",
+                            "req": false
+                        },
+                        {
+                            "name": "companies",
+                            "in": "body",
+                            "desc": "Company ids it is for (with groups, a person must match both)",
+                            "req": false
+                        },
+                        {
+                            "name": "groups",
+                            "in": "body",
+                            "desc": "People group ids it is for",
+                            "req": false
+                        },
+                        {
+                            "name": "is_pinned",
+                            "in": "body",
+                            "desc": "Keep it at the top",
+                            "req": false
+                        },
+                        {
+                            "name": "confirm_required",
+                            "in": "body",
+                            "desc": "Ask readers to confirm they have read it",
+                            "req": false
+                        },
+                        {
+                            "name": "confirm_by",
+                            "in": "body",
+                            "desc": "YYYY-MM-DD - when confirmations are due",
+                            "req": false
+                        },
+                        {
+                            "name": "publish_at",
+                            "in": "body",
+                            "desc": "UTC, YYYY-MM-DDTHH:MM:SSZ - when it goes live (in the future = scheduled); null = when published",
+                            "req": false
+                        },
+                        {
+                            "name": "expire_at",
+                            "in": "body",
+                            "desc": "UTC - when it comes down; null = the default from News Settings",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            },
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Write news stories, the story is published and they do not have Publish news, or the audience reaches companies outside the key's scope."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "A field is missing or not valid - the message says which (a picture that does not belong to the story, a block over its limits, expire_at before publish_at...)."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "patch-news-stories-id"
+                },
+                {
+                    "m": "DELETE",
+                    "p": "\/news\/stories\/{id}",
+                    "perm": "news.delete",
+                    "s": "Delete a story",
+                    "d": "Deletes a draft or withdrawn story with its pictures, reads and confirmations. A published story must be withdrawn first, so a live story never vanishes by accident.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst may not change this story."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "conflict",
+                                "when": "The story is published - withdraw it first."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "delete-news-stories-id"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/news\/stories\/{id}\/publish",
+                    "perm": "news.publish",
+                    "s": "Publish a story",
+                    "d": "Publishes it now, or at publish_at if that is in the future (then its state is scheduled). It needs at least one block. With no expire_at, the default from News Settings applies - or, for a story from a template that comes down after its event, the day after the event. Runs the workflow trigger 'A news story is published'. The key's analyst must have Publish news.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Publish news, or the story reaches companies outside the key's scope."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "The story has no blocks."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "post-news-stories-id-publish"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/news\/stories\/{id}\/withdraw",
+                    "perm": "news.publish",
+                    "s": "Withdraw a story",
+                    "d": "Takes a published story down at once. It keeps its reads and can be published again. The key's analyst must have Publish news.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst does not have Publish news."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "conflict",
+                                "when": "Only a published story can be withdrawn."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "post-news-stories-id-withdraw"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/stories\/{id}\/reads",
+                    "perm": "news.read",
+                    "s": "Who has read a story",
+                    "d": "How many people it is for, who has read it and when, who has confirmed - and, for a story that asks for confirmation, who has not confirmed yet (waiting). At most limit names in each list; the counts are always complete.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        },
+                        {
+                            "name": "limit",
+                            "in": "query",
+                            "desc": "Names per list (default 200, max 1000)",
+                            "req": false
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-stories-id-reads"
+                },
+                {
+                    "m": "POST",
+                    "p": "\/news\/stories\/{id}\/images",
+                    "perm": "news.update",
+                    "s": "Add a picture to a story",
+                    "d": "Stores a picture on the story (multipart\/form-data, a file part named image: PNG, JPEG, GIF or WebP, at most 5 MB, never SVG). Put the returned id in a headline block (image_id) or a gallery block (images: [{image_id, caption}]). A picture belongs to its story: a block that names another story's picture is refused.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        },
+                        {
+                            "name": "image",
+                            "in": "body",
+                            "desc": "The picture (multipart file part)",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story, or it is aimed only at companies outside the key's scope."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst may not change this story."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_file",
+                                "when": "No file part named image."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_file",
+                                "when": "Not a picture of an allowed type, or too big."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "post-news-stories-id-images"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/stories\/{id}\/images\/{image_id}\/content",
+                    "perm": "news.read",
+                    "s": "Download a story's picture",
+                    "d": "The picture itself, with its own content type - only a picture of this story, and only if the key can see the story.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The story id",
+                            "req": true
+                        },
+                        {
+                            "name": "image_id",
+                            "in": "path",
+                            "desc": "The picture id (from the story's blocks)",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such story or picture, or the picture belongs to another story."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-stories-id-images-image-id-content"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/topics",
+                    "perm": "news.read",
+                    "s": "List the topics",
+                    "d": "The topics stories can be filed under (News Settings > Topics), with their colours, in order.",
+                    "params": [],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-topics"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/templates",
+                    "perm": "news.read",
+                    "s": "List the templates",
+                    "d": "The templates a story can start from (News Settings > Templates): the seven that ship and any your team saved, with the block types each has and its options (pinned, asks for confirmation, comes down after its event).",
+                    "params": [],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-templates"
+                },
+                {
+                    "m": "GET",
+                    "p": "\/news\/templates\/{id}",
+                    "perm": "news.read",
+                    "s": "Get a template",
+                    "d": "One template with its blocks - the shape POST \/news\/stories copies when given its template_id.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "The template id",
+                            "req": true
+                        }
+                    ],
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 503,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not added the News tables yet."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such template."
+                            }
+                        ]
+                    },
+                    "section": "News",
+                    "slug": "get-news-templates-id"
                 }
             ]
         },
@@ -19723,6 +21020,293 @@
             ]
         },
         {
+            "section": "Profile photos",
+            "items": [
+                {
+                    "m": "GET",
+                    "p": "\/users\/{id}\/photo",
+                    "perm": "profile_photos.read",
+                    "s": "Get a requester's photo details",
+                    "d": "Whether the requester has a profile photo (discussion #545), where it came from - source manual (uploaded by an analyst), self (the analyst's own), api, entra (Microsoft 365) or ldap (Active Directory) - when it last changed, and the two content paths. Works while System -> Profile photos is off. A requester outside the key's companies answers 404.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Requester id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "get-users-id-photo",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Has a photo?",
+                                "path": {
+                                    "id": "12"
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such requester, or one outside the key's companies."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not created the profile photo table yet."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/users\/{id}\/photo\/content",
+                    "perm": "profile_photos.read",
+                    "s": "Download a requester's photo",
+                    "d": "The picture itself: a square JPEG, 96 or 32 pixels. 404 when there is none.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Requester id",
+                            "req": true
+                        },
+                        {
+                            "name": "size",
+                            "in": "query",
+                            "desc": "96 (the default) or 32",
+                            "req": false
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "get-users-id-photo-content",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such requester, or no photo."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PUT",
+                    "p": "\/users\/{id}\/photo",
+                    "perm": "profile_photos.update",
+                    "s": "Set a requester's photo",
+                    "d": "The picture is the raw request body (Content-Type image\/jpeg, image\/png or image\/webp) - not JSON, not multipart, not base64. At least 96 pixels on each side, 5 MB at most; it is cut to a square from the middle and stored at 96 and 32 pixels. Counts as set by hand (source api), so a Microsoft 365 or Active Directory import never replaces it. The key's analyst ALSO needs the Tickets permission \"Upload and remove other people's and analysts' profile photos\" (administrators always) - otherwise 403. Answers with the photo details. For clients that can only send GET and POST, POST with X-HTTP-Method-Override: PUT works too.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Requester id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "put-users-id-photo",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst lacks the Tickets photo permission."
+                            },
+                            {
+                                "code": 413,
+                                "slug": "too_large",
+                                "when": "The picture is larger than 5 MB."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_file",
+                                "when": "Not a JPEG, PNG or WebP picture, under 96 pixels on a side, or unreadable."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_body",
+                                "when": "No picture in the body."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "DELETE",
+                    "p": "\/users\/{id}\/photo",
+                    "perm": "profile_photos.delete",
+                    "s": "Remove a requester's photo",
+                    "d": "Initials show again. Same permission rule as PUT. A photo that came from a directory comes back at its next import unless one is set by hand. Answers with the photo details (has_photo false).",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Requester id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "delete-users-id-photo",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst lacks the Tickets photo permission."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/analysts\/{id}\/photo",
+                    "perm": "profile_photos.read",
+                    "s": "Get a analyst's photo details",
+                    "d": "Whether the analyst has a profile photo (discussion #545), where it came from - source manual (uploaded by an analyst), self (the analyst's own), api, entra (Microsoft 365) or ldap (Active Directory) - when it last changed, and the two content paths. Works while System -> Profile photos is off.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Analyst id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "get-analysts-id-photo",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Has a photo?",
+                                "path": {
+                                    "id": "12"
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such analyst."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "not_ready",
+                                "when": "Database Verification has not created the profile photo table yet."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/analysts\/{id}\/photo\/content",
+                    "perm": "profile_photos.read",
+                    "s": "Download a analyst's photo",
+                    "d": "The picture itself: a square JPEG, 96 or 32 pixels. 404 when there is none.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Analyst id",
+                            "req": true
+                        },
+                        {
+                            "name": "size",
+                            "in": "query",
+                            "desc": "96 (the default) or 32",
+                            "req": false
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "get-analysts-id-photo-content",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No such analyst, or no photo."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PUT",
+                    "p": "\/analysts\/{id}\/photo",
+                    "perm": "profile_photos.update",
+                    "s": "Set a analyst's photo",
+                    "d": "The picture is the raw request body (Content-Type image\/jpeg, image\/png or image\/webp) - not JSON, not multipart, not base64. At least 96 pixels on each side, 5 MB at most; it is cut to a square from the middle and stored at 96 and 32 pixels. Counts as set by hand (source api), so a Microsoft 365 or Active Directory import never replaces it. The key's analyst ALSO needs the Tickets permission \"Upload and remove other people's and analysts' profile photos\" (administrators always), unless it is their own photo and System -> Profile photos lets analysts set their own - otherwise 403. Answers with the photo details. For clients that can only send GET and POST, POST with X-HTTP-Method-Override: PUT works too.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Analyst id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "put-analysts-id-photo",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst lacks the Tickets photo permission."
+                            },
+                            {
+                                "code": 413,
+                                "slug": "too_large",
+                                "when": "The picture is larger than 5 MB."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_file",
+                                "when": "Not a JPEG, PNG or WebP picture, under 96 pixels on a side, or unreadable."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "missing_body",
+                                "when": "No picture in the body."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "DELETE",
+                    "p": "\/analysts\/{id}\/photo",
+                    "perm": "profile_photos.delete",
+                    "s": "Remove a analyst's photo",
+                    "d": "Initials show again. Same permission rule as PUT. A photo that came from a directory comes back at its next import unless one is set by hand. Answers with the photo details (has_photo false).",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Analyst id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Profile photos",
+                    "slug": "delete-analysts-id-photo",
+                    "extras": {
+                        "examples": [],
+                        "errors": [
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key's analyst lacks the Tickets photo permission."
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
             "section": "Companies",
             "items": [
                 {
@@ -20120,6 +21704,709 @@
             ]
         },
         {
+            "section": "Departments, teams and locations",
+            "items": [
+                {
+                    "m": "GET",
+                    "p": "\/departments\/{id}",
+                    "perm": "reference.read",
+                    "s": "Get a department",
+                    "d": "One department, active or not, with its sensitivity, default team and the teams that work it.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Department id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Departments, teams and locations",
+                    "slug": "get-departments-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Get a department",
+                                "note": "team_ids lists the teams that work it.",
+                                "path": {
+                                    "id": "3"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "POST",
+                    "p": "\/departments",
+                    "perm": "departments.create",
+                    "s": "Create a department",
+                    "d": "Creates a ticket department. Needs a key scoped to all companies (departments belong to the whole install) whose analyst may manage departments - the tickets.departments permission, as Tickets -> Settings -> Departments does (403 otherwise). Returns the department (201). A name already used is 409 duplicate, with the existing department's id in error.details.existing_id - so a migration re-run can carry on with it.",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Department name (100 characters at most), unique ignoring case",
+                            "req": true
+                        },
+                        {
+                            "name": "description",
+                            "in": "body",
+                            "desc": "Description (255 characters at most)",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position in lists, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_active",
+                            "in": "body",
+                            "desc": "false = no longer offered for new tickets. Refused (409) while it is the default department for new tickets",
+                            "req": false
+                        },
+                        {
+                            "name": "default_sensitivity",
+                            "in": "body",
+                            "desc": "'normal' or 'confidential'. Making it confidential also marks the tickets already in it confidential (the count is returned as tickets_made_confidential); making it normal changes no ticket",
+                            "req": false
+                        },
+                        {
+                            "name": "default_team_id",
+                            "in": "body",
+                            "desc": "The team a workflow puts a ticket in with \"Assign ticket to its department's default team\", or null",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "name": "Facilities",
+                        "description": "Buildings, desks and parking"
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "post-departments",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "A new department",
+                                "note": "Name is the only required field.",
+                                "body": {
+                                    "name": "Facilities"
+                                }
+                            },
+                            {
+                                "title": "Confidential, with a default team",
+                                "note": "Tickets in it are kept from requesters' managers.",
+                                "body": {
+                                    "name": "HR cases",
+                                    "default_sensitivity": "confidential",
+                                    "default_team_id": 4
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "name is missing."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "A field is too long or of the wrong type, or the sensitivity is not normal or confidential."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "duplicate",
+                                "when": "Another department has that name (error.details.existing_id)."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key is scoped to specific companies, or its analyst may not manage departments."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PATCH",
+                    "p": "\/departments\/{id}",
+                    "perm": "departments.update",
+                    "s": "Update a department",
+                    "d": "Changes only the fields sent. Needs a key scoped to all companies (departments belong to the whole install) whose analyst may manage departments - the tickets.departments permission, as Tickets -> Settings -> Departments does (403 otherwise).",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Department id",
+                            "req": true
+                        },
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Department name (100 characters at most), unique ignoring case",
+                            "req": false
+                        },
+                        {
+                            "name": "description",
+                            "in": "body",
+                            "desc": "Description (255 characters at most)",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position in lists, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_active",
+                            "in": "body",
+                            "desc": "false = no longer offered for new tickets. Refused (409) while it is the default department for new tickets",
+                            "req": false
+                        },
+                        {
+                            "name": "default_sensitivity",
+                            "in": "body",
+                            "desc": "'normal' or 'confidential'. Making it confidential also marks the tickets already in it confidential (the count is returned as tickets_made_confidential); making it normal changes no ticket",
+                            "req": false
+                        },
+                        {
+                            "name": "default_team_id",
+                            "in": "body",
+                            "desc": "The team a workflow puts a ticket in with \"Assign ticket to its department's default team\", or null",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "is_active": false
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "patch-departments-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Rename",
+                                "path": {
+                                    "id": "3"
+                                },
+                                "body": {
+                                    "name": "Facilities and estates"
+                                }
+                            },
+                            {
+                                "title": "Switch off",
+                                "note": "Refused (409) while it is the default department for new tickets.",
+                                "path": {
+                                    "id": "3"
+                                },
+                                "body": {
+                                    "is_active": false
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No department has that id."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "conflict",
+                                "when": "It is the default department for new tickets and is being switched off."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "duplicate",
+                                "when": "Another department has that name."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key is scoped to specific companies, or its analyst may not manage departments."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PUT",
+                    "p": "\/departments\/{id}\/teams",
+                    "perm": "departments.update",
+                    "s": "Set a department's teams",
+                    "d": "Sets the teams that work this department: the whole list, replacing the old one ([] for none). Needs a key scoped to all companies (departments belong to the whole install) whose analyst may manage departments - the tickets.departments permission, as Tickets -> Settings -> Departments does (403 otherwise).",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Department id",
+                            "req": true
+                        },
+                        {
+                            "name": "team_ids",
+                            "in": "body",
+                            "desc": "Every team that works it, by id",
+                            "req": true
+                        }
+                    ],
+                    "body": {
+                        "team_ids": [
+                            2,
+                            5
+                        ]
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "put-departments-id-teams",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Two teams",
+                                "path": {
+                                    "id": "3"
+                                },
+                                "body": {
+                                    "team_ids": [
+                                        2,
+                                        5
+                                    ]
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "team_ids is missing or not a list."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "A team id is not a number, or no team has it (error.details.missing_team_ids)."
+                            },
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No department has that id."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/teams",
+                    "perm": "reference.read",
+                    "s": "List teams",
+                    "d": "Every team, with the departments it works. Not paginated.",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "query",
+                            "desc": "Exact name, ignoring case - how a migration script finds a team it made before",
+                            "req": false
+                        },
+                        {
+                            "name": "active",
+                            "in": "query",
+                            "desc": "true, false, or all (the default)",
+                            "req": false
+                        }
+                    ],
+                    "section": "Departments, teams and locations",
+                    "slug": "get-teams",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "All teams"
+                            },
+                            {
+                                "title": "Find one by name",
+                                "query": {
+                                    "name": "Service Desk"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/teams\/{id}",
+                    "perm": "reference.read",
+                    "s": "Get a team",
+                    "d": "One team, active or not, with the departments it works.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Team id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Departments, teams and locations",
+                    "slug": "get-teams-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Get a team",
+                                "path": {
+                                    "id": "2"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "POST",
+                    "p": "\/teams",
+                    "perm": "teams.create",
+                    "s": "Create a team",
+                    "d": "Creates a team. Needs a key that acts as a System administrator and is scoped to all companies (403 otherwise), as System -> Teams does. What a team grants - modules, companies, sign-in method, members - is not here: it stays on System -> Teams and PATCH \/analysts\/{id}\/access. Returns the team (201). A name already used is 409 duplicate, with the existing team's id in error.details.existing_id.",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Team name (100 characters at most), not another team's, ignoring case",
+                            "req": true
+                        },
+                        {
+                            "name": "description",
+                            "in": "body",
+                            "desc": "Description (500 characters at most)",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position in lists, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_active",
+                            "in": "body",
+                            "desc": "false = switched off. Members set to \"Follow team\" for their sign-in method are updated, as on System -> Teams",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "name": "Field engineers",
+                        "description": "On-site visits"
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "post-teams",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "A new team",
+                                "body": {
+                                    "name": "Field engineers"
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "name is missing."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "duplicate",
+                                "when": "Another team has that name (error.details.existing_id)."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key does not act as an administrator, or is scoped to specific companies."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PATCH",
+                    "p": "\/teams\/{id}",
+                    "perm": "teams.update",
+                    "s": "Update a team",
+                    "d": "Changes only the fields sent. Needs a key that acts as a System administrator and is scoped to all companies (403 otherwise), as System -> Teams does. What a team grants - modules, companies, sign-in method, members - is not here: it stays on System -> Teams and PATCH \/analysts\/{id}\/access.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Team id",
+                            "req": true
+                        },
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Team name (100 characters at most); a new or changed name may not be another team's, ignoring case",
+                            "req": false
+                        },
+                        {
+                            "name": "description",
+                            "in": "body",
+                            "desc": "Description (500 characters at most)",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position in lists, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_active",
+                            "in": "body",
+                            "desc": "false = switched off. Members set to \"Follow team\" for their sign-in method are updated, as on System -> Teams",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "description": "On-site visits, UK and Ireland"
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "patch-teams-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Change the description",
+                                "path": {
+                                    "id": "2"
+                                },
+                                "body": {
+                                    "description": "On-site visits, UK and Ireland"
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No team has that id."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "duplicate",
+                                "when": "Another team has the new name."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key does not act as an administrator, or is scoped to specific companies."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "GET",
+                    "p": "\/asset-locations\/{id}",
+                    "perm": "reference.read",
+                    "s": "Get a location",
+                    "d": "One location, with its company (null for a shared one) and full path. A location in a company outside the key's is 404, the same as an unknown id.",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Location id",
+                            "req": true
+                        }
+                    ],
+                    "section": "Departments, teams and locations",
+                    "slug": "get-asset-locations-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Get a location",
+                                "path": {
+                                    "id": "12"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "POST",
+                    "p": "\/asset-locations",
+                    "perm": "asset_locations.create",
+                    "s": "Create a location",
+                    "d": "Creates a location (a site, building, floor or room - any depth). A location is one company's own: it is made in company_id, else the key's default company, and the key must be scoped to that company. Needs a key whose analyst is an administrator, or has Assets and the assets.locations permission (403 otherwise). Returns the location (201).",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Location name (100 characters at most)",
+                            "req": true
+                        },
+                        {
+                            "name": "company_id",
+                            "in": "body",
+                            "desc": "The company it belongs to (default: the key's default company). Ignored for a shared location",
+                            "req": false
+                        },
+                        {
+                            "name": "parent_id",
+                            "in": "body",
+                            "desc": "The location it sits inside, or null for the top level. It must be one the company can see (its own, or shared); a move can never put a location inside itself",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position among its siblings, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_shared",
+                            "in": "body",
+                            "desc": "true = every company can pick it (a data centre, a head office). Needs a key for all companies; a shared location must sit inside another shared one or at the top. Unsharing is refused (409) while another company's assets are there",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "name": "Floor 2",
+                        "parent_id": 7
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "post-asset-locations",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "A site at the top level",
+                                "body": {
+                                    "name": "Manchester office"
+                                }
+                            },
+                            {
+                                "title": "A floor inside it",
+                                "note": "Build a tree top down: create the parent first and use its id.",
+                                "body": {
+                                    "name": "Floor 2",
+                                    "parent_id": 7
+                                }
+                            },
+                            {
+                                "title": "For another company",
+                                "body": {
+                                    "name": "Head office",
+                                    "company_id": 3
+                                }
+                            },
+                            {
+                                "title": "Shared by every company",
+                                "note": "Needs a key for all companies.",
+                                "body": {
+                                    "name": "Data centre",
+                                    "is_shared": true
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 422,
+                                "slug": "missing_field",
+                                "when": "name is missing."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "The parent is not one this company can see, or a shared location is put inside a private one."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "The key is not scoped to that company, may not share, or its analyst may not change locations."
+                            }
+                        ]
+                    }
+                },
+                {
+                    "m": "PATCH",
+                    "p": "\/asset-locations\/{id}",
+                    "perm": "asset_locations.update",
+                    "s": "Update a location",
+                    "d": "Changes only the fields sent. A location stays in its company - company_id is refused (422) - except that sharing or unsharing it makes it every company's, or the Default company's. Needs a key whose analyst is an administrator, or has Assets and the assets.locations permission (403 otherwise).",
+                    "params": [
+                        {
+                            "name": "id",
+                            "in": "path",
+                            "desc": "Location id",
+                            "req": true
+                        },
+                        {
+                            "name": "name",
+                            "in": "body",
+                            "desc": "Location name (100 characters at most)",
+                            "req": false
+                        },
+                        {
+                            "name": "parent_id",
+                            "in": "body",
+                            "desc": "The location it sits inside, or null for the top level. It must be one the company can see (its own, or shared); a move can never put a location inside itself",
+                            "req": false
+                        },
+                        {
+                            "name": "display_order",
+                            "in": "body",
+                            "desc": "Position among its siblings, lowest first",
+                            "req": false
+                        },
+                        {
+                            "name": "is_shared",
+                            "in": "body",
+                            "desc": "true = every company can pick it (a data centre, a head office). Needs a key for all companies; a shared location must sit inside another shared one or at the top. Unsharing is refused (409) while another company's assets are there",
+                            "req": false
+                        }
+                    ],
+                    "body": {
+                        "parent_id": 9
+                    },
+                    "section": "Departments, teams and locations",
+                    "slug": "patch-asset-locations-id",
+                    "extras": {
+                        "examples": [
+                            {
+                                "title": "Move it",
+                                "note": "Refused if the move would put it inside itself.",
+                                "path": {
+                                    "id": "12"
+                                },
+                                "body": {
+                                    "parent_id": 9
+                                }
+                            },
+                            {
+                                "title": "Rename",
+                                "path": {
+                                    "id": "12"
+                                },
+                                "body": {
+                                    "name": "Floor 2 (east)"
+                                }
+                            }
+                        ],
+                        "errors": [
+                            {
+                                "code": 404,
+                                "slug": "not_found",
+                                "when": "No location has that id, or it is in a company outside the key's."
+                            },
+                            {
+                                "code": 422,
+                                "slug": "invalid_field",
+                                "when": "company_id was sent, the parent is not available, or the move would nest it inside itself."
+                            },
+                            {
+                                "code": 409,
+                                "slug": "conflict",
+                                "when": "Unsharing while another company's assets are there, or shared locations sit inside it."
+                            },
+                            {
+                                "code": 403,
+                                "slug": "forbidden",
+                                "when": "It belongs to another company, it is shared and the key cannot share, or the analyst may not change locations."
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
             "section": "Reference data",
             "items": [
                 {
@@ -20272,8 +22559,15 @@
                     "p": "\/departments",
                     "perm": "reference.read",
                     "s": "List departments",
-                    "d": "All departments.",
-                    "params": [],
+                    "d": "All departments. Create and change them with POST \/departments and PATCH \/departments\/{id}.",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "query",
+                            "desc": "Exact name, ignoring case - how a migration script finds a department it made before",
+                            "req": false
+                        }
+                    ],
                     "section": "Reference data",
                     "slug": "get-departments",
                     "extras": {
@@ -20326,8 +22620,21 @@
                     "p": "\/asset-locations",
                     "perm": "reference.read",
                     "s": "List asset locations",
-                    "d": "All locations, flat, each with its full path (e.g. \"UK › London › Office 1\").",
-                    "params": [],
+                    "d": "The locations of the key's default company, flat, each with its full path (e.g. \"UK > London > Office 1\"). Create and change them with POST \/asset-locations and PATCH \/asset-locations\/{id}.",
+                    "params": [
+                        {
+                            "name": "name",
+                            "in": "query",
+                            "desc": "Exact name, ignoring case",
+                            "req": false
+                        },
+                        {
+                            "name": "parent_id",
+                            "in": "query",
+                            "desc": "Only the locations directly inside this one; 0 for the top level",
+                            "req": false
+                        }
+                    ],
                     "section": "Reference data",
                     "slug": "get-asset-locations",
                     "extras": {
@@ -26945,6 +29252,322 @@
                     "code": 403,
                     "slug": "forbidden",
                     "when": "The key does not act as an administrator, or is scoped to specific companies."
+                }
+            ]
+        },
+        "GET \/departments\/{id}": {
+            "examples": [
+                {
+                    "title": "Get a department",
+                    "note": "team_ids lists the teams that work it.",
+                    "path": {
+                        "id": "3"
+                    }
+                }
+            ]
+        },
+        "POST \/departments": {
+            "examples": [
+                {
+                    "title": "A new department",
+                    "note": "Name is the only required field.",
+                    "body": {
+                        "name": "Facilities"
+                    }
+                },
+                {
+                    "title": "Confidential, with a default team",
+                    "note": "Tickets in it are kept from requesters' managers.",
+                    "body": {
+                        "name": "HR cases",
+                        "default_sensitivity": "confidential",
+                        "default_team_id": 4
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 422,
+                    "slug": "missing_field",
+                    "when": "name is missing."
+                },
+                {
+                    "code": 422,
+                    "slug": "invalid_field",
+                    "when": "A field is too long or of the wrong type, or the sensitivity is not normal or confidential."
+                },
+                {
+                    "code": 409,
+                    "slug": "duplicate",
+                    "when": "Another department has that name (error.details.existing_id)."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "The key is scoped to specific companies, or its analyst may not manage departments."
+                }
+            ]
+        },
+        "PATCH \/departments\/{id}": {
+            "examples": [
+                {
+                    "title": "Rename",
+                    "path": {
+                        "id": "3"
+                    },
+                    "body": {
+                        "name": "Facilities and estates"
+                    }
+                },
+                {
+                    "title": "Switch off",
+                    "note": "Refused (409) while it is the default department for new tickets.",
+                    "path": {
+                        "id": "3"
+                    },
+                    "body": {
+                        "is_active": false
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 404,
+                    "slug": "not_found",
+                    "when": "No department has that id."
+                },
+                {
+                    "code": 409,
+                    "slug": "conflict",
+                    "when": "It is the default department for new tickets and is being switched off."
+                },
+                {
+                    "code": 409,
+                    "slug": "duplicate",
+                    "when": "Another department has that name."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "The key is scoped to specific companies, or its analyst may not manage departments."
+                }
+            ]
+        },
+        "PUT \/departments\/{id}\/teams": {
+            "examples": [
+                {
+                    "title": "Two teams",
+                    "path": {
+                        "id": "3"
+                    },
+                    "body": {
+                        "team_ids": [
+                            2,
+                            5
+                        ]
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 422,
+                    "slug": "missing_field",
+                    "when": "team_ids is missing or not a list."
+                },
+                {
+                    "code": 422,
+                    "slug": "invalid_field",
+                    "when": "A team id is not a number, or no team has it (error.details.missing_team_ids)."
+                },
+                {
+                    "code": 404,
+                    "slug": "not_found",
+                    "when": "No department has that id."
+                }
+            ]
+        },
+        "GET \/teams": {
+            "examples": [
+                {
+                    "title": "All teams"
+                },
+                {
+                    "title": "Find one by name",
+                    "query": {
+                        "name": "Service Desk"
+                    }
+                }
+            ]
+        },
+        "GET \/teams\/{id}": {
+            "examples": [
+                {
+                    "title": "Get a team",
+                    "path": {
+                        "id": "2"
+                    }
+                }
+            ]
+        },
+        "POST \/teams": {
+            "examples": [
+                {
+                    "title": "A new team",
+                    "body": {
+                        "name": "Field engineers"
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 422,
+                    "slug": "missing_field",
+                    "when": "name is missing."
+                },
+                {
+                    "code": 409,
+                    "slug": "duplicate",
+                    "when": "Another team has that name (error.details.existing_id)."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "The key does not act as an administrator, or is scoped to specific companies."
+                }
+            ]
+        },
+        "PATCH \/teams\/{id}": {
+            "examples": [
+                {
+                    "title": "Change the description",
+                    "path": {
+                        "id": "2"
+                    },
+                    "body": {
+                        "description": "On-site visits, UK and Ireland"
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 404,
+                    "slug": "not_found",
+                    "when": "No team has that id."
+                },
+                {
+                    "code": 409,
+                    "slug": "duplicate",
+                    "when": "Another team has the new name."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "The key does not act as an administrator, or is scoped to specific companies."
+                }
+            ]
+        },
+        "GET \/asset-locations\/{id}": {
+            "examples": [
+                {
+                    "title": "Get a location",
+                    "path": {
+                        "id": "12"
+                    }
+                }
+            ]
+        },
+        "POST \/asset-locations": {
+            "examples": [
+                {
+                    "title": "A site at the top level",
+                    "body": {
+                        "name": "Manchester office"
+                    }
+                },
+                {
+                    "title": "A floor inside it",
+                    "note": "Build a tree top down: create the parent first and use its id.",
+                    "body": {
+                        "name": "Floor 2",
+                        "parent_id": 7
+                    }
+                },
+                {
+                    "title": "For another company",
+                    "body": {
+                        "name": "Head office",
+                        "company_id": 3
+                    }
+                },
+                {
+                    "title": "Shared by every company",
+                    "note": "Needs a key for all companies.",
+                    "body": {
+                        "name": "Data centre",
+                        "is_shared": true
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 422,
+                    "slug": "missing_field",
+                    "when": "name is missing."
+                },
+                {
+                    "code": 422,
+                    "slug": "invalid_field",
+                    "when": "The parent is not one this company can see, or a shared location is put inside a private one."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "The key is not scoped to that company, may not share, or its analyst may not change locations."
+                }
+            ]
+        },
+        "PATCH \/asset-locations\/{id}": {
+            "examples": [
+                {
+                    "title": "Move it",
+                    "note": "Refused if the move would put it inside itself.",
+                    "path": {
+                        "id": "12"
+                    },
+                    "body": {
+                        "parent_id": 9
+                    }
+                },
+                {
+                    "title": "Rename",
+                    "path": {
+                        "id": "12"
+                    },
+                    "body": {
+                        "name": "Floor 2 (east)"
+                    }
+                }
+            ],
+            "errors": [
+                {
+                    "code": 404,
+                    "slug": "not_found",
+                    "when": "No location has that id, or it is in a company outside the key's."
+                },
+                {
+                    "code": 422,
+                    "slug": "invalid_field",
+                    "when": "company_id was sent, the parent is not available, or the move would nest it inside itself."
+                },
+                {
+                    "code": 409,
+                    "slug": "conflict",
+                    "when": "Unsharing while another company's assets are there, or shared locations sit inside it."
+                },
+                {
+                    "code": 403,
+                    "slug": "forbidden",
+                    "when": "It belongs to another company, it is shared and the key cannot share, or the analyst may not change locations."
                 }
             ]
         }

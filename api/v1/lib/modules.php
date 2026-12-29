@@ -31,7 +31,10 @@ const API_V1_RESOURCE_MODULES = [
     'users' => ['tickets'],
     // System (always on)
     'analysts' => ['system'], 'analyst_access' => ['system'], 'companies' => ['system'],
+    'profile_photos' => ['system'],   // discussion #545 - requesters' and analysts' photos
     'cost_centres' => ['system'], 'accounts' => ['system'], 'job_health' => ['system'], 'mcp' => ['system'],
+    // Organisational data (resources/org_data.php). Locations are System since #311.
+    'departments' => ['tickets'], 'teams' => ['system'], 'asset_locations' => ['system'],
     // Assets
     'assets' => ['assets'], 'asset_assignments' => ['assets'], 'asset_history' => ['assets'],
     'asset_inventory' => ['assets'], 'virtual_estate' => ['assets'],
@@ -68,6 +71,8 @@ const API_V1_RESOURCE_MODULES = [
     'projects' => ['projects'],
     'purchase_orders' => ['purchase-orders'],   // 7.0.0
     'logistics' => ['logistics'],   // #554
+    'major_incidents' => ['major-incidents'],
+    'news' => ['news'],   // News (wiki News-Design)
 ];
 
 /**

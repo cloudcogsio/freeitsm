@@ -176,11 +176,14 @@ function jobRegistry(): array
         'workflow_scheduled' => [
             'command' => 'php cron/workflow_scheduled.php', 'web' => true,
             'interval' => 5, 'grace' => 60, 'max_runtime' => 10,
-            'needed'  => fn(PDO $c) => jobNeedOne($c, "SELECT 1 FROM workflows WHERE is_active = 1 AND trigger_event IN ('contract.expiring','asset.warranty_expiring','ticket.waiting') LIMIT 1")
+            'needed'  => fn(PDO $c) => jobNeedOne($c, "SELECT 1 FROM workflows WHERE is_active = 1 AND trigger_event IN ('contract.expiring','contract.notice_due','asset.warranty_expiring','ticket.waiting') LIMIT 1")
                                      || jobNeedOne($c, "SELECT 1 FROM status_planned WHERE state = 'scheduled' LIMIT 1")
-                                     || jobNeedOne($c, "SELECT 1 FROM projects LIMIT 1"),
+                                     || jobNeedOne($c, "SELECT 1 FROM projects LIMIT 1")
+                                     // GH #570: a contract that renews itself or has a worked-out notice date.
+                                     || (function () use ($c) { require_once __DIR__ . '/contracts/notice.php';
+                                            return contractNoticeReady($c) && jobNeedOne($c, "SELECT 1 FROM contracts WHERE is_active = 1 AND (term_type = 'auto' OR notice_date_override = 0) LIMIT 1"); })(),
             // Its parts, each its own source so one failing part is named.
-            'sources' => fn(PDO $c) => ['part:tickets_waiting', 'part:expiries', 'part:planned_maintenance', 'part:projects'],
+            'sources' => fn(PDO $c) => ['part:tickets_waiting', 'part:expiries', 'part:contract_terms', 'part:contract_notice', 'part:planned_maintenance', 'part:projects'],
         ],
         'integration_poll' => [
             'command' => 'php cron/integration_poll.php', 'web' => true,
@@ -306,6 +309,39 @@ function jobRegistry(): array
             'needed'  => fn(PDO $c) => jobSettingStrict($c, 'knowledge_vision_api_key') !== ''
                                        || jobSettingStrict($c, 'knowledge_vision_compatible_base_url') !== '',
         ],
+        // Discussion #548: Starters & leavers cases whose steps are all finished - the
+        // jml.steps_finished trigger and a template's "mark the case done". Most are caught
+        // the moment the last step closes (WorkflowEngine::dispatch); this catches the rest.
+        // Needed once a template has the tick or a workflow listens for the trigger.
+        'starters_finished' => [
+            'command' => 'php cron/starters_finished.php', 'web' => false,
+            'interval' => 15, 'grace' => 45, 'max_runtime' => 5,
+            'needed'  => function (PDO $c) {
+                try {
+                    return (bool)$c->query("SELECT 1 FROM jml_templates WHERE auto_done = 1 LIMIT 1")->fetchColumn()
+                        || (bool)$c->query("SELECT 1 FROM workflows WHERE is_active = 1 AND trigger_event = 'jml.steps_finished' LIMIT 1")->fetchColumn();
+                } catch (Throwable $e) {
+                    return false;   // before Database Verification
+                }
+            },
+        ],
+        // Major incidents stage 3: the "update due" bell. Needed only while a major incident is
+        // active - an install that never declares one never runs it.
+        'major_incident_updates' => [
+            'command' => 'php cron/major_incident_updates.php', 'web' => true,
+            'interval' => 5, 'grace' => 15, 'max_runtime' => 5,
+            'needed'  => fn(PDO $c) => jobNeedOne($c, "SELECT 1 FROM major_incidents WHERE status = 'active' LIMIT 1"),
+        ],
+        // Major incidents stage 6: the signals that suggest one. Needed while a signal is on - a
+        // Service Status major outage suggests by default (the setting unset), so: unless both are off.
+        'major_incident_signals' => [
+            'command' => 'php cron/major_incident_signals.php', 'web' => true,
+            'interval' => 5, 'grace' => 15, 'max_runtime' => 5,
+            'needed'  => function (PDO $c) {
+                try { $c->query("SELECT 1 FROM major_incident_suggestions LIMIT 0"); } catch (Throwable $e) { return false; }   // before Database Verification
+                return jobSettingStrict($c, 'mi_signal_status_outage') !== 'off' || in_array(jobSettingStrict($c, 'mi_signal_cmdb_cluster'), ['suggest', 'declare'], true);
+            },
+        ],
         'lms_reminders' => [
             'command' => 'php cron/lms_reminders.php', 'web' => true,
             'interval' => 1440, 'grace' => 360, 'max_runtime' => 10,
@@ -378,7 +414,7 @@ function jobRegistry(): array
     // GH #217. A job whose module is switched off for the install is not needed:
     // it skips by design, and health must not call that overdue.
     $jobModules = [
-        'lms_reminders' => 'lms', 'access_reviews' => 'access', 'knowledge_review_reminders' => 'knowledge', 'knowledge_picture_descriptions' => 'knowledge', 'domains' => 'domains', 'task_recurrence' => 'tasks',
+        'lms_reminders' => 'lms', 'access_reviews' => 'access', 'knowledge_review_reminders' => 'knowledge', 'knowledge_picture_descriptions' => 'knowledge', 'starters_finished' => 'starters', 'domains' => 'domains', 'task_recurrence' => 'tasks',
         'webhook_deliveries' => 'workflow', 'proxmox_sync' => 'assets', 'vcloud_sync' => 'assets',
         'intune_sync' => 'assets', 'intune_app_sync' => 'assets', 'virt_watch' => 'assets',
         'sla_breach' => 'sla',   // a Tickets feature (slice 2)

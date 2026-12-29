@@ -78,6 +78,10 @@ $prefDefaults = [
     // Discussion #459: 'on' also opens a record preview (the ⓘ badge) when the mouse
     // rests on it. '' (off) keeps #91's behaviour: click, Enter or Space only.
     'record_preview_hover'       => '',
+    // Photos beside notes and messages in a ticket's conversation (28 Dec 2026). '' (on) shows
+    // them whenever System -> Profile photos does; 'off' is the plainer look. Read by
+    // personPhotoConversationOn() in includes/person_photos.php.
+    'tickets_conversation_photos' => '',
     // Start each sign-in in the company last picked in the switcher. '' (off) keeps
     // today's behaviour: the Default company. See includes/tenancy.php.
     'remember_company'           => '',
@@ -213,9 +217,11 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(pageTitle('system', t('system.preferences.title'))); ?></title>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="../../assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="../../assets/css/subscribe.css?v=1">
+    <link rel="stylesheet" href="../../assets/css/person-photo.css?v=1">
+    <link rel="stylesheet" href="../../assets/css/app-links.css?v=1">
     <style>
         body {
             /* System is the FIRST module whose DARK accent is a LIGHT colour (#90a4ae).
@@ -339,6 +345,17 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
         }
 
         .pref-section:last-child { margin-bottom: 0; }
+
+        /* Your photo (discussion #545): the avatar and its Upload / Remove (person-photo.css). */
+        .pp-pref-row { display: flex; align-items: center; gap: var(--space-4, 16px); }
+        .pp-pref-avatar {
+            width: 64px; height: 64px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--accent, #546e7a); color: var(--on-accent, #fff);
+            font-size: var(--font-size-3xl, 20px); font-weight: 700;
+        }
+        .pp-pref-hint { font-size: var(--font-size-sm, 12px); color: var(--text-dim, #888); }
+        .pp-pref-entra { display: flex; align-items: center; gap: var(--space-3, 12px); flex-wrap: wrap; margin-top: var(--space-3, 12px); }
 
         /* Connected apps (MCP sign-in) - assets/js/connected-apps.js */
         .ca-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-md, 13px); }
@@ -496,6 +513,7 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
     <link rel="stylesheet" href="../../assets/css/mobile.css?v=196">
     <?php echo Tz::scriptTag(); ?>
     <script src="../../assets/js/tz.js?v=5"></script>
+    <script src="../../assets/js/person-photo.js?v=1"></script>
 </head>
 <body data-mobile-module="system" data-mobile-page="settings" data-mobile-shell="own">
     <div class="settings-shell">
@@ -544,6 +562,17 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
                 } catch (Throwable $e) { $showConnected = false; }
             }
             if ($showConnected) $prefTabs['connected-apps'] = t('system.mcp_signin.pref_tab');
+            // Discussion #599 stage 2: Links - My links (System -> Links can switch them off) and the
+            // link groups this analyst looks after as a group editor. No tab when neither applies.
+            $showLinks = false;
+            if (isset($_SESSION['analyst_id'])) {
+                try {
+                    require_once __DIR__ . '/../../includes/app_links.php';
+                    $lkConn = connectToDatabase();
+                    $showLinks = appLinksPersonalOn($lkConn) || (bool)appLinkGroupsEditedBy($lkConn, (int)$_SESSION['analyst_id']);
+                } catch (Throwable $e) { $showLinks = false; }
+            }
+            if ($showLinks) $prefTabs['links'] = t('system.preferences.tab_links');
             if ($wrPrefs !== null) {
                 $prefTabs = array_slice($prefTabs, 0, 3, true)
                           + ['war-room' => t('war-room.title')]
@@ -756,6 +785,30 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
                 </div>
                 <span class="pref-saving-hint" id="previewHoverSavingHint"><?php echo htmlspecialchars(t('system.preferences.saving')); ?></span>
             </div>
+
+            <!-- Photos in the ticket conversation (28 Dec 2026): each analyst's opt-out, shown only
+                 while System -> Profile photos and Tickets -> Settings both show them. -->
+            <?php
+            $convPhotosOffered = false;
+            try {
+                require_once __DIR__ . '/../../includes/person_photos.php';
+                $cpConn = connectToDatabase();
+                $convPhotosOffered = personPhotosShown($cpConn) && personPhotoConversationTeamOn($cpConn);
+            } catch (Throwable $e) { $convPhotosOffered = false; }
+            if ($convPhotosOffered): ?>
+            <div class="pref-section">
+                <h3 id="conversation-photos"><?php echo htmlspecialchars(t('system.preferences.conv_photos_heading')); ?></h3>
+                <p><?php echo htmlspecialchars(t('system.preferences.conv_photos_desc')); ?></p>
+                <div class="toggle-group">
+                    <label class="toggle-switch">
+                        <input type="checkbox" aria-labelledby="convPhotosToggleLabel" id="convPhotosToggle" <?php echo $prefs['tickets_conversation_photos'] !== 'off' ? 'checked' : ''; ?>>
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <span class="toggle-label" id="convPhotosToggleLabel"><?php echo htmlspecialchars(t('system.preferences.conv_photos_label')); ?></span>
+                </div>
+                <span class="pref-saving-hint" id="convPhotosSavingHint"><?php echo htmlspecialchars(t('system.preferences.saving')); ?></span>
+            </div>
+            <?php endif; ?>
 
             <!-- Subtasks on the task calendar (#90). The calendar's own Show control
                  writes the same preference, so the two stay in step; this is here
@@ -1302,6 +1355,58 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
                  Here rather than on an admin screen because a signature is one
                  person signing their own name — there is deliberately no shared
                  or install-wide signature to administer. -->
+            <?php
+            // Discussion #545: Your photo - only when System -> Profile photos shows photos AND
+            // lets analysts set their own (or this analyst holds the photos permission).
+            $ppMine = '';
+            if (isset($_SESSION['analyst_id'])) {
+                try {
+                    require_once __DIR__ . '/../../includes/person_photos.php';
+                    $ppConn = connectToDatabase();
+                    $ppMine = personPhotoControlsHtml($ppConn, (int)$_SESSION['analyst_id'], 'analyst', (int)$_SESSION['analyst_id']);
+                    $ppNameParts = preg_split('/\s+/', trim((string)($_SESSION['analyst_name'] ?? '')));
+                    $ppInitials = strtoupper(substr($ppNameParts[0] ?? '', 0, 1) . (count($ppNameParts) > 1 ? substr((string)end($ppNameParts), 0, 1) : ''));
+                    $ppInner = $ppMine !== '' ? personPhotoAvatarInner($ppConn, 'analyst', (int)$_SESSION['analyst_id'], $ppInitials) : '';
+                    // Signed in with Microsoft: offer their Microsoft 365 photo (personPhotoFromEntra).
+                    $ppEntra = $ppMine !== '' && personPhotoGd() && personPhotoEntraSelf($ppConn) !== null;
+                } catch (Throwable $e) { $ppMine = ''; $ppEntra = false; }
+            }
+            if ($ppMine !== ''): ?>
+            <div class="pref-section">
+                <h3 id="photo"><?php echo htmlspecialchars(t('system.preferences.photo_heading')); ?></h3>
+                <p><?php echo htmlspecialchars(t('system.preferences.photo_desc')); ?></p>
+                <div class="pp-pref-row">
+                    <div class="pp-wrap"><div class="pp-pref-avatar"><?php echo $ppInner; ?></div><?php echo $ppMine; ?></div>
+                    <span class="pp-pref-hint"><?php echo htmlspecialchars(t('system.preferences.photo_hint')); ?></span>
+                </div>
+                <?php if (!empty($ppEntra)): ?>
+                <div class="pp-pref-entra">
+                    <button type="button" class="btn btn-secondary" id="ppFromEntra" data-id="<?php echo (int)$_SESSION['analyst_id']; ?>"
+                            data-url="<?php echo htmlspecialchars(BASE_URL . 'api/people/photo.php'); ?>"><?php echo htmlspecialchars(t('system.preferences.photo_entra')); ?></button>
+                    <span class="pp-pref-hint"><?php echo htmlspecialchars(t('system.preferences.photo_entra_hint')); ?></span>
+                </div>
+                <script>
+                    // "Use my Microsoft 365 photo": the server fetches it from Microsoft Graph and keeps it
+                    // as this analyst's own photo; the page reloads to show it everywhere (header too).
+                    (function () {
+                        var b = document.getElementById('ppFromEntra'); if (!b) return;
+                        b.addEventListener('click', function () {
+                            b.disabled = true;
+                            fetch(b.dataset.url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'from_entra', type: 'analyst', id: Number(b.dataset.id) }) })
+                                .then(function (r) { return r.json(); })
+                                .then(function (d) {
+                                    if (d && d.success) { location.reload(); return; }
+                                    b.disabled = false;
+                                    showToast((d && d.error) || window.t('system.preferences.save_failed'), 'error');
+                                })
+                                .catch(function () { b.disabled = false; showToast(window.t('system.preferences.save_failed'), 'error'); });
+                        });
+                    })();
+                </script>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="pref-section">
                 <h3 id="my-details"><?php echo htmlspecialchars(t('system.preferences.details_heading')); ?></h3>
                 <p><?php echo htmlspecialchars(t('system.preferences.details_desc')); ?></p>
@@ -1369,6 +1474,54 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
             </div>
         </div>
         <script src="../../assets/js/connected-apps.js?v=1" defer></script>
+        <?php endif; ?>
+
+        <?php if ($showLinks): ?>
+        <!-- Discussion #599 stage 2: My links and the link groups this analyst looks after. Drawn by assets/js/my-links.js. -->
+        <div class="tab-content" id="links-tab">
+            <div class="pref-section" id="mlMineSection" hidden>
+                <div class="lnk-section-head">
+                    <div>
+                        <h3><?php echo htmlspecialchars(t('system.preferences.links_mine')); ?></h3>
+                        <p><?php echo htmlspecialchars(t('system.preferences.links_mine_intro')); ?></p>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="mlAdd"><?php echo htmlspecialchars(t('common.add')); ?></button>
+                </div>
+                <div class="lnk-list" id="mlMine"></div>
+            </div>
+            <div class="pref-section" id="mlGroupsSection" hidden>
+                <h3><?php echo htmlspecialchars(t('system.preferences.links_groups')); ?></h3>
+                <p><?php echo htmlspecialchars(t('system.preferences.links_groups_intro')); ?></p>
+                <div id="mlGroups"></div>
+            </div>
+        </div>
+        <div class="modal" id="mlModal" role="dialog" aria-modal="true" aria-labelledby="mlModalTitle">
+            <div class="modal-content" style="max-width: 560px;">
+                <div class="modal-header" id="mlModalTitle"></div>
+                <div class="modal-body">
+                    <div class="form-group"><label for="mlName"><?php echo htmlspecialchars(t('system.links.name')); ?></label><input type="text" id="mlName" maxlength="100" autocomplete="off"></div>
+                    <div class="form-group"><label for="mlUrl"><?php echo htmlspecialchars(t('system.links.url')); ?></label><input type="url" id="mlUrl" maxlength="500" placeholder="https://" autocomplete="off"></div>
+                    <div class="form-group" id="mlDescGroup"><label for="mlDesc"><?php echo htmlspecialchars(t('system.links.description')); ?></label><input type="text" id="mlDesc" maxlength="255" autocomplete="off"><div class="lnk-hint"><?php echo htmlspecialchars(t('system.links.description_hint')); ?></div></div>
+                    <div class="form-group" id="mlIconGroup"><label><?php echo htmlspecialchars(t('system.links.icon')); ?></label><div class="lnk-icons" id="mlIcons"></div></div>
+                    <div class="form-group"><label><?php echo htmlspecialchars(t('system.links.colour')); ?></label><div class="lnk-colours" id="mlColours"></div></div>
+                    <div class="form-group" id="mlAudGroup"><label><?php echo htmlspecialchars(t('system.links.audience')); ?></label>
+                        <div class="lnk-radios">
+                            <label><input type="radio" name="mlAud" value="analysts"> <?php echo htmlspecialchars(t('system.links.aud_analysts')); ?></label>
+                            <label><input type="radio" name="mlAud" value="portal"> <?php echo htmlspecialchars(t('system.links.aud_portal')); ?></label>
+                            <label><input type="radio" name="mlAud" value="both"> <?php echo htmlspecialchars(t('system.links.aud_both')); ?></label>
+                        </div>
+                        <div class="lnk-hint" id="mlLimited" hidden><?php echo htmlspecialchars(t('system.preferences.links_limited')); ?></div>
+                    </div>
+                    <div class="lnk-error" id="mlError" hidden></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="mlDelete" style="margin-right:auto" hidden><?php echo htmlspecialchars(t('common.delete')); ?></button>
+                    <button type="button" class="btn btn-secondary" id="mlCancel"><?php echo htmlspecialchars(t('common.cancel')); ?></button>
+                    <button type="button" class="btn btn-primary" id="mlSave"><?php echo htmlspecialchars(t('common.save')); ?></button>
+                </div>
+            </div>
+        </div>
+        <script src="../../assets/js/my-links.js?v=1" defer></script>
         <?php endif; ?>
 
         <?php if ($wrPrefs !== null): ?>
@@ -1841,6 +1994,17 @@ $fmtSample = new DateTime('2026-08-05 14:30:00', new DateTimeZone(Tz::current())
                 await savePref('record_preview_hover', previewHoverToggle.checked ? 'on' : '');
                 window.RECORD_PREVIEW_HOVER = previewHoverToggle.checked;
                 setTimeout(() => previewHoverHint.classList.remove('show'), 1200);
+            });
+        }
+
+        // ===== Photos in the ticket conversation (tickets_conversation_photos) =====
+        const convPhotosToggle = document.getElementById('convPhotosToggle');
+        const convPhotosHint   = document.getElementById('convPhotosSavingHint');
+        if (convPhotosToggle) {
+            convPhotosToggle.addEventListener('change', async function() {
+                convPhotosHint.classList.add('show');
+                await savePref('tickets_conversation_photos', convPhotosToggle.checked ? '' : 'off');
+                setTimeout(() => convPhotosHint.classList.remove('show'), 1200);
             });
         }
 

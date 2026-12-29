@@ -261,6 +261,7 @@ return [
     // would be worse than one showing English.
     'palette' => [
         'aria_dialog'   => 'Command palette',
+        'links'         => 'Links',   // discussion #599: the launcher's links, in the palette
         'search_ph'     => 'Search tickets, assets, items — or jump to a module…',
         'hint_navigate' => 'navigate',
         'hint_open'     => 'open',
@@ -286,6 +287,8 @@ return [
         'type_supplier'  => 'Supplier',
         'type_purchase_order' => 'Purchase order',
         'type_shipment'  => 'Shipment',   // Logistics (#554)
+        'type_news_story' => 'News story',
+        'type_major_incident' => 'Major incident',
         'type_supplier_contact' => 'Supplier contact',
         'type_ci'        => 'Config item',
         'type_asset'     => 'Asset',
@@ -305,6 +308,8 @@ return [
         'group_supplier_contact' => 'Supplier contacts',
         'group_purchase_order' => 'Purchase orders',
         'group_shipment'  => 'Shipments',
+        'group_news_story' => 'News',
+        'group_major_incident' => 'Major incidents',
         'group_asset'     => 'Assets',
         'group_ci'        => 'Configuration items',
         'group_document'  => 'Documents',
@@ -336,6 +341,10 @@ return [
         'tab_recent'   => 'Recent',
         // GH #591: the other tools a team uses, set under System -> Links
         'tab_links'    => 'Links',
+        'links_search'   => 'Search links',   // discussion #599
+        'my_links'       => 'My links',       // discussion #599 stage 2: a person's own links, first in the Links tab
+        'my_links_edit'  => 'Edit',
+        'shared_links'   => 'Shared links',   // the ungrouped shared links, once My links are above them
         'link_opens'   => '{name} - opens in a new tab',
         'trail_search' => 'Search your trail',
         'trail_loading' => 'Loading…',
@@ -356,6 +365,8 @@ return [
         'knowledge'      => ['name' => 'Knowledge',   'description' => 'Create and browse knowledge base articles'],
         'changes'        => ['name' => 'Changes',     'description' => 'Plan, track and manage IT changes'],
         'problems'       => ['name' => 'Problem Management', 'name_short' => 'Problems', 'description' => 'Track the root cause behind recurring incidents'],
+        'major-incidents' => ['name' => 'Major incidents', 'description' => 'Declare and run a major incident - roles, a single timeline, communication and the review afterwards'],
+        'news'           => ['name' => 'News', 'description' => 'Write news stories for the self-service portal, aimed at the people they are for'],
         'calendar'       => ['name' => 'Calendar',    'description' => 'Track events, deadlines and schedules'],
         'morning-checks' => ['name' => 'Checks',      'description' => 'Record daily infrastructure checks'],
         'reporting'      => ['name' => 'Reporting',   'description' => 'View system logs and analytics'],
@@ -766,9 +777,20 @@ return [
                 'awaiting' => 'A purchase order is waiting for your approval',
                 'decided'  => 'A purchase order you sent has been decided',
             ],
+            'major_incident' => [
+                'role'  => 'You were given a role on a major incident',
+                'ended' => 'A major incident you hold a role on has ended',
+                'update_due' => 'The next update on a major incident is due',
+                'review' => 'A major incident review is yours to write',
+                'suggested' => 'Something may be a major incident',
+            ],
             'shipment' => [   // Logistics #554
                 'delivered' => 'A shipment you created was delivered - confirm it was received',
                 'exception' => 'A shipment you created has a delivery exception',
+            ],
+            'news_story' => [   // News (wiki News-Design)
+                'published' => 'A news story you wrote was published',
+                'withdrawn' => 'A news story you wrote was withdrawn',
             ],
             // Storage series N1 - administrators only.
             'storage' => [
@@ -875,9 +897,20 @@ return [
                 'awaiting' => 'A purchase order reaches an approval step I decide',
                 'decided'  => 'A purchase order I sent for approval, or registered, is approved, returned for corrections or rejected',
             ],
+            'major_incident' => [
+                'role'  => 'I am given a role on a major incident (the manager when one is declared)',
+                'ended' => 'A major incident I hold a role on is resolved or stood down',
+                'update_due' => 'The next update is due on a major incident I manage, or hold a role reminded about updates',
+                'review' => 'A post-incident review is mine to write (I managed it, or it was handed to me)',
+                'suggested' => 'A signal suggests a major incident (I am allowed to declare one)',
+            ],
             'shipment' => [   // Logistics #554
                 'delivered' => 'A shipment I created is delivered by the courier (so I can confirm it was received)',
                 'exception' => 'A shipment I created goes into a delivery exception',
+            ],
+            'news_story' => [   // News (wiki News-Design)
+                'published' => 'Someone else publishes a news story I wrote (or schedules it to go live)',
+                'withdrawn' => 'Someone else withdraws a news story I wrote',
             ],
             'storage' => [
                 'changed' => 'Where stored files are kept changes, or a move between storage locations starts or ends (administrators)',
@@ -1153,6 +1186,17 @@ return [
         'ship_tracking'      => 'Tracking',
         'ship_expected'      => 'Expected',
         'ship_assets'        => 'Assets',
+        // News
+        'news_topic'         => 'Topic',
+        'news_for'           => 'For',
+        'news_live'          => 'Went live',
+        'news_reads'         => 'Read',
+        'news_confirmed'     => '{n} confirmed',
+        // Major incidents
+        'mi_ticket'          => 'Ticket',
+        'mi_manager'         => 'Manager',
+        'mi_declared'        => 'Declared (UTC)',
+        'mi_resolved'        => 'Ended (UTC)',
         // Global Search's previews (project, document)
         'health'             => 'Health',
         'starts'             => 'Starts',
@@ -1207,6 +1251,14 @@ return [
         'hide'   => 'Hide',
         'error'  => 'The database needs updating for this version of FreeITSM. Ask an administrator to run System → Database Verification.',
     ],
+    // GH #632: a test system (includes/test_system.php, waffle-menu.php renderTestSystemNotice()).
+    'test_system' => [
+        'label'           => 'Test system',
+        'notice_redirect' => 'Email to anyone not on the allow-list goes to {address} instead.',
+        'notice_held'     => 'Email goes only to the addresses on the allow-list; the rest is not sent.',
+        'notice_no_read'  => 'Mailboxes are not checked for new email.',
+        'mail_note'       => 'Sent from a test system. This email was meant for: {who}',
+    ],
     // The company switcher in the header (includes/tenancy-switcher.php) - it was English only.
     'tenant_switcher' => [
         'title'  => 'Switch company',
@@ -1220,5 +1272,33 @@ return [
         'search' => 'Type to search',
         'none'   => 'No matches.',
         'more'   => 'Showing {n} of {total} - type to narrow.',
+    ],
+    // Profile photos (discussion #545): the Upload and Remove buttons on an avatar
+    // (includes/person_photos.php, assets/js/person-photo.js).
+    'person_photo' => [
+        'upload_title'         => 'Upload a photo (JPEG, PNG or WebP, at least 96 pixels, at most 5 MB)',
+        'remove_title'         => 'Remove the photo',
+        'remove_confirm_title' => 'Remove this photo?',
+        'remove_confirm'       => 'Initials show instead. A photo from a directory comes back at the next sync unless one is set by hand.',
+        'saved'                => 'Photo saved',
+        'failed'               => 'The photo could not be saved.',
+        'too_big'              => 'A photo can be at most 5 MB.',
+        'dialog_hint'          => 'Use the camera to upload a JPEG, PNG or WebP picture of at least 96 by 96 pixels and at most 5 MB. It is cropped to a square from the middle and saved straight away.',
+    ],
+
+    // #625: the File question on a form, on the analyst's filler and the portal.
+    'form_files' => [
+        'add'         => 'Add files',
+        'remove'      => 'Remove',
+        'hint_one'    => 'One file.',
+        'hint_many'   => 'Up to {n} files.',
+        'hint_mb'     => 'Up to {n} MB each.',
+        'kind_documents' => 'Documents only.',
+        'kind_pdf'    => 'PDF only.',
+        'kind_images' => 'Pictures only.',
+        'kind_spreadsheets' => 'Spreadsheets only.',
+        'sent_note'   => 'Files are sent with the form. A saved draft keeps your answers, not the files.',
+        'too_big'     => '{name} is larger than {n} MB.',
+        'not_on_task' => 'Files cannot be added to the form of a task - remove them, or send the request through Forms.',
     ],
 ];

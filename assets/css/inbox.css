@@ -1085,6 +1085,28 @@ body.ticket-popout .ticket-toolbar {
 
 .thread-meta strong { color: var(--text, #333); }
 
+/* Photos in the ticket conversation (28 Dec 2026): a small round photo, or the initials,
+   before a note's author and a message's sender (convAvatarHtml in inbox.js). */
+.conv-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    margin-right: var(--space-2, 8px);
+    vertical-align: middle;
+    flex-shrink: 0;
+    object-fit: cover;
+}
+.conv-avatar-initials {
+    background: var(--border, #ddd);
+    color: var(--text-muted, #666);
+    font-size: var(--font-size-xs, 11px);
+    font-weight: 600;
+    line-height: 1;
+}
+
 .thread-direction-badge {
     display: inline-block;
     padding: 1px 6px;
@@ -1689,9 +1711,45 @@ body.ticket-popout .ticket-toolbar {
     color: var(--text-muted, #666);
 }
 
+/* GH #626: a note or reply changed or removed after it was saved. */
+.entry-edited {
+    margin-right: var(--space-2, 8px);
+    font-style: italic;
+    color: var(--text-muted, #666);
+    font-size: var(--font-size-sm, 12px);
+}
+.entry-deleted {
+    font-style: italic;
+    color: var(--text-muted, #666);
+    font-size: var(--font-size-sm, 12px);
+    padding: var(--space-1, 4px) 0;
+}
+.note-item-deleted {
+    border-left-color: var(--border-color, #ddd);
+    background: transparent;
+}
+.entry-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2, 8px);
+    margin-top: var(--space-2, 8px);
+}
+.entry-action-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    color: var(--text-muted, #666);
+    font-size: var(--font-size-sm, 12px);
+}
+.entry-action-btn:hover { color: var(--primary, #0078d4); text-decoration: underline; }
+.entry-edit-text { width: 100%; min-height: 200px; font-family: inherit; }
+
 .note-author {
     font-weight: 600;
     color: var(--text, #333);
+    display: inline-flex;   /* the conversation photo sits beside the name */
+    align-items: center;
 }
 
 .note-text {
@@ -5191,6 +5249,8 @@ body .tox-tinymce-aux {
 /* GH #308 */
 .req-change-link { margin-left: var(--space-2, 8px); font-size: var(--font-size-sm, 12px); color: var(--accent); text-decoration: none; }
 .req-change-link:hover { text-decoration: underline; }
+/* Discussion #545: the requester's photo before their name (requesterPhotoHtml in inbox.js). */
+.req-photo { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: var(--space-2, 8px); }
 /* GH #432: the Participants row in the ticket header (assets/js/ticket-participants.js). */
 .participant-chip { display: inline-flex; align-items: center; gap: 2px; margin-right: var(--space-2, 8px); white-space: nowrap; }
 .participant-chip.is-left { opacity: .6; }

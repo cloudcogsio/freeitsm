@@ -102,6 +102,8 @@ return [
         'access' => 'Dostęp',
         'purchase_orders' => 'Zamówienia zakupu',
         'logistics' => 'Logistyka',
+        'news' => 'Aktualności',
+        'major_incidents' => 'Incydenty poważne',
         'knowledge' => 'Baza wiedzy',
         'assets' => 'Zasoby',
         'tasks' => 'Zadania',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Wypowiedzenia',
         'expiring' => '<span class="wt-attention-bold">{count}</span> umów wygasających w ciągu 30 dni',
         'notices' => '<span class="wt-attention-bold">{count}</span> zbliżających się okresów wypowiedzenia',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontraktów wymaga decyzji o odnowieniu przed terminem wypowiedzenia',
         'all_clear' => 'Brak umów wymagających uwagi',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Wydatki w tym miesiącu: {amount}',
         'all_clear' => 'Nic nie czeka',
     ],
+    'major_incidents' => [
+        'metric_active' => 'Trwające teraz',
+        'metric_missing' => 'Role do obsadzenia',
+        'metric_ended' => 'Zakończone w 30 dni',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> trwających incydentów poważnych z wymaganą rolą, której nikt jeszcze nie pełni',
+        'active' => '<span class="wt-attention-bold">{count}</span> incydentów poważnych trwa teraz',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> przeglądów po incydencie po terminie',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> sygnałów sugerujących incydent poważny',
+        'all_clear' => 'Brak trwających incydentów poważnych',
+    ],
     'logistics' => [
         'metric_exception' => 'Wyjątki',
         'metric_overdue' => 'Po terminie',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> przesyłek czeka na potwierdzenie odbioru przez osobę',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> przesyłek w drodze',
         'all_clear' => 'Nic do przypilnowania',
+    ],
+    'news' => [
+        'metric_overdue' => 'Po terminie',
+        'metric_outstanding' => 'Do potwierdzenia',
+        'metric_live' => 'Aktywne',
+        'scheduled' => 'Wiadomości zaplanowane do publikacji: <span class="wt-attention-bold">{count}</span>',
+        'drafts' => 'Nieopublikowane wersje robocze: <span class="wt-attention-bold">{count}</span>',
+        'all_clear' => 'Brak oczekujących potwierdzeń',
     ],
     'domains' => [
         'metric_30d' => '30 dni',

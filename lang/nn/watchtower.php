@@ -102,6 +102,8 @@ return [
         'access' => 'Tilgang',
         'purchase_orders' => 'Innkjøpsordrar',
         'logistics' => 'Logistikk',
+        'news' => 'Nyheiter',
+        'major_incidents' => 'Alvorlege hendingar',
         'knowledge' => 'Kunnskap',
         'assets' => 'Ressursar',
         'tasks' => 'Oppgåver',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'Varsel',
         'expiring' => '<span class="wt-attention-bold">{count}</span> kontraktar går ut innan 30 dagar',
         'notices' => '<span class="wt-attention-bold">{count}</span> oppseiingsfristar nærmar seg',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> kontrakt(ar) treng ei fornyingsavgjerd før oppseiingsfristen',
         'all_clear' => 'Ingen kontraktar treng merksemd',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'Forbruk denne månaden: {amount}',
         'all_clear' => 'Ingenting ventar',
     ],
+    'major_incidents' => [
+        'metric_active' => 'I gang no',
+        'metric_missing' => 'Roller å fylle',
+        'metric_ended' => 'Avslutta siste 30 dagar',
+        'roles_missing' => '<span class="wt-attention-bold">{count}</span> alvorleg(e) hending(ar) i gang med ei påkravd rolle som ingen har enno',
+        'active' => '<span class="wt-attention-bold">{count}</span> alvorleg(e) hending(ar) i gang no',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> gjennomgang(ar) etter hending er forbi fristen',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> signal som tyder på ei alvorleg hending',
+        'all_clear' => 'Ingen alvorlege hendingar i gang',
+    ],
     'logistics' => [
         'metric_exception' => 'Avvik',
         'metric_overdue' => 'Forseinka',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> forsending(ar) ventar på at personen kvitterer for mottaket',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> forsending(ar) på vegen',
         'all_clear' => 'Ingenting å purre på',
+    ],
+    'news' => [
+        'metric_overdue' => 'Forfalle',
+        'metric_outstanding' => 'Å stadfeste',
+        'metric_live' => 'Ute',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> oppslag planlagde for publisering',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> utkast ikkje publiserte enno',
+        'all_clear' => 'Ingen stadfestingar står att',
     ],
     'domains' => [
         'metric_30d' => '30 dagar',

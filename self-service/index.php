@@ -170,16 +170,65 @@ document.addEventListener('DOMContentLoaded', loadTraining);
         // table to colour status badges without a hardcoded name → class mapping
         let statusColourMap = {};
 
-        function renderSummaryCards(summary) {
-            const container = document.getElementById('summaryCards');
+        function renderTicketOverview(summary) {
+            const container = document.getElementById('ticketOverviewBody');
             if (!container) return;
-            const list = summary && Array.isArray(summary.statuses) ? summary.statuses : [];
 
-            // Refresh the colour lookup for badge rendering
+            const total = Math.max(0, Number(summary && summary.total) || 0);
+            const resolved = Math.max(0, Math.min(total, Number(summary && summary.resolved) || 0));
+            const percent = total ? Math.round((resolved / total) * 100) : 0;
+            const statuses = Array.isArray(summary && summary.statuses) ? summary.statuses : [];
+            const statusRows = [
+                `<div class="ticket-overview-row"><span>${escapeHtml(window.t('self-service.dashboard.resolved'))}</span><strong>${resolved}</strong></div>`,
+                ...statuses
+                .filter(s => !s.is_closed)
+                .map(s => `<div class="ticket-overview-row"><span>${escapeHtml(s.name)}</span><strong>${Number(s.count) || 0}</strong></div>`)
+            ].join('');
+            const totalText = total
+                ? window.t('self-service.dashboard.resolved_of_total', { resolved, total })
+                : window.t('self-service.dashboard.no_tickets_yet');
+
+            container.innerHTML = `
+                <div class="ticket-overview-layout">
+                    <div class="resolution-donut" style="--resolved-pct:${percent}%" role="img" aria-label="${escapeHtml(totalText)}">
+                        <div class="resolution-donut-center">
+                            <strong>${percent}%</strong>
+                            <span>${escapeHtml(window.t('self-service.dashboard.resolved'))}</span>
+                        </div>
+                    </div>
+                    <div class="ticket-overview-detail">
+                        <div class="ticket-overview-summary">${escapeHtml(totalText)}</div>
+                        <div class="ticket-overview-statuses">${statusRows}</div>
+                    </div>
+                </div>`;
+        }
+
+        function renderSummaryCards(summary) {
+            const list = summary && Array.isArray(summary.statuses) ? summary.statuses : [];
+            // TRAP: the colour lookup and the overview come BEFORE the early return. A
+            // design (GH #604) may leave the counts widget out - Cards does - and the
+            // badges in the ticket list still need their colours, the ring its numbers.
             statusColourMap = {};
             list.forEach(s => { statusColourMap[s.name] = s.colour || '#0078d4'; });
+            renderTicketOverview(summary);   // draws only where the overview widget is placed
+
+            const container = document.getElementById('summaryCards');
+            if (!container) return;
 
             // One card per non-closed active status, plus a Total card
+            // Tiles (GH #604): the status name small, the count large, a line under it - your
+            // own (the design's captions, by status id) or worked out from how the status
+            // behaves. The status tickets start in is tinted while it has any.
+            if (container.dataset.display === 'tiles') {
+                let captions = {};
+                try { captions = JSON.parse(container.dataset.captions || '{}') || {}; } catch (e) { captions = {}; }
+                const line = s => captions[s.id] || window.t('self-service.dashboard.' + (s.is_default ? 'tile_needs_attention' : (s.pauses_sla ? 'tile_waiting' : 'tile_working')));
+                const tile = (label, n, sub, hot) => `<div class="ss-tile${hot ? ' is-hot' : ''}"><div class="ss-tile-label">${escapeHtml(label)}</div><div class="ss-tile-value">${n}</div><div class="ss-tile-sub">${escapeHtml(sub)}</div></div>`;
+                container.innerHTML = list.filter(s => !s.is_closed).map(s => tile(s.name, Number(s.count) || 0, line(s), s.is_default && Number(s.count) > 0)).join('')
+                    + tile(window.t('self-service.dashboard.tile_all'), (summary && summary.total) || 0, window.t('self-service.dashboard.tile_across_all'), false);
+                return;
+            }
+
             const cards = list
                 .filter(s => !s.is_closed)
                 .map(s => {
@@ -282,12 +331,14 @@ document.addEventListener('DOMContentLoaded', loadTraining);
             if (!section || !container) return;
 
             const list = Array.isArray(requests) ? requests : [];
+            // The widget's own limit (GH #604 design; Cards: 6), 0 = every request.
+            const limit = parseInt(container.dataset.limit || '0', 10) || 0;
             cancelRequests = {};
             list.forEach(r => { cancelRequests[r.id] = r; });
             if (list.length === 0) { section.style.display = 'none'; return; }
             section.style.display = '';
 
-            const rows = list.map(r => {
+            const rows = list.map((r, index) => {
                 let statusCell;
                 if (r.approval_status === 'approved') {
                     const link = r.ticket_number
@@ -327,7 +378,7 @@ document.addEventListener('DOMContentLoaded', loadTraining);
                     ? `<details class="ticket-date"><summary>${escapeHtml(window.t('self-service.dashboard.req_changed', { n: r.changes.length }))}</summary>`
                       + r.changes.map(c => `<div>${escapeHtml(window.t('self-service.dashboard.req_changed_line', { field: c.label, old: c.old || blank, new: c.new || blank }))} · ${formatDate(c.at)}</div>`).join('')
                       + `</details>` : '';
-                return `<tr>
+                return `<tr${limit && index >= limit ? ' hidden data-request-extra' : ''}>
                     <td>${escapeHtml(r.form_title)}${r.price_label ? `<div class="ticket-date">${escapeHtml(r.price_label)}</div>` : ''}${changes}</td>
                     <td>${statusCell}</td>
                     <td><span class="ticket-date">${formatDate(r.submitted_date)}</span></td>
@@ -349,6 +400,14 @@ document.addEventListener('DOMContentLoaded', loadTraining);
                 </tr></thead>
                 <tbody>${rows}</tbody>
             </table>`;
+            const moreButton = document.getElementById('requestsShowMore');
+            if (moreButton) {
+                moreButton.hidden = !(limit && list.length > limit);
+                moreButton.onclick = () => {
+                    container.querySelectorAll('tr[data-request-extra]').forEach(row => { row.hidden = false; });
+                    moreButton.hidden = true;
+                };
+            }
         }
 
         function renderRecentTickets(tickets) {
@@ -359,7 +418,15 @@ document.addEventListener('DOMContentLoaded', loadTraining);
                 return;
             }
 
-            let html = `<table class="ticket-table">
+            // TRAP: the widget's own limit (Cards: 6) is applied HERE, never by shortening
+            // the API's list - Classic shows all ten, and an install that never chose
+            // Cards must not see a change (#619). The fixed column widths go with the look.
+            const limit = parseInt(container.dataset.limit || '0', 10) || 0;
+            if (limit) tickets = tickets.slice(0, limit);
+            const cardsLayout = document.body.classList.contains('ss-dashboard-cards');
+
+            let html = `<table class="ticket-table${cardsLayout ? ' dashboard-ticket-table' : ''}">
+                ${cardsLayout ? '<colgroup><col style="width:22%"><col style="width:26%"><col style="width:17%"><col style="width:15%"><col style="width:20%"></colgroup>' : ''}
                 <thead>
                     <tr>
                         <th>${escapeHtml(window.t('self-service.dashboard.col_ticket'))}</th>
@@ -613,15 +680,39 @@ JS;
 
 require __DIR__ . "/includes/header.php";
 ?>
+        <?php
+        /* The home page is drawn from a DESIGN (includes/portal_designer.php, wiki
+           Portal-Designer-Design, GH #604): sections with a column layout, widgets in
+           the columns. header.php resolved it for this person's company and set the
+           look's body class; with nothing stored it is the template System ->
+           Self-service portal -> Appearance names (Classic, as 7.8.0, unless Cards).
+
+           Each widget below is written ONCE and draws itself from its own options.
+           TRAP: never copy a widget's markup into a second place - the page's script
+           finds its containers by id (getElementById finds only the first), and
+           tests/duplicate-element-ids.php fails a file that repeats one. The model
+           refuses a design that uses a widget twice, and the loop at the bottom skips
+           a repeat that somehow got stored. */
+        require_once __DIR__ . '/../includes/portal_designer.php';
+        $ssDesign = $ssHomeDesign ?? portalDesignTemplate('classic');
+        $ssCardsLook = $ssDesign['look'] === 'cards';
+        // A widget's heading: the name the design gives it, else the translated default.
+        $ssHeading = function (array $w, string $key): string {
+            return htmlspecialchars(($w['title'] ?? '') !== '' ? $w['title'] : t($key));
+        };
+
+        $ssWidgets = [];
+        $ssWidgets['welcome'] = function (array $w) use ($ss_user_name): void { ?>
         <div class="welcome-section">
-            <h1><?php echo htmlspecialchars(t('self-service.dashboard.welcome', ['name' => $ss_user_name])); ?></h1>
+            <h1><?php echo htmlspecialchars(($w['title'] ?? '') !== '' ? $w['title'] : t('self-service.dashboard.welcome', ['name' => $ss_user_name])); ?></h1>
             <p><?php echo htmlspecialchars(t('self-service.dashboard.welcome_sub')); ?></p>
         </div>
+        <?php };
 
-        <?php
         /* Requests waiting for THIS person's decision (managers, cost centre owners, access
            service owners). Shown only when there are some: an approver should not have to
            know to open the Approvals tab. Fails closed and quietly, like the nav's tabs. */
+        $ssWidgets['approvals'] = function (array $w) use ($ss_user_id): void {
         $apWaiting = 0;
         if (portalModuleOn('forms')) {
             try {
@@ -656,38 +747,53 @@ require __DIR__ . "/includes/header.php";
                 : t('self-service.dashboard.approvals_waiting', ['n' => '<strong>' . $apWaiting . '</strong>']); ?></span>
             <span class="ap-waiting-go"><?php echo htmlspecialchars(t('self-service.dashboard.approvals_review')); ?> &rarr;</span>
         </a>
-        <?php endif; ?>
+        <?php endif;
+        };
 
-        <!-- The two things people come here to do. Moved out of the nav bar:
-             they are actions, not destinations. -->
+        /* The two things people come here to do. Moved out of the nav bar: they are
+           actions, not destinations. Its labels: the design's own (Cards: from
+           Appearance), else the look's translated default. */
+        $ssWidgets['actions'] = function (array $w) use ($ssCardsLook): void {
+            $o = $w['options'];
+            $primary = portalModuleOn('forms') ? $o['primary'] : ($o['primary'] === 'none' ? 'none' : 'help');
+            $helpLabel = $o['help_label'] !== '' ? $o['help_label'] : t($ssCardsLook ? 'self-service.dashboard.cards_get_it_help' : 'self-service.dashboard.action_new_ticket');
+            $helpTip   = $o['help_label'] !== '' || $ssCardsLook ? $helpLabel : t('self-service.dashboard.action_new_ticket_sub');
+            $svcLabel  = $o['service_label'] !== '' ? $o['service_label'] : t($ssCardsLook ? 'self-service.dashboard.cards_request_service' : 'self-service.dashboard.action_catalogue');
+            $svcTip    = $o['service_label'] !== '' || $ssCardsLook ? $svcLabel : t('self-service.dashboard.action_catalogue_sub'); ?>
         <div class="portal-actions">
             <!-- The explanatory line is a tooltip, not body text: it was the only
                  thing forcing these wider than a status card, and they line up
                  with the cards below because both use the same grid tracks. -->
-            <a class="portal-action" href="new-ticket.php"
-               title="<?php echo htmlspecialchars(t('self-service.dashboard.action_new_ticket_sub')); ?>">
+            <a class="portal-action portal-action-help<?php echo $primary === 'help' ? ' is-primary' : ''; ?>" href="new-ticket.php"
+               title="<?php echo htmlspecialchars($helpTip); ?>">
                 <span class="portal-action-icon">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </span>
-                <span class="portal-action-title"><?php echo htmlspecialchars(t('self-service.dashboard.action_new_ticket')); ?></span>
+                <span class="portal-action-title"><?php echo htmlspecialchars($helpLabel); ?></span>
             </a>
             <?php if (portalModuleOn('forms')): /* GH #217 */ ?>
-            <a class="portal-action" href="catalogue.php"
-               title="<?php echo htmlspecialchars(t('self-service.dashboard.action_catalogue_sub')); ?>">
+            <a class="portal-action portal-action-service<?php echo $primary === 'service' ? ' is-primary' : ''; ?>" href="catalogue.php"
+               title="<?php echo htmlspecialchars($svcTip); ?>">
                 <span class="portal-action-icon">
+                    <?php if ($ssCardsLook): /* #619: a clipboard for "Request a service"; Classic keeps its cart */ ?>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><path d="M9 5V3h6v2M9 11h6M9 15h6M9 19h3"/></svg>
+                    <?php else: ?>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                    <?php endif; ?>
                 </span>
-                <span class="portal-action-title"><?php echo htmlspecialchars(t('self-service.dashboard.action_catalogue')); ?></span>
+                <span class="portal-action-title"><?php echo htmlspecialchars($svcLabel); ?></span>
             </a>
             <?php endif; ?>
         </div>
+        <?php };
 
-        <!-- Outstanding training. ABOVE the ticket counts deliberately: this is
-             the one thing on the dashboard that is asking something OF the
-             person rather than telling them where their own requests are up to,
-             and it is the reason they were emailed. Hidden entirely unless they
-             have something to do, so it costs nothing for the majority of
-             installs that never push training to the portal. -->
+        /* Outstanding training. In Classic ABOVE the ticket counts deliberately: this
+           is the one thing on the dashboard that is asking something OF the person
+           rather than telling them where their own requests are up to, and it is the
+           reason they were emailed. Hidden entirely unless they have something to do,
+           so it costs nothing for the majority of installs that never push training to
+           the portal. */
+        $ssWidgets['training'] = function (array $w): void { ?>
         <style>
             #trainingSection { margin-bottom: 22px; }
             .tr-dash-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3, 12px); flex-wrap: wrap; }
@@ -755,14 +861,22 @@ require __DIR__ . "/includes/header.php";
             </div>
             <div class="tr-dash-grid" id="trainingList"></div>
         </div>
+        <?php };
 
-        <!-- Summary Cards (rendered dynamically from active ticket_statuses) -->
-        <div class="summary-cards" id="summaryCards"></div>
+        // Summary Cards (rendered by the script from active ticket_statuses). Bars, as always,
+        // or Tiles (GH #604): the script reads data-display and the design's own captions.
+        $ssWidgets['counts'] = function (array $w): void {
+            $o = $w['options'];
+            // ONE element either way (the duplicate-id guard): only its attributes differ.
+            $tiles = ($o['display'] ?? 'bars') === 'tiles'; ?>
+        <div class="summary-cards<?php echo $tiles ? ' ss-tiles' : ''; ?>" id="summaryCards"<?php if ($tiles): ?> data-display="tiles" data-captions="<?php echo htmlspecialchars(json_encode((object)($o['captions'] ?? [])), ENT_QUOTES); ?>"<?php endif; ?>></div>
+        <?php };
 
-        <!-- Your requests (#928): catalogue requests awaiting or after approval.
-             Hidden until JS finds at least one, so it costs nothing for ticket-only
-             users. A pending request isn't a ticket yet, so this is the ONLY place
-             the requester can see it. -->
+        /* Your requests (#928): catalogue requests awaiting or after approval. Hidden
+           until the script finds at least one, so it costs nothing for ticket-only
+           users. A pending request isn't a ticket yet, so this is the ONLY place the
+           requester can see it. data-limit: how many before Show more (0 = all). */
+        $ssWidgets['requests'] = function (array $w) use ($ssHeading): void { $o = $w['options']; ?>
         <style>
             /* Match the summary-cards bottom margin (22px) so this sits evenly between
                the cards above and the Recent Tickets grid below, rather than butting
@@ -793,12 +907,6 @@ require __DIR__ . "/includes/header.php";
             .req-dialog .req-danger { background: var(--danger, #dc2626); color: #fff; border: none; }
             .req-dialog .req-danger:disabled { opacity: 0.6; }
         </style>
-        <div class="portal-section" id="requestsSection" style="display:none;">
-            <div class="section-header">
-                <h2><?php echo htmlspecialchars(t('self-service.dashboard.your_requests')); ?></h2>
-            </div>
-            <div id="requestsContainer"></div>
-        </div>
         <?php /* Cancel a request (GH #348) - asked for by mistake, or no longer needed.
                  The reason is required: the approver reads it. */ ?>
         <dialog class="req-dialog" id="reqCancelDialog">
@@ -812,30 +920,44 @@ require __DIR__ . "/includes/header.php";
                 <button type="button" class="btn req-danger" id="reqCancelConfirm" onclick="confirmCancelRequest()"><?php echo htmlspecialchars(t('self-service.dashboard.req_cancel_confirm')); ?></button>
             </div>
         </dialog>
-
-        <!-- Two column layout -->
-        <div class="portal-grid">
-            <!-- Recent Tickets -->
-            <div class="portal-section">
+            <div class="portal-section" id="requestsSection" style="display:none;">
                 <div class="section-header">
-                    <h2><?php echo htmlspecialchars(t('self-service.dashboard.recent_tickets')); ?></h2>
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.your_requests'); ?></h2>
+                    <?php if ($o['show_more']): ?>
+                    <button type="button" class="section-link dashboard-more" id="requestsShowMore" hidden><?php echo htmlspecialchars(t('self-service.dashboard.show_more_tickets')); ?></button>
+                    <?php endif; ?>
                 </div>
-                <div id="ticketsContainer">
+                <div id="requestsContainer" data-limit="<?php echo (int)$o['limit']; ?>"></div>
+            </div>
+        <?php };
+
+        // Recent tickets. data-limit: how many to show (0 = all the API returns, ten).
+        $ssWidgets['tickets'] = function (array $w) use ($ssHeading, $ssCardsLook): void { $o = $w['options']; ?>
+            <div class="portal-section<?php echo $ssCardsLook ? ' dashboard-recent-tickets' : ''; ?>">
+                <div class="section-header">
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.recent_tickets'); ?></h2>
+                    <?php if ($o['show_more']): ?>
+                    <a class="section-link dashboard-more" href="tickets.php"><?php echo htmlspecialchars(t('self-service.dashboard.show_more_tickets')); ?></a>
+                    <?php endif; ?>
+                </div>
+                <div id="ticketsContainer" data-limit="<?php echo (int)$o['limit']; ?>">
                     <div class="loading-state"><?php echo htmlspecialchars(t('self-service.dashboard.loading_tickets')); ?></div>
                 </div>
             </div>
+        <?php };
 
-            <!-- System Status. Not drawn while Service Status is switched off (GH #217). -->
-            <?php if (portalModuleOn('service-status')): ?>
-            <div class="portal-section">
+        // System Status. Not drawn while Service Status is switched off (GH #217).
+        $ssWidgets['status'] = function (array $w) use ($ssHeading, $ssCardsLook): void {
+            if (!portalModuleOn('service-status')) return; ?>
+            <div class="portal-section<?php echo $ssCardsLook ? ' dashboard-system-status' : ''; ?>">
                 <div class="section-header">
-                    <h2><?php echo htmlspecialchars(t('self-service.dashboard.system_status')); ?></h2>
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.system_status'); ?></h2>
                 </div>
                 <div id="statusContainer">
                     <div class="loading-state"><?php echo htmlspecialchars(t('self-service.dashboard.loading_status')); ?></div>
                 </div>
                 <?php /* Incidents behind an outage (#99). Hidden until there is
-                         something to show, which on most installs is always —
+                         something to show, which on most installs is always -
                          it needs an administrator to switch it on AND somebody
                          to have written an external update. */ ?>
                 <div id="statusIncidents" hidden></div>
@@ -843,22 +965,151 @@ require __DIR__ . "/includes/header.php";
                          same switch as the incidents above. */ ?>
                 <div id="statusPlanned" hidden></div>
             </div>
-            <?php endif; ?>
-        </div>
+        <?php };
 
-        <!-- Popular articles. Deflection: the answer someone came to raise a
-             ticket about is often already written down. Links into the existing
-             Knowledge reader (help-centre.php?id=) rather than rendering the
-             article here — there is exactly one portal article viewer. -->
-        <?php if (portalModuleOn('knowledge')): /* GH #217 */ ?>
-        <div class="portal-section">
-            <div class="section-header">
-                <h2><?php echo htmlspecialchars(t('self-service.dashboard.popular_articles')); ?></h2>
-                <a class="section-link" href="help-centre.php"><?php echo htmlspecialchars(t('self-service.dashboard.browse_knowledge')); ?></a>
+        /* Popular articles. Deflection: the answer someone came to raise a ticket
+           about is often already written down. Links into the existing Knowledge
+           reader (help-centre.php?id=) rather than rendering the article here -
+           there is exactly one portal article viewer. Hidden with Knowledge off (GH #217). */
+        $ssWidgets['articles'] = function (array $w) use ($ssHeading, $ssCardsLook): void {
+            if (!portalModuleOn('knowledge')) return; ?>
+            <div class="portal-section<?php echo $ssCardsLook ? ' dashboard-popular' : ''; ?>">
+                <div class="section-header">
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.popular_articles'); ?></h2>
+                    <a class="section-link" href="help-centre.php"><?php echo htmlspecialchars(t('self-service.dashboard.browse_knowledge')); ?></a>
+                </div>
+                <div id="articlesContainer">
+                    <div class="loading-state"><?php echo htmlspecialchars(t('self-service.dashboard.loading_articles')); ?></div>
+                </div>
             </div>
-            <div id="articlesContainer">
-                <div class="loading-state"><?php echo htmlspecialchars(t('self-service.dashboard.loading_articles')); ?></div>
+        <?php };
+
+        /* News (wiki News-Design): Featured story (the pinned one, else the newest) and Latest
+           news. Only this person's stories - NewsService::forUser() decides, on the server. When
+           both blocks are on the page, Latest leaves out the featured story. Not drawn with News
+           off, or with nothing for this person to read. */
+        $ssNews = null;
+        $ssNewsLoad = function () use (&$ssNews, $ss_user_id) {
+            if ($ssNews !== null) return $ssNews;
+            $ssNews = [];
+            if (!portalModuleOn('news')) return $ssNews;
+            try {
+                require_once __DIR__ . '/../includes/services/news.php';
+                $ssNews = NewsService::forUser(connectToDatabase(), (int)$ss_user_id, ['limit' => 9]);
+            } catch (Throwable $e) { error_log('portal news: ' . $e->getMessage()); }
+            return $ssNews;
+        };
+        $ssNewsCss = function () { static $done = false; if (!$done) { $done = true; echo '<link rel="stylesheet" href="../assets/css/news-portal.css?v=1">'; } };
+        $ssNewsHasFeatured = false;
+        foreach ($ssDesign['sections'] as $ssSec) foreach ($ssSec['columns'] as $ssCol) foreach ($ssCol as $ssWw) if (($ssWw['widget'] ?? '') === 'featured') $ssNewsHasFeatured = true;
+        $ssWidgets['featured'] = function (array $w) use ($ssNewsLoad, $ssNewsCss): void {
+            $list = $ssNewsLoad();
+            if (!$list) return;
+            $s = $list[0];
+            $ssNewsCss();
+            // The story's own colours (its headline block's Colour), else the portal's.
+            $style = array_filter([NewsService::paletteStyle($s['palette'], $s['topic'])]);
+            if ($s['image_id']) $style[] = "background-image: url('news-image.php?id=" . (int)$s['image_id'] . "')"; ?>
+            <a class="nwh-featured<?php echo $s['image_id'] ? ' has-image' : ''; ?>" href="news.php?id=<?php echo (int)$s['id']; ?>"<?php echo $style ? ' style="' . htmlspecialchars(implode('; ', $style)) . '"' : ''; ?>>
+                <div class="nwh-kicker"><?php echo htmlspecialchars($w['title'] !== '' ? $w['title'] : ($s['topic']['name'] ?? t('news.portal.featured'))); ?>
+                    <?php if ($s['confirm_required'] && !$s['is_confirmed']): ?><span class="nwh-flag"><?php echo htmlspecialchars(t('news.portal.confirm_needed')); ?></span><?php endif; ?></div>
+                <div class="nwh-title"><?php echo htmlspecialchars($s['title']); ?></div>
+                <?php if ($s['summary']): ?><div class="nwh-sum"><?php echo htmlspecialchars($s['summary']); ?></div><?php endif; ?>
+            </a>
+        <?php };
+        $ssWidgets['news'] = function (array $w) use ($ssHeading, $ssNewsLoad, $ssNewsCss, &$ssNewsHasFeatured): void {
+            $list = $ssNewsLoad();
+            if ($ssNewsHasFeatured) $list = array_slice($list, 1);
+            $limit = (int)($w['options']['limit'] ?? 4);
+            if ($limit > 0) $list = array_slice($list, 0, $limit);
+            if (!$list) return;
+            $ssNewsCss(); ?>
+            <div class="portal-section nwh-latest">
+                <div class="section-header">
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.latest_news'); ?></h2>
+                    <a class="section-link" href="news.php"><?php echo htmlspecialchars(t('self-service.dashboard.all_news')); ?></a>
+                </div>
+                <div class="nwh-list">
+                    <?php foreach ($list as $s): ?>
+                    <a class="nwh-item" href="news.php?id=<?php echo (int)$s['id']; ?>">
+                        <span class="nwh-thumb" style="<?php echo htmlspecialchars(NewsService::paletteStyle($s['palette'], $s['topic']) . ($s['image_id'] ? "; background-image:url('news-image.php?id=" . (int)$s['image_id'] . "')" : '')); ?>"></span>
+                        <span class="nwh-text"><span class="nwh-item-title"><?php echo htmlspecialchars($s['title']); ?></span>
+                            <span class="nwh-date"><?php echo htmlspecialchars($s['topic']['name'] ?? ''); ?>
+                            <?php if ($s['confirm_required'] && !$s['is_confirmed']): ?><span class="nwh-new"><?php echo htmlspecialchars(t('news.portal.confirm_needed')); ?></span>
+                            <?php elseif (!$s['is_read']): ?><span class="nwh-new"><?php echo htmlspecialchars(t('news.portal.unread')); ?></span><?php endif; ?></span></span>
+                    </a>
+                    <?php endforeach; ?>
+                </div>
             </div>
-        </div>
-        <?php endif; ?>
+        <?php };
+
+        // Discussion #599: this person's links (System -> Links) as small tiles, the first few, with All
+        // links. appLinksForPortalUser() decides who sees which; nothing is drawn for someone with none.
+        $ssWidgets['links'] = function (array $w) use ($ssHeading): void {
+            require_once __DIR__ . '/../includes/app_links.php';
+            // Stage 2: the person's own links first (no icon: their first letter), then the shared ones.
+            $lkPage = appLinksPortalPage(connectToDatabase(), (int)($_SESSION['ss_user_id'] ?? 0));
+            $mine = array_merge(array_map(fn($l) => $l + ['icon' => null, 'description' => ''], $lkPage['mine']), $lkPage['shared']);
+            $limit = (int)($w['options']['limit'] ?? 8);
+            if ($limit > 0) $mine = array_slice($mine, 0, $limit);
+            if (!$mine) return; ?>
+            <div class="portal-section dashboard-links">
+                <div class="section-header">
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.links'); ?></h2>
+                    <a class="section-link" href="links.php"><?php echo htmlspecialchars(t('self-service.dashboard.all_links')); ?></a>
+                </div>
+                <div class="dl-band">
+                    <?php foreach ($mine as $l): $g = appLinkGradient($l['colour']); ?>
+                    <a class="dl-band-item" href="<?php echo htmlspecialchars($l['url']); ?>" target="_blank" rel="noopener noreferrer"<?php echo $l['description'] !== '' ? ' title="' . htmlspecialchars($l['description']) . '"' : ''; ?>>
+                        <span class="dl-band-tile" style="background: linear-gradient(135deg, <?php echo htmlspecialchars($g[0]); ?>, <?php echo htmlspecialchars($g[1]); ?>);">
+                            <?php if ($l['icon'] !== null): ?><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?php echo APP_LINK_ICONS[$l['icon']]; ?></svg>
+                            <?php else: echo htmlspecialchars(mb_strtoupper(mb_substr(trim($l['name']), 0, 1))); endif; ?>
+                        </span>
+                        <span class="dl-band-name"><?php echo htmlspecialchars($l['name']); ?></span>
+                    </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php };
+
+        // The ticket overview (#619): the resolved ring and the count per open status.
+        $ssWidgets['overview'] = function (array $w) use ($ssHeading): void { ?>
+            <div class="portal-section dashboard-ticket-overview">
+                <div class="section-header">
+                    <h2><?php echo $ssHeading($w, 'self-service.dashboard.ticket_overview'); ?></h2>
+                </div>
+                <div class="ticket-overview-body" id="ticketOverviewBody">
+                    <div class="loading-state"><?php echo htmlspecialchars(t('self-service.dashboard.loading_tickets')); ?></div>
+                </div>
+            </div>
+        <?php };
+
+        /* Draw the design. A section is a .pd-section with one .pd-col per column; the
+           look decides the proportions (self-service.css "Portal designer layouts"). */
+        $ssDrawn = [];
+        foreach ($ssDesign['sections'] as $ssSection) {
+            $ssWidths = PORTAL_DESIGN_LAYOUTS[$ssSection['layout']] ?? ['full'];
+            echo '<div class="pd-section pd-' . htmlspecialchars($ssSection['layout']) . '">';
+            foreach ($ssWidths as $ssCi => $ssWidth) {
+                echo '<div class="pd-col pd-w-' . $ssWidth . '">';
+                foreach ($ssSection['columns'][$ssCi] ?? [] as $ssW) {
+                    $ssType = $ssW['widget'] ?? '';
+                    if (isset($ssDrawn[$ssType]) || !isset($ssWidgets[$ssType])) continue;   // once each - see the TRAP above
+                    $ssDrawn[$ssType] = true;
+                    // A fixed height (GH #604): the block in a sized frame, its content
+                    // scrolling inside. Automatic draws exactly as before - no frame.
+                    $ssHeight = $ssW['options']['height'] ?? 'auto';
+                    if ($ssHeight !== 'auto' && in_array($ssHeight, PORTAL_DESIGN_HEIGHTS, true)) {
+                        echo '<div class="pd-h pd-h-' . $ssHeight . '">';
+                        $ssWidgets[$ssType]($ssW);
+                        echo '</div>';
+                    } else {
+                        $ssWidgets[$ssType]($ssW);
+                    }
+                }
+                echo '</div>';
+            }
+            echo '</div>';
+        }
+        ?>
 <?php require __DIR__ . "/includes/footer.php";

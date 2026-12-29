@@ -19,6 +19,12 @@
  *     team), and always to administrators, who manage them.
  *
  * Tables: app_links, app_link_roles. Page: system/links/. Endpoint: api/system/app_links.php.
+ *
+ * Discussion #599 adds groups, descriptions, the portal (app_link_groups, app_link_targets) and,
+ * in stage 2, My links (app_link_personal), group editors (app_link_group_editors) and the
+ * history of every change to shared links (app_link_audit). Editors work from Preferences ->
+ * Links (api/myaccount/links.php); portal people keep their own links on the portal Links page
+ * (api/self-service/my_links.php).
  */
 
 require_once __DIR__ . '/tenancy.php';
@@ -83,6 +89,27 @@ require_once __DIR__ . '/service_context.php';   // ServiceError
         return $ready;
     }
 
+    /**
+     * Discussion #599: groups, descriptions, audiences and portal targets (Database Verification adds
+     * them). Until then every link is an ungrouped analyst link, exactly as before.
+     */
+    function appLinksGroupsReady(PDO $conn): bool
+    {
+        static $ready = null;
+        if ($ready === null) {
+            try {
+                $conn->query("SELECT group_id, description, audience FROM app_links LIMIT 0");
+                $conn->query("SELECT 1 FROM app_link_groups LIMIT 0");
+                $conn->query("SELECT 1 FROM app_link_targets LIMIT 0");
+                $ready = true;
+            } catch (Throwable $e) { $ready = false; }
+        }
+        return $ready;
+    }
+
+    /** Who a link is for (discussion #599): the app launcher, the self-service portal, or both. */
+    const APP_LINK_AUDIENCES = ['analysts', 'portal', 'both'];
+
     /** A colour key's gradient pair, e.g. ['#0078d4', '#106ebe']; slate for anything unknown. */
     function appLinkGradient(string $colour): array
     {
@@ -123,19 +150,164 @@ require_once __DIR__ . '/service_context.php';   // ServiceError
     {
         if (!appLinksReady($conn)) return [];
         [$w, $a] = appLinkTenantSql($conn, $tenantId);
-        $st = $conn->prepare("SELECT l.id, l.name, l.url, l.icon, l.colour, l.position FROM app_links l WHERE $w ORDER BY l.position, l.id");
+        $more = appLinksGroupsReady($conn) ? ', l.group_id, l.description, l.audience' : '';
+        $st = $conn->prepare("SELECT l.id, l.name, l.url, l.icon, l.colour, l.position$more FROM app_links l WHERE $w ORDER BY l.position, l.id");
         $st->execute($a);
         $links = $st->fetchAll(PDO::FETCH_ASSOC);
         if (!$links) return [];
         $ids = array_map(fn($l) => (int)$l['id'], $links);
-        $rs = $conn->prepare("SELECT link_id, role_id FROM app_link_roles WHERE link_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rs = $conn->prepare("SELECT link_id, role_id FROM app_link_roles WHERE link_id IN ($in)");
         $rs->execute($ids);
         $roles = [];
         foreach ($rs->fetchAll(PDO::FETCH_ASSOC) as $r) $roles[(int)$r['link_id']][] = (int)$r['role_id'];
+        $targets = [];
+        if ($more !== '') {
+            $ts = $conn->prepare("SELECT link_id, target_type, target_value FROM app_link_targets WHERE link_id IN ($in) ORDER BY id");
+            $ts->execute($ids);
+            foreach ($ts->fetchAll(PDO::FETCH_ASSOC) as $t) {
+                $key = $t['target_type'] === 'location' ? 'locations' : 'departments';
+                $targets[(int)$t['link_id']][$key][] = $t['target_type'] === 'location' ? (int)$t['target_value'] : (string)$t['target_value'];
+            }
+        }
         return array_map(fn($l) => ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'url' => (string)$l['url'],
             'icon' => $l['icon'] !== null && isset(APP_LINK_ICONS[$l['icon']]) ? (string)$l['icon'] : null,
             'colour' => isset(APP_LINK_COLOURS[$l['colour']]) ? (string)$l['colour'] : 'slate',
-            'position' => (int)$l['position'], 'roles' => $roles[(int)$l['id']] ?? []], $links);
+            'position' => (int)$l['position'], 'roles' => $roles[(int)$l['id']] ?? [],
+            // Discussion #599 (blank until Database Verification): group, description, audience, portal targets.
+            'group_id' => isset($l['group_id']) && $l['group_id'] !== null ? (int)$l['group_id'] : null,
+            'description' => (string)($l['description'] ?? ''),
+            'audience' => in_array($l['audience'] ?? '', APP_LINK_AUDIENCES, true) ? (string)$l['audience'] : 'analysts',
+            'locations' => $targets[(int)$l['id']]['locations'] ?? [],
+            'departments' => $targets[(int)$l['id']]['departments'] ?? []], $links);
+    }
+
+    /**
+     * One company's groups, in order (discussion #599) - [{id, name, position}]. Empty before
+     * Database Verification, or when none have been made.
+     */
+    function appLinkGroupsForCompany(PDO $conn, int $tenantId): array
+    {
+        if (!appLinksGroupsReady($conn)) return [];
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $st = $conn->prepare("SELECT g.id, g.name, g.position FROM app_link_groups g WHERE $w ORDER BY g.position, g.id");
+        $st->execute($a);
+        return array_map(fn($g) => ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'position' => (int)$g['position']], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** Add or rename a group of this company. Returns its id. Recorded in the history. */
+    function appLinkGroupSave(PDO $conn, int $analystId, int $tenantId, array $in): int
+    {
+        if (!appLinksGroupsReady($conn)) throw new ServiceError('validation', 'invalid_field', 'Run Database Verification first.');
+        $name = trim((string)($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 100) throw new ServiceError('validation', 'invalid_field', 'Give the group a name of up to 100 characters.');
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $id = (int)($in['id'] ?? 0);
+        if ($id > 0) {
+            $chk = $conn->prepare("SELECT COUNT(*) FROM app_link_groups g WHERE g.id = ? AND $w");
+            $chk->execute(array_merge([$id], $a));
+            if (!(int)$chk->fetchColumn()) throw new ServiceError('not_found', 'not_found', 'Group not found.');
+            $conn->prepare("UPDATE app_link_groups SET name = ?, updated_datetime = UTC_TIMESTAMP() WHERE id = ?")->execute([$name, $id]);
+            appLinkAudit($conn, $tenantId, $analystId, 'group_renamed', null, $id, $name);
+            return $id;
+        }
+        $pos = $conn->prepare("SELECT COALESCE(MAX(g.position), 0) + 1 FROM app_link_groups g WHERE $w");
+        $pos->execute($a);
+        $conn->prepare("INSERT INTO app_link_groups (tenant_id, name, position, created_by) VALUES (?, ?, ?, ?)")
+             ->execute([$tenantId === getDefaultTenantId($conn) ? null : $tenantId, $name, (int)$pos->fetchColumn(), $analystId > 0 ? $analystId : null]);
+        $id = (int)$conn->lastInsertId();
+        appLinkAudit($conn, $tenantId, $analystId, 'group_added', null, $id, $name);
+        return $id;
+    }
+
+    /** Delete a group of this company. Its links are kept, ungrouped - deleting a heading never deletes links. */
+    function appLinkGroupDelete(PDO $conn, int $tenantId, int $id, int $analystId = 0): void
+    {
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $nm = $conn->prepare("SELECT g.name FROM app_link_groups g WHERE g.id = ? AND $w");
+        $nm->execute(array_merge([$id], $a));
+        $name = (string)$nm->fetchColumn();
+        $st = $conn->prepare("DELETE g FROM app_link_groups g WHERE g.id = ? AND $w");
+        $st->execute(array_merge([$id], $a));
+        if (!$st->rowCount()) throw new ServiceError('not_found', 'not_found', 'Group not found.');
+        $conn->prepare("UPDATE app_links SET group_id = NULL WHERE group_id = ?")->execute([$id]);
+        appLinkAudit($conn, $tenantId, $analystId, 'group_removed', null, $id, $name);
+    }
+
+    /** Put this company's groups in the order given. */
+    function appLinkGroupOrder(PDO $conn, int $tenantId, array $ids, int $analystId = 0): void
+    {
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $st = $conn->prepare("UPDATE app_link_groups g SET g.position = ? WHERE g.id = ? AND $w");
+        $pos = 1;
+        foreach ($ids as $id) $st->execute(array_merge([$pos++, (int)$id], $a));
+        appLinkAudit($conn, $tenantId, $analystId, 'groups_ordered', null, null, '');
+    }
+
+    /**
+     * The departments recorded on this company's people, for choosing a portal link's audience
+     * (discussion #599) - never typed, so "HR" and "Human Resources" show as the two values they are.
+     *
+     * @return string[]
+     */
+    function appLinkDepartmentsInUse(PDO $conn, int $tenantId): array
+    {
+        try {
+            $def = getDefaultTenantId($conn);
+            $st = $conn->prepare("SELECT DISTINCT TRIM(department) AS d FROM users
+                                   WHERE department IS NOT NULL AND TRIM(department) <> '' AND " . ($tenantId === $def ? "(tenant_id IS NULL OR tenant_id = ?)" : "tenant_id = ?") . "
+                                   ORDER BY d");
+            $st->execute([$tenantId]);
+            return array_values(array_unique(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN))));
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /** A location and every location above it (System -> Locations is a tree) - [id, parent, grandparent...]. */
+    function appLinkLocationChain(PDO $conn, ?int $locationId): array
+    {
+        $out = [];
+        $st = $conn->prepare("SELECT parent_id FROM asset_locations WHERE id = ?");
+        while ($locationId && !in_array($locationId, $out, true) && count($out) < 20) {
+            $out[] = $locationId;
+            $st->execute([$locationId]);
+            $p = $st->fetchColumn();
+            $locationId = $p === false || $p === null ? null : (int)$p;
+        }
+        return $out;
+    }
+
+    /**
+     * The links one portal user sees (discussion #599), grouped as on the launcher: portal and
+     * "both" links of their company, minus any aimed at locations or departments they are not in.
+     * A link aimed at a location reaches everyone at it or anywhere below it (a building and its
+     * rooms). Both types listed: both must match. Never throws - the portal must never break.
+     *
+     * @return array{links: array, groups: array}
+     */
+    function appLinksForPortalUser(PDO $conn, int $userId): array
+    {
+        try {
+            if ($userId <= 0 || !appLinksReady($conn) || !appLinksGroupsReady($conn)) return ['links' => [], 'groups' => []];
+            $st = $conn->prepare("SELECT tenant_id, location_id, department FROM users WHERE id = ?");
+            $st->execute([$userId]);
+            $u = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$u) return ['links' => [], 'groups' => []];
+            $tenantId = $u['tenant_id'] !== null ? (int)$u['tenant_id'] : getDefaultTenantId($conn);
+            $chain = appLinkLocationChain($conn, $u['location_id'] !== null ? (int)$u['location_id'] : null);
+            $dept = mb_strtolower(trim((string)($u['department'] ?? '')));
+            $links = array_values(array_filter(appLinksForCompany($conn, $tenantId), function ($l) use ($chain, $dept) {
+                if ($l['audience'] === 'analysts') return false;
+                if ($l['locations'] && !array_intersect($l['locations'], $chain)) return false;
+                if ($l['departments'] && !in_array($dept, array_map(fn($d) => mb_strtolower(trim($d)), $l['departments']), true)) return false;
+                return true;
+            }));
+            return ['links' => $links, 'groups' => $links ? appLinkGroupsForCompany($conn, $tenantId) : []];
+        } catch (Throwable $e) {
+            error_log('app_links (portal): ' . $e->getMessage());
+            return ['links' => [], 'groups' => []];
+        }
     }
 
     /**
@@ -146,7 +318,8 @@ require_once __DIR__ . '/service_context.php';   // ServiceError
     {
         try {
             if ($analystId <= 0 || !appLinksReady($conn)) return [];
-            $links = appLinksForCompany($conn, getActiveTenantId($conn, $analystId));
+            // Discussion #599: a portal-only link is not an analyst's.
+            $links = array_values(array_filter(appLinksForCompany($conn, getActiveTenantId($conn, $analystId)), fn($l) => $l['audience'] !== 'portal'));
             if (!$links) return [];
             $admin = analystIsAdmin($conn, $analystId);
             $held = null;
@@ -190,42 +363,393 @@ require_once __DIR__ . '/service_context.php';   // ServiceError
             $roles = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
         }
         $stored = $tenantId === getDefaultTenantId($conn) ? null : $tenantId;
+
+        // Discussion #599: group, description, audience and portal targets - each checked against
+        // this company; before Database Verification they are not saved and the link is as before.
+        $grouped = appLinksGroupsReady($conn);
+        $groupId = null; $description = ''; $audience = 'analysts'; $locations = []; $departments = [];
+        if ($grouped) {
+            $groupId = (int)($in['group_id'] ?? 0) ?: null;
+            if ($groupId !== null) {
+                [$gw, $ga] = appLinkTenantSql($conn, $tenantId, 'g');
+                $gs = $conn->prepare("SELECT COUNT(*) FROM app_link_groups g WHERE g.id = ? AND $gw");
+                $gs->execute(array_merge([$groupId], $ga));
+                if (!(int)$gs->fetchColumn()) throw new ServiceError('validation', 'invalid_field', 'Unknown group.');
+            }
+            $description = trim((string)($in['description'] ?? ''));
+            if (mb_strlen($description) > 255) throw new ServiceError('validation', 'invalid_field', 'A description can be at most 255 characters.');
+            $audience = (string)($in['audience'] ?? 'analysts');
+            if (!in_array($audience, APP_LINK_AUDIENCES, true)) throw new ServiceError('validation', 'invalid_field', 'Unknown audience.');
+            if ($audience !== 'analysts') {
+                // Locations: this company's own or shared ones. Departments: as recorded on its people.
+                $want = array_values(array_unique(array_filter(array_map('intval', (array)($in['locations'] ?? [])), fn($i) => $i > 0)));
+                if ($want) {
+                    require_once __DIR__ . '/record_locations.php';
+                    $allowed = array_column(recordLocationOptions($conn, $tenantId), 'id');
+                    if (array_diff($want, $allowed)) throw new ServiceError('validation', 'invalid_field', 'Unknown location.');
+                    $locations = $want;
+                }
+                $deps = array_values(array_unique(array_filter(array_map(fn($d) => trim((string)$d), (array)($in['departments'] ?? [])), fn($d) => $d !== '')));
+                if ($deps) {
+                    $inUse = array_map('mb_strtolower', appLinkDepartmentsInUse($conn, $tenantId));
+                    foreach ($deps as $d) {
+                        if (mb_strlen($d) > 150 || !in_array(mb_strtolower($d), $inUse, true)) throw new ServiceError('validation', 'invalid_field', 'Unknown department: ' . $d);
+                    }
+                    $departments = $deps;
+                }
+            }
+        }
+
         $id = (int)($in['id'] ?? 0);
         if ($id > 0) {
             [$w, $a] = appLinkTenantSql($conn, $tenantId);
-            $st = $conn->prepare("UPDATE app_links l SET name = ?, url = ?, icon = ?, colour = ?, updated_datetime = UTC_TIMESTAMP() WHERE l.id = ? AND $w");
-            $st->execute(array_merge([$name, $url, $icon ?: null, $colour, $id], $a));
+            $set = $grouped ? ', group_id = ?, description = ?, audience = ?' : '';
+            $vals = $grouped ? [$name, $url, $icon ?: null, $colour, $groupId, $description !== '' ? $description : null, $audience, $id] : [$name, $url, $icon ?: null, $colour, $id];
+            $st = $conn->prepare("UPDATE app_links l SET name = ?, url = ?, icon = ?, colour = ?$set, updated_datetime = UTC_TIMESTAMP() WHERE l.id = ? AND $w");
+            $st->execute(array_merge($vals, $a));
             $chk = $conn->prepare("SELECT COUNT(*) FROM app_links l WHERE l.id = ? AND $w");
             $chk->execute(array_merge([$id], $a));
             if (!(int)$chk->fetchColumn()) throw new ServiceError('not_found', 'not_found', 'Link not found.');
+            appLinkAudit($conn, $tenantId, $analystId, 'link_changed', $id, $groupId, $name);
         } else {
             [$w, $a] = appLinkTenantSql($conn, $tenantId);
             $pos = $conn->prepare("SELECT COALESCE(MAX(l.position), 0) + 1 FROM app_links l WHERE $w");
             $pos->execute($a);
-            $conn->prepare("INSERT INTO app_links (tenant_id, name, url, icon, colour, position, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-                 ->execute([$stored, $name, $url, $icon ?: null, $colour, (int)$pos->fetchColumn(), $analystId > 0 ? $analystId : null]);
+            if ($grouped) {
+                $conn->prepare("INSERT INTO app_links (tenant_id, name, url, icon, colour, position, group_id, description, audience, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                     ->execute([$stored, $name, $url, $icon ?: null, $colour, (int)$pos->fetchColumn(), $groupId, $description !== '' ? $description : null, $audience, $analystId > 0 ? $analystId : null]);
+            } else {
+                $conn->prepare("INSERT INTO app_links (tenant_id, name, url, icon, colour, position, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                     ->execute([$stored, $name, $url, $icon ?: null, $colour, (int)$pos->fetchColumn(), $analystId > 0 ? $analystId : null]);
+            }
             $id = (int)$conn->lastInsertId();
+            appLinkAudit($conn, $tenantId, $analystId, 'link_added', $id, $groupId, $name);
         }
         $conn->prepare("DELETE FROM app_link_roles WHERE link_id = ?")->execute([$id]);
         $ins = $conn->prepare("INSERT INTO app_link_roles (link_id, role_id) VALUES (?, ?)");
         foreach ($roles as $r) $ins->execute([$id, $r]);
+        if ($grouped) {
+            $conn->prepare("DELETE FROM app_link_targets WHERE link_id = ?")->execute([$id]);
+            $tg = $conn->prepare("INSERT INTO app_link_targets (link_id, target_type, target_value) VALUES (?, ?, ?)");
+            foreach ($locations as $l) $tg->execute([$id, 'location', (string)$l]);
+            foreach ($departments as $d) $tg->execute([$id, 'department', $d]);
+        }
         return $id;
     }
 
-    /** Delete a link of this company (its roles go with it). */
-    function appLinkDelete(PDO $conn, int $tenantId, int $id): void
+    /** Delete a link of this company (its roles go with it). Recorded in the history. */
+    function appLinkDelete(PDO $conn, int $tenantId, int $id, int $analystId = 0): void
     {
         [$w, $a] = appLinkTenantSql($conn, $tenantId);
+        $more = appLinksGroupsReady($conn) ? ', l.group_id' : '';
+        $was = $conn->prepare("SELECT l.name$more FROM app_links l WHERE l.id = ? AND $w");
+        $was->execute(array_merge([$id], $a));
+        $old = $was->fetch(PDO::FETCH_ASSOC) ?: [];
         $st = $conn->prepare("DELETE l FROM app_links l WHERE l.id = ? AND $w");
         $st->execute(array_merge([$id], $a));
         if (!$st->rowCount()) throw new ServiceError('not_found', 'not_found', 'Link not found.');
+        appLinkAudit($conn, $tenantId, $analystId, 'link_removed', $id, isset($old['group_id']) ? (int)$old['group_id'] : null, (string)($old['name'] ?? ''));
     }
 
     /** Put this company's links in the order given (ids not listed keep their place after them). */
-    function appLinkOrder(PDO $conn, int $tenantId, array $ids): void
+    function appLinkOrder(PDO $conn, int $tenantId, array $ids, int $analystId = 0): void
     {
         [$w, $a] = appLinkTenantSql($conn, $tenantId);
         $st = $conn->prepare("UPDATE app_links l SET l.position = ? WHERE l.id = ? AND $w");
         $pos = 1;
         foreach ($ids as $id) $st->execute(array_merge([$pos++, (int)$id], $a));
+        appLinkAudit($conn, $tenantId, $analystId, 'links_ordered', null, null, '');
+    }
+
+    /* ---------------------------------------------------------------------------------------
+     * Discussion #599 stage 2: My links, group editors and the history.
+     * ------------------------------------------------------------------------------------- */
+
+    /** Are the stage 2 tables there (Database Verification)? Until then: no My links, no editors, no history. */
+    function appLinksPersonalReady(PDO $conn): bool
+    {
+        static $ready = null;
+        if ($ready === null) {
+            try {
+                $conn->query("SELECT 1 FROM app_link_personal LIMIT 0");
+                $conn->query("SELECT 1 FROM app_link_group_editors LIMIT 0");
+                $conn->query("SELECT 1 FROM app_link_audit LIMIT 0");
+                $ready = true;
+            } catch (Throwable $e) { $ready = false; }
+        }
+        return $ready;
+    }
+
+    /** At most this many links of their own per person - a launcher, not a bookmark store. */
+    const APP_LINK_PERSONAL_MAX = 50;
+
+    /**
+     * May people keep links of their own? System -> Links, on by default (system_settings
+     * app_links_personal = '0' switches it off). Off hides everyone's own links; nothing is deleted.
+     */
+    function appLinksPersonalOn(PDO $conn): bool
+    {
+        if (!appLinksPersonalReady($conn)) return false;
+        try {
+            $st = $conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'app_links_personal'");
+            $st->execute();
+            return (string)$st->fetchColumn() !== '0';
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    function appLinksPersonalSet(PDO $conn, bool $on): void
+    {
+        $conn->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('app_links_personal', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+             ->execute([$on ? '1' : '0']);
+    }
+
+    /**
+     * Record a change to a company's shared links. Never throws: a history that cannot be written
+     * is logged, and the change itself still stands.
+     */
+    function appLinkAudit(PDO $conn, int $tenantId, int $analystId, string $action, ?int $linkId, ?int $groupId, string $name): void
+    {
+        try {
+            if (!appLinksPersonalReady($conn)) return;
+            $conn->prepare("INSERT INTO app_link_audit (tenant_id, analyst_id, action, link_id, group_id, name) VALUES (?, ?, ?, ?, ?, ?)")
+                 ->execute([$tenantId === getDefaultTenantId($conn) ? null : $tenantId, $analystId > 0 ? $analystId : null, $action, $linkId, $groupId, mb_substr($name, 0, 100)]);
+        } catch (Throwable $e) {
+            error_log('app_links (history): ' . $e->getMessage());
+        }
+    }
+
+    /** The latest changes to one company's shared links - [{when, who, action, name}], newest first. */
+    function appLinkHistory(PDO $conn, int $tenantId, int $limit = 100): array
+    {
+        if (!appLinksPersonalReady($conn)) return [];
+        $w = $tenantId === getDefaultTenantId($conn) ? "(h.tenant_id IS NULL OR h.tenant_id = ?)" : "h.tenant_id = ?";
+        $st = $conn->prepare("SELECT h.created_datetime, h.action, h.name, a.full_name FROM app_link_audit h
+                              LEFT JOIN analysts a ON a.id = h.analyst_id WHERE $w ORDER BY h.id DESC LIMIT " . max(1, min(500, $limit)));
+        $st->execute([$tenantId]);
+        return array_map(fn($r) => ['when' => (string)$r['created_datetime'], 'action' => (string)$r['action'],
+            'name' => (string)$r['name'], 'who' => (string)($r['full_name'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** One company's group editors - [group id => [analyst id, ...]]. */
+    function appLinkGroupEditors(PDO $conn, int $tenantId): array
+    {
+        if (!appLinksPersonalReady($conn)) return [];
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $st = $conn->prepare("SELECT e.group_id, e.analyst_id FROM app_link_group_editors e JOIN app_link_groups g ON g.id = e.group_id WHERE $w ORDER BY e.id");
+        $st->execute($a);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int)$r['group_id']][] = (int)$r['analyst_id'];
+        return $out;
+    }
+
+    /** Set who looks after a group of this company (active analysts only). Administrators only. */
+    function appLinkGroupEditorsSet(PDO $conn, int $analystId, int $tenantId, int $groupId, array $editorIds): void
+    {
+        if (!appLinksPersonalReady($conn)) throw new ServiceError('validation', 'invalid_field', 'Run Database Verification first.');
+        [$w, $a] = appLinkTenantSql($conn, $tenantId, 'g');
+        $nm = $conn->prepare("SELECT g.name FROM app_link_groups g WHERE g.id = ? AND $w");
+        $nm->execute(array_merge([$groupId], $a));
+        $name = $nm->fetchColumn();
+        if ($name === false) throw new ServiceError('not_found', 'not_found', 'Group not found.');
+        $ids = array_values(array_unique(array_filter(array_map('intval', $editorIds), fn($i) => $i > 0)));
+        if ($ids) {
+            $st = $conn->prepare("SELECT id FROM analysts WHERE is_active = 1 AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+            $st->execute($ids);
+            $ok = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+            if (array_diff($ids, $ok)) throw new ServiceError('validation', 'invalid_field', 'Unknown analyst.');
+        }
+        $conn->prepare("DELETE FROM app_link_group_editors WHERE group_id = ?")->execute([$groupId]);
+        $ins = $conn->prepare("INSERT INTO app_link_group_editors (group_id, analyst_id) VALUES (?, ?)");
+        foreach ($ids as $id) $ins->execute([$groupId, $id]);
+        appLinkAudit($conn, $tenantId, $analystId, 'editors_set', null, $groupId, (string)$name);
+    }
+
+    /**
+     * The groups one analyst looks after, with their company - [{id, name, tenant_id}]. The company is
+     * the group's own, whichever company the analyst is working in: an editor is named per group.
+     */
+    function appLinkGroupsEditedBy(PDO $conn, int $analystId): array
+    {
+        try {
+            if ($analystId <= 0 || !appLinksPersonalReady($conn)) return [];
+            $st = $conn->prepare("SELECT g.id, g.name, g.tenant_id FROM app_link_group_editors e JOIN app_link_groups g ON g.id = e.group_id
+                                  WHERE e.analyst_id = ? ORDER BY g.position, g.id");
+            $st->execute([$analystId]);
+            $def = getDefaultTenantId($conn);
+            return array_map(fn($g) => ['id' => (int)$g['id'], 'name' => (string)$g['name'],
+                'tenant_id' => $g['tenant_id'] !== null ? (int)$g['tenant_id'] : $def], $st->fetchAll(PDO::FETCH_ASSOC));
+        } catch (Throwable $e) {
+            error_log('app_links (editors): ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * An editor's change to a link in a group they look after (Preferences -> Links). The group
+     * (old and new) must be one of theirs. Who sees it by role, location or department stays an
+     * administrator's decision: kept as it is on a change, none on a new link.
+     * TRAP: everything an editor sends goes through here - never straight to appLinkSave(), which
+     * would let them move a link into any group or set its roles.
+     */
+    function appLinkEditorSave(PDO $conn, int $analystId, array $in): int
+    {
+        $mine = array_column(appLinkGroupsEditedBy($conn, $analystId), null, 'id');
+        $groupId = (int)($in['group_id'] ?? 0);
+        if (!isset($mine[$groupId])) throw new ServiceError('forbidden', 'forbidden', 'You do not look after that group.');
+        $tenantId = $mine[$groupId]['tenant_id'];
+        $id = (int)($in['id'] ?? 0);
+        $keep = ['roles' => [], 'locations' => [], 'departments' => []];
+        if ($id > 0) {
+            $old = array_values(array_filter(appLinksForCompany($conn, $tenantId), fn($l) => $l['id'] === $id))[0] ?? null;
+            if (!$old || !isset($mine[(int)$old['group_id']])) throw new ServiceError('forbidden', 'forbidden', 'You do not look after that link.');
+            $keep = ['roles' => $old['roles'], 'locations' => $old['locations'], 'departments' => $old['departments']];
+        }
+        return appLinkSave($conn, $analystId, $tenantId, [
+            'id' => $id, 'name' => $in['name'] ?? '', 'url' => $in['url'] ?? '', 'icon' => $in['icon'] ?? '',
+            'colour' => $in['colour'] ?? 'slate', 'description' => $in['description'] ?? '', 'audience' => $in['audience'] ?? 'analysts',
+            'group_id' => $groupId] + $keep);
+    }
+
+    /** An editor deletes a link in one of their groups. */
+    function appLinkEditorDelete(PDO $conn, int $analystId, int $linkId): void
+    {
+        foreach (appLinkGroupsEditedBy($conn, $analystId) as $g) {
+            foreach (appLinksForCompany($conn, $g['tenant_id']) as $l) {
+                if ($l['id'] === $linkId && $l['group_id'] === $g['id']) { appLinkDelete($conn, $g['tenant_id'], $linkId, $analystId); return; }
+            }
+        }
+        throw new ServiceError('forbidden', 'forbidden', 'You do not look after that link.');
+    }
+
+    /**
+     * An editor orders the links of one of their groups. The group's links take the places they
+     * already hold, in the new order - so the rest of the company's list does not move.
+     */
+    function appLinkEditorOrder(PDO $conn, int $analystId, int $groupId, array $ids): void
+    {
+        $mine = array_column(appLinkGroupsEditedBy($conn, $analystId), null, 'id');
+        if (!isset($mine[$groupId])) throw new ServiceError('forbidden', 'forbidden', 'You do not look after that group.');
+        $tenantId = $mine[$groupId]['tenant_id'];
+        $inGroup = array_values(array_filter(appLinksForCompany($conn, $tenantId), fn($l) => $l['group_id'] === $groupId));
+        $want = array_values(array_unique(array_map('intval', $ids)));
+        $have = array_column($inGroup, 'id');
+        if (count($want) !== count($have) || array_diff($want, $have)) throw new ServiceError('validation', 'invalid_field', 'The list has changed - reload and try again.');
+        $places = array_column($inGroup, 'position');
+        $st = $conn->prepare("UPDATE app_links SET position = ? WHERE id = ?");
+        foreach ($want as $i => $id) $st->execute([$places[$i], $id]);
+        appLinkAudit($conn, $tenantId, $analystId, 'links_ordered', null, $groupId, $mine[$groupId]['name']);
+    }
+
+    /**
+     * Everything the portal's Links page needs for one person (stage 2): the shared links they see,
+     * their own links, and whether the page is open to them at all.
+     *
+     * The page (and its menu item) opens when the person has a shared or an own link - or when links
+     * of your own are on AND their company shares at least one portal link, even one aimed at others,
+     * so they can add their own. A company that shares nothing on the portal gets no Links page:
+     * nothing changes on the portal until IT puts the first link there (the design's promise).
+     * Never throws.
+     *
+     * @return array{shared: array, groups: array, mine: array, can_add: bool, open: bool}
+     */
+    function appLinksPortalPage(PDO $conn, int $userId): array
+    {
+        $out = ['shared' => [], 'groups' => [], 'mine' => [], 'can_add' => false, 'open' => false];
+        try {
+            $p = appLinksForPortalUser($conn, $userId);
+            $out['shared'] = $p['links'];
+            $out['groups'] = $p['groups'];
+            $out['mine'] = appLinkPersonalList($conn, 'user', $userId);
+            if (appLinksPersonalOn($conn) && $userId > 0) {
+                $companyShares = (bool)$out['shared'];
+                if (!$companyShares) {
+                    $st = $conn->prepare("SELECT tenant_id FROM users WHERE id = ?");
+                    $st->execute([$userId]);
+                    $t = $st->fetchColumn();
+                    if ($t !== false) {
+                        $tenantId = $t !== null ? (int)$t : getDefaultTenantId($conn);
+                        [$w, $a] = appLinkTenantSql($conn, $tenantId);
+                        $c = $conn->prepare("SELECT COUNT(*) FROM app_links l WHERE $w AND l.audience <> 'analysts'");
+                        $c->execute($a);
+                        $companyShares = (int)$c->fetchColumn() > 0;
+                    }
+                }
+                $out['can_add'] = $companyShares || (bool)$out['mine'];
+            }
+            $out['open'] = $out['shared'] || $out['mine'] || $out['can_add'];
+        } catch (Throwable $e) {
+            error_log('app_links (portal page): ' . $e->getMessage());
+        }
+        return $out;
+    }
+
+    /** Which column holds the owner of a personal link: 'analyst' -> analyst_id, 'user' -> user_id. */
+    function appLinkPersonalColumn(string $ownerType): string
+    {
+        if ($ownerType === 'analyst') return 'analyst_id';
+        if ($ownerType === 'user') return 'user_id';
+        throw new InvalidArgumentException('owner type');
+    }
+
+    /** One person's own links, in their order - [{id, name, url, colour}]. Empty when switched off. */
+    function appLinkPersonalList(PDO $conn, string $ownerType, int $ownerId): array
+    {
+        try {
+            if ($ownerId <= 0 || !appLinksPersonalOn($conn)) return [];
+            $col = appLinkPersonalColumn($ownerType);
+            $st = $conn->prepare("SELECT id, name, url, colour FROM app_link_personal WHERE $col = ? ORDER BY position, id");
+            $st->execute([$ownerId]);
+            return array_map(fn($l) => ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'url' => (string)$l['url'],
+                'colour' => isset(APP_LINK_COLOURS[$l['colour']]) ? (string)$l['colour'] : 'slate'], $st->fetchAll(PDO::FETCH_ASSOC));
+        } catch (Throwable $e) {
+            error_log('app_links (mine): ' . $e->getMessage());
+            return [];   // the launcher and the portal must never break
+        }
+    }
+
+    /** Add or change one of a person's own links (name, http/https address, colour). Returns its id. */
+    function appLinkPersonalSave(PDO $conn, string $ownerType, int $ownerId, array $in): int
+    {
+        if (!appLinksPersonalOn($conn)) throw new ServiceError('forbidden', 'forbidden', 'Links of your own are switched off.');
+        $col = appLinkPersonalColumn($ownerType);
+        $name = trim((string)($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 100) throw new ServiceError('validation', 'invalid_field', 'Give the link a name of up to 100 characters.');
+        $url = trim((string)($in['url'] ?? ''));
+        if (!appLinkUrlOk($url)) throw new ServiceError('validation', 'invalid_field', 'The address must start with http:// or https://.');
+        $colour = (string)($in['colour'] ?? 'slate');
+        if (!isset(APP_LINK_COLOURS[$colour])) throw new ServiceError('validation', 'invalid_field', 'Unknown colour.');
+        $id = (int)($in['id'] ?? 0);
+        if ($id > 0) {
+            // TRAP: "AND $col = ?" - the owner comes from the session; an id alone never reaches someone else's link.
+            $st = $conn->prepare("UPDATE app_link_personal SET name = ?, url = ?, colour = ? WHERE id = ? AND $col = ?");
+            $st->execute([$name, $url, $colour, $id, $ownerId]);
+            $chk = $conn->prepare("SELECT COUNT(*) FROM app_link_personal WHERE id = ? AND $col = ?");
+            $chk->execute([$id, $ownerId]);
+            if (!(int)$chk->fetchColumn()) throw new ServiceError('not_found', 'not_found', 'Link not found.');
+            return $id;
+        }
+        $n = $conn->prepare("SELECT COUNT(*), COALESCE(MAX(position), 0) + 1 FROM app_link_personal WHERE $col = ?");
+        $n->execute([$ownerId]);
+        [$count, $pos] = $n->fetch(PDO::FETCH_NUM);
+        if ((int)$count >= APP_LINK_PERSONAL_MAX) throw new ServiceError('validation', 'invalid_field', 'You have the most links of your own there can be (' . APP_LINK_PERSONAL_MAX . ').');
+        $conn->prepare("INSERT INTO app_link_personal ($col, name, url, colour, position) VALUES (?, ?, ?, ?, ?)")->execute([$ownerId, $name, $url, $colour, (int)$pos]);
+        return (int)$conn->lastInsertId();
+    }
+
+    function appLinkPersonalDelete(PDO $conn, string $ownerType, int $ownerId, int $id): void
+    {
+        $col = appLinkPersonalColumn($ownerType);
+        $st = $conn->prepare("DELETE FROM app_link_personal WHERE id = ? AND $col = ?");
+        $st->execute([$id, $ownerId]);
+        if (!$st->rowCount()) throw new ServiceError('not_found', 'not_found', 'Link not found.');
+    }
+
+    function appLinkPersonalOrder(PDO $conn, string $ownerType, int $ownerId, array $ids): void
+    {
+        $col = appLinkPersonalColumn($ownerType);
+        $st = $conn->prepare("UPDATE app_link_personal SET position = ? WHERE id = ? AND $col = ?");
+        $pos = 1;
+        foreach ($ids as $id) $st->execute([$pos++, (int)$id, $ownerId]);
     }

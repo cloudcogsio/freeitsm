@@ -102,6 +102,8 @@ return [
         'access' => 'அணுகல்',
         'purchase_orders' => 'கொள்முதல் ஆணைகள்',
         'logistics' => 'Logistics',
+        'news' => 'செய்திகள்',
+        'major_incidents' => 'முக்கிய சம்பவங்கள்',
         'knowledge' => 'அறிவுத்தளம்',
         'assets' => 'சொத்துகள்',
         'tasks' => 'பணிகள்',
@@ -168,6 +170,7 @@ return [
         'metric_notices' => 'அறிவிப்புகள்',
         'expiring' => '<span class="wt-attention-bold">{count}</span> ஒப்பந்தம்(ங்கள்) 30 நாட்களுக்குள் காலாவதியாகிறது',
         'notices' => '<span class="wt-attention-bold">{count}</span> அறிவிப்பு காலம்(ங்கள்) நெருங்குகிறது',
+        'undecided' => '<span class="wt-attention-bold">{count}</span> ஒப்பந்தம்(ங்கள்) அறிவிப்புக் கெடுவுக்கு முன் புதுப்பித்தல் முடிவு எடுக்க வேண்டும்',
         'all_clear' => 'கவனம் தேவைப்படும் ஒப்பந்தங்கள் இல்லை',
     ],
     'software' => [
@@ -201,6 +204,16 @@ return [
         'spend_month' => 'இந்த மாத செலவு: {amount}',
         'all_clear' => 'காத்திருப்பது எதுவுமில்லை',
     ],
+    'major_incidents' => [
+        'metric_active' => 'இப்போது செயலில்',
+        'metric_missing' => 'நிரப்ப வேண்டிய பங்குகள்',
+        'metric_ended' => '30 நாட்களில் முடிந்தவை',
+        'roles_missing' => 'தேவையான ஒரு பங்கை இன்னும் யாரும் வகிக்காத <span class="wt-attention-bold">{count}</span> செயலில் உள்ள முக்கிய சம்பவம்(ங்கள்)',
+        'active' => 'இப்போது செயலில் உள்ள <span class="wt-attention-bold">{count}</span> முக்கிய சம்பவம்(ங்கள்)',
+        'reviews_overdue' => '<span class="wt-attention-bold">{count}</span> சம்பவத்திற்குப் பிந்தைய மறுஆய்வு(கள்) காலக்கெடுவைக் கடந்தன',
+        'suggested' => '<span class="wt-attention-bold">{count}</span> சிக்னல்(கள்) ஒரு முக்கிய சம்பவத்தைப் பரிந்துரைக்கின்றன',
+        'all_clear' => 'செயலில் உள்ள முக்கிய சம்பவங்கள் இல்லை',
+    ],
     'logistics' => [
         'metric_exception' => 'சிக்கல்கள்',
         'metric_overdue' => 'தாமதமானவை',
@@ -208,6 +221,14 @@ return [
         'awaiting_ack' => '<span class="wt-attention-bold">{count}</span> ஷிப்மென்ட்(கள்) பெற்றதற்கு நபரின் ஒப்புகைக்காகக் காத்திருக்கின்றன',
         'in_transit' => '<span class="wt-attention-bold">{count}</span> ஷிப்மென்ட்(கள்) பயணத்தில் உள்ளன',
         'all_clear' => 'பின்தொடர எதுவுமில்லை',
+    ],
+    'news' => [
+        'metric_overdue' => 'காலதாமதம்',
+        'metric_outstanding' => 'உறுதிப்படுத்த',
+        'metric_live' => 'நேரலை',
+        'scheduled' => '<span class="wt-attention-bold">{count}</span> ஸ்டோரி(கள்) நேரலையாகத் திட்டமிடப்பட்டுள்ளன',
+        'drafts' => '<span class="wt-attention-bold">{count}</span> வரைவு(கள்) இன்னும் வெளியிடப்படவில்லை',
+        'all_clear' => 'நிலுவையில் உறுதிப்படுத்தல்கள் இல்லை',
     ],
     'domains' => [
         'metric_30d' => '30 நாட்கள்',

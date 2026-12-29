@@ -6,6 +6,7 @@
 session_start(['read_and_close' => true]);
 require_once '../../config.php';
 require_once '../../includes/functions.php';
+require_once '../../includes/safe_errors.php';   // only a ServiceError's own words are shown
 require_once '../../includes/service_impact_levels.php';
 require_once '../../includes/service_status_portal.php';
 
@@ -25,7 +26,7 @@ try {
 
     // Active statuses from the lookup — drives the summary card layout dynamically
     $statusListStmt = $conn->query(
-        "SELECT name, colour, is_closed
+        "SELECT id, name, colour, is_closed, is_default, pauses_sla
          FROM ticket_statuses
          WHERE is_active = 1
          ORDER BY display_order, id"
@@ -37,19 +38,23 @@ try {
     $countStmt = $conn->prepare(
         // Deleted tickets must not be counted — the customer can't open them, so
         // including them makes the summary disagree with the list underneath it.
-        "SELECT ts.name AS status, COUNT(*) as count
+        "SELECT ts.name AS status, ts.is_closed, COUNT(*) as count
          FROM tickets t
          LEFT JOIN ticket_statuses ts ON ts.id = t.status_id
          WHERE t.user_id = ? AND t.deleted_datetime IS NULL
-         GROUP BY ts.name"
+         GROUP BY ts.name, ts.is_closed"
     );
     $countStmt->execute([$userId]);
     $rows = $countStmt->fetchAll(PDO::FETCH_ASSOC);
 
     $countsByName = [];
+    $resolvedCount = 0;
     foreach ($rows as $row) {
         if ($row['status'] !== null) {
-            $countsByName[$row['status']] = (int)$row['count'];
+            $countsByName[$row['status']] = ($countsByName[$row['status']] ?? 0) + (int)$row['count'];
+        }
+        if ((int)($row['is_closed'] ?? 0) === 1) {
+            $resolvedCount += (int)$row['count'];
         }
     }
 
@@ -57,9 +62,14 @@ try {
     // so the frontend can render any layout) plus a total
     $statusSummary = array_map(function ($s) use ($countsByName) {
         return [
-            'name'      => $s['name'],
-            'colour'    => $s['colour'],
-            'is_closed' => (int)$s['is_closed'],
+            // id, is_default and pauses_sla (GH #604): the Tiles display of the ticket
+            // counts words each tile from them, and tints the status tickets start in.
+            'id'         => (int)$s['id'],
+            'name'       => $s['name'],
+            'colour'     => $s['colour'],
+            'is_closed'  => (int)$s['is_closed'],
+            'is_default' => (int)$s['is_default'],
+            'pauses_sla' => (int)$s['pauses_sla'],
             'count'     => $countsByName[$s['name']] ?? 0,
         ];
     }, $activeStatuses);
@@ -71,10 +81,11 @@ try {
 
     $ticketSummary = [
         'total'    => $totalCount,
+        'resolved' => $resolvedCount,
         'statuses' => $statusSummary,
     ];
 
-    // Recent tickets (last 10) — include status colour so the frontend can render
+    // Recent tickets (last 10; the Cards layout shows the first six) — include status colour so the frontend can render
     // the badge inline without a hardcoded class lookup
     $ticketStmt = $conn->prepare(
         "SELECT t.id, t.ticket_number, t.subject,
@@ -210,5 +221,5 @@ try {
     ]);
 
 } catch (Exception $e) {
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['success' => false, 'error' => safeErrorMessage($e, 'self-service/get_dashboard')]);
 }

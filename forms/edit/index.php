@@ -121,13 +121,14 @@ foreach ($formActionDefs as $def) {
     <!-- The builder did NOT load these, which is why it kept its own copy of the
          width list — a third hand-maintained list of the same six numbers. The
          preview now shares the walk with the filler and the portal. -->
-    <script src="<?php echo BASE_URL; ?>assets/js/form-logic.js?v=12"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/form-logic.js?v=13"></script>
+    <script src="<?php echo BASE_URL; ?>assets/js/form-files.js?v=1"></script>
     <script src="<?php echo BASE_URL; ?>assets/js/form-render.js?v=3"></script>
-    <link rel="stylesheet" href="../../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../../assets/css/theme.css?v=33">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/inbox.css?v=98">
     <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/forms.css?v=<?= time() ?>">
     <!-- Blocks (notes) - shared with the filler and the portal. -->
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/form-shared.css?v=8">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/form-shared.css?v=9">
     <style>
         /* Module accent (teal). */
         body { --accent: var(--forms-accent, #00897b); --accent-hover: var(--forms-accent-hover, #00695c); }
@@ -685,6 +686,8 @@ foreach ($formActionDefs as $def) {
                             <button onclick="addField('grid')"><span class="field-type-badge grid">&#9638;</span> <?php echo htmlspecialchars(t('forms.fieldtypes.grid')); ?></button>
                             <!-- GH #160 Part D: a total worked out from other answers. -->
                             <button onclick="addField('calculated')"><span class="field-type-badge calculated">&#931;</span> <?php echo htmlspecialchars(t('forms.fieldtypes.calculated')); ?></button>
+                            <!-- #625: files the person attaches - includes/form_files.php. -->
+                            <button onclick="addField('file')"><span class="field-type-badge file">&#128206;</span> <?php echo htmlspecialchars(t('forms.fieldtypes.file')); ?></button>
                         </div>
                     </div>
                 </div>
@@ -719,6 +722,17 @@ foreach ($formActionDefs as $def) {
                             </div>
                             <input type="file" id="cardPictureInput" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none;">
                             <small class="cc-hint"><?php echo htmlspecialchars(t('forms.card.picture_hint')); ?></small>
+                        </div>
+                        <?php /* #628: the card's section of the portal catalogue, and its place there - shown once the categories load. */ ?>
+                        <div class="field-group" id="cardCategoryGroup" style="display:none;">
+                            <label for="cardCategory"><?php echo htmlspecialchars(t('forms.catcat.category')); ?></label>
+                            <select id="cardCategory" onchange="markDirty()"></select>
+                            <small class="cc-hint"><?php echo htmlspecialchars(t('forms.catcat.category_hint')); ?></small>
+                        </div>
+                        <div class="field-group" id="cardOrderGroup" style="display:none;">
+                            <label for="cardOrder"><?php echo htmlspecialchars(t('forms.catcat.order')); ?></label>
+                            <input type="number" id="cardOrder" min="-9999" max="9999" step="1" value="0" oninput="markDirty()" style="max-width: 120px;">
+                            <small class="cc-hint"><?php echo htmlspecialchars(t('forms.catcat.order_hint')); ?></small>
                         </div>
                         <div class="field-group">
                             <label for="cardSummary"><?php echo htmlspecialchars(t('forms.card.summary_label')); ?> <span class="cc-count" id="cardSummaryCount"></span></label>
@@ -1306,9 +1320,25 @@ foreach ($formActionDefs as $def) {
         let cardImagePath = null;     // the stored picture, or null for none
         let cardImageSrc = '';        // what the tab and the preview draw
 
+        // #628: the portal catalogue category - sent with Save only once it loaded (null = untouched).
+        let cardCategoriesReady = false;
+        function cardCategoryLoad(c) {
+            cardCategoriesReady = !!c.categories_ready;
+            document.getElementById('cardCategoryGroup').style.display = cardCategoriesReady ? '' : 'none';
+            document.getElementById('cardOrderGroup').style.display = cardCategoriesReady ? '' : 'none';
+            if (!cardCategoriesReady) return;
+            const sel = document.getElementById('cardCategory');
+            const cur = c.category_id ? String(c.category_id) : '';
+            sel.innerHTML = '<option value="">' + faEsc(window.t('forms.catcat.category_none')) + '</option>'
+                + (c.categories || []).filter(x => x.is_active || String(x.id) === cur)
+                    .map(x => '<option value="' + faEsc(x.id) + '"' + (String(x.id) === cur ? ' selected' : '') + '>' + faEsc(x.name) + '</option>').join('');
+            document.getElementById('cardOrder').value = String(c.sort_order || 0);
+        }
+
         function cardLoad(c) {
             if (!CARD_READY) return;
             c = c || {};
+            cardCategoryLoad(c);   // #628
             document.getElementById('cardSummary').value = c.summary || '';
             document.getElementById('cardPrice').value = (c.price !== null && c.price !== undefined) ? c.price : '';
             document.getElementById('cardPeriod').value = c.period === 'month' ? 'month' : 'once';
@@ -1403,6 +1433,10 @@ foreach ($formActionDefs as $def) {
                 catalogue_image_path: cardImagePath || '',
                 ...(accessReady ? { access_service_id: document.getElementById('faAccessService').value || null } : {}),   // GH #505
                 ...(accessToReady ? { access_recipient_question: document.getElementById('faAccessTo').value } : {}),   // GH #572
+                ...(cardCategoriesReady ? {   // #628
+                    catalogue_category_id: document.getElementById('cardCategory').value,
+                    catalogue_sort_order: parseInt(document.getElementById('cardOrder').value || '0', 10) || 0,
+                } : {}),
                 ...(ROUTING_READY ? {
                     catalogue_ticket_team_id: document.getElementById('cardRouteTeam').value,
                     catalogue_ticket_analyst_id: document.getElementById('cardRouteAnalyst').value,
@@ -1595,6 +1629,13 @@ foreach ($formActionDefs as $def) {
 
         function faSetArg(when, index, argName, value) {
             faActions[when][index].args[argName] = value;
+            // #624: picking another question means another set of answers to map.
+            if (argName === 'priority_question') {
+                faActions[when][index].args.priority_map = {};
+                faRenderSection(when);
+                markDirty();
+                return;
+            }
             // Typing an email must not re-render the list (focus would be lost), so
             // the "who is this ticket for?" warning is toggled in place instead.
             if (argName === 'requester_question' || argName === 'from_email') {
@@ -1620,6 +1661,22 @@ foreach ($formActionDefs as $def) {
             return email === '' || email === '{{ticket.requester_email}}';
         }
 
+        /* #624: one answer's priority in an answer_map arg (e.g. priority_map). Blank = not mapped,
+           so that answer keeps the step's fixed Priority (or the default). */
+        function faSetMap(when, index, argName, answer, value) {
+            const args = faActions[when][index].args;
+            const map = (args[argName] && typeof args[argName] === 'object' && !Array.isArray(args[argName])) ? args[argName] : {};
+            if (value === '') delete map[answer]; else map[answer] = value;
+            args[argName] = map;
+            markDirty();
+        }
+
+        /* #624: the dropdown and radio questions of THIS form, read live - their answers are what a
+           mapping maps. The value saved is the question's label, the key of submission.fields. */
+        function faChoiceQuestions() {
+            return fields.filter(f => (f.field_type === 'dropdown' || f.field_type === 'radio') && (f.label || '').trim() !== '');
+        }
+
         function faEsc(s) {
             return String(s === null || s === undefined ? '' : s)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1643,11 +1700,29 @@ foreach ($formActionDefs as $def) {
                 const list = spec.lookup === 'form_person_question'
                     ? fields.filter(f => f.field_type === 'lookup' && lookupSourceOf(f) === 'user' && (f.label || '').trim() !== '')
                             .map(f => ({ id: f.label.trim(), label: f.label.trim() }))
+                    : spec.lookup === 'form_choice_question'   // #624
+                    ? faChoiceQuestions().map(f => ({ id: f.label.trim(), label: f.label.trim() }))
                     : (window.FA_ACTION_LOOKUPS[spec.lookup] || []);
                 const opts = list
                     .map(o => `<option value="${faEsc(o.id)}"${String(o.id) === String(value) ? ' selected' : ''}>${faEsc(o.label)}</option>`)
                     .join('');
                 control = `<select id="${id}" onchange="${onInput}"><option value="">${faEsc(window.t('forms.actions.arg_unset'))}</option>${opts}</select>`;
+            } else if (spec.type === 'answer_map') {
+                // #624: each answer of the question chosen in spec.question_arg, with a choice from
+                // spec.lookup (the ticket priorities). Nothing until a question is chosen.
+                const action = faActions[when][index];
+                const qLabel = String((action.args || {})[spec.question_arg] || '').trim();
+                const q = faChoiceQuestions().find(f => f.label.trim() === qLabel);
+                if (!q) return '';
+                const map = (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
+                const choices = window.FA_ACTION_LOOKUPS[spec.lookup] || [];
+                const rows = (q.options || []).filter(o => String(o || '').trim() !== '').map((o, k) => {
+                    const ans = String(o).trim();
+                    const opts = choices.map(c => `<option value="${faEsc(c.id)}"${String(c.id) === String(map[ans] ?? '') ? ' selected' : ''}>${faEsc(c.label)}</option>`).join('');
+                    return `<tr><td>${faEsc(ans)}</td><td><select id="${id}-${k}" aria-label="${faEsc(ans)}" onchange="faSetMap(${jsArg(when)},${index},${jsArg(argName)},${jsArg(ans)},this.value)"><option value="">${faEsc(window.t('forms.actions.map_keep'))}</option>${opts}</select></td></tr>`;
+                }).join('');
+                control = `<table class="fa-map"><thead><tr><th>${faEsc(window.t('forms.actions.map_answer'))}</th><th>${faEsc(window.t('forms.actions.map_priority'))}</th></tr></thead><tbody>${rows}</tbody></table>`
+                        + `<span class="fa-arg-hint">${faEsc(window.t('forms.actions.map_hint'))}</span>`;
             } else if (spec.type === 'select') {
                 // Fixed choices ({value, label}) - the same shape the workflow editor reads (3.3.0).
                 const opts = (spec.options || [])
@@ -1892,6 +1967,40 @@ foreach ($formActionDefs as $def) {
         function dateModeOf(f) {
             const m = f.config && f.config.date_mode;
             return DATE_MODES.includes(m) ? m : 'date';
+        }
+        /* #625: a File question's settings. Defaults are not written down (the server drops
+           them too): one file, any kind the install accepts, the install's size limit, copied. */
+        const FILE_KINDS = ['any', 'documents', 'pdf', 'images', 'spreadsheets'];
+        function setFileSetting(i, key, value) {
+            if (!fields[i].config) fields[i].config = {};
+            const c = fields[i].config;
+            if (key === 'file_max') { const n = Math.max(1, Math.min(10, parseInt(value, 10) || 1)); if (n === 1) delete c.file_max; else c.file_max = n; }
+            if (key === 'file_types') { if (value === 'any' || !FILE_KINDS.includes(value)) delete c.file_types; else c.file_types = value; }
+            if (key === 'file_max_mb') { const n = Math.max(0, Math.min(1024, parseInt(value, 10) || 0)); if (n === 0) delete c.file_max_mb; else c.file_max_mb = n; }
+            if (key === 'file_copy') { if (value) delete c.file_copy; else c.file_copy = false; }
+            markDirty();
+            updatePreview();
+        }
+        function fileSettingsHtml(f, i) {
+            const c = f.config || {};
+            const max = parseInt(c.file_max, 10) || 1;
+            const kind = FILE_KINDS.includes(c.file_types) ? c.file_types : 'any';
+            const mb = parseInt(c.file_max_mb, 10) || 0;
+            return `
+                <div class="field-options">
+                    <div class="field-options-label">${esc(window.t('forms.files.settings'))}</div>
+                    <label class="file-set-row">${esc(window.t('forms.files.max'))}
+                        <input type="number" min="1" max="10" value="${max}" onchange="setFileSetting(${i}, 'file_max', this.value)"></label>
+                    <label class="file-set-row">${esc(window.t('forms.files.kinds'))}
+                        <select onchange="setFileSetting(${i}, 'file_types', this.value)">
+                            ${FILE_KINDS.map(k => `<option value="${k}" ${k === kind ? 'selected' : ''}>${esc(window.t('forms.files.kind_' + k))}</option>`).join('')}
+                        </select></label>
+                    <label class="file-set-row">${esc(window.t('forms.files.max_mb'))}
+                        <input type="number" min="0" max="1024" value="${mb}" onchange="setFileSetting(${i}, 'file_max_mb', this.value)"></label>
+                    <div class="file-set-hint">${esc(window.t('forms.files.max_mb_hint'))}</div>
+                    <label class="file-set-row"><input type="checkbox" ${c.file_copy === false ? '' : 'checked'} onchange="setFileSetting(${i}, 'file_copy', this.checked)">
+                        ${esc(window.t('forms.files.copy'))}</label>
+                </div>`;
         }
         function setDateMode(i, mode) {
             if (!DATE_MODES.includes(mode)) return;
@@ -2403,6 +2512,7 @@ foreach ($formActionDefs as $def) {
                         ${imageHtml}
                         ${gridHtml}
                         ${f.field_type === 'calculated' ? calcSettingsHtml(f, i) : ''}
+                        ${f.field_type === 'file' ? fileSettingsHtml(f, i) : ''}
                         ${dateModeHtml}${lookupHtml}
                         ${renderConditionEditor(f, i)}
                     </li>`;
@@ -2410,7 +2520,7 @@ foreach ($formActionDefs as $def) {
             fillCalcCurrencies();   // GH #160 Part D
         }
         function typeName(type) {
-            const known = ['text', 'textarea', 'checkbox', 'dropdown', 'email', 'number', 'checkboxes', 'radio', 'datetime', 'lookup', 'section', 'note', 'image', 'grid', 'calculated'];
+            const known = ['text', 'textarea', 'checkbox', 'dropdown', 'email', 'number', 'checkboxes', 'radio', 'datetime', 'lookup', 'section', 'note', 'image', 'grid', 'calculated', 'file'];
             return known.includes(type) ? window.t('forms.typename.' + type) : type;
         }
         /* ⭐ THIS WAS A THIRD COPY of the same six numbers, alongside
@@ -3147,6 +3257,10 @@ foreach ($formActionDefs as $def) {
                         ${noteBody ? `<p class="form-note-body">${esc(noteBody)}</p>` : ''}
                     </div>`;
                 }
+                case 'file':
+                    // #625: the control as the person will see it, switched off.
+                    return `<div class="preview-field"><label>${label}${reqStar}${condFlag}</label>`
+                         + FormFiles.html(f).replace('class="form-files-add"', 'class="form-files-add" disabled') + `</div>`;
                 case 'calculated':
                     // GH #160 Part D: worked out as the person answers; the preview has no answers yet.
                     return `<div class="preview-field"><label>${label}${condFlag}</label><output class="form-calc">-</output>`

@@ -37,6 +37,9 @@ try {
     require_once '../../includes/record_locations.php';
     $ownCols .= recordLocationReady($conn, 'contracts') ? ', c.location_id' : ', NULL AS location_id';   // GH #311
     [$visSql, $visParams] = contractVisibilitySql($conn, (int)$_SESSION['analyst_id'], 'c');
+    // GH #570: the term and notice period the notice date is worked out from.
+    require_once '../../includes/contracts/notice.php';
+    if (contractNoticeReady($conn)) $ownCols .= ', c.term_type, c.renewal_months, c.notice_amount, c.notice_unit, c.notice_end_of, c.notice_date_override';
 
     // #601: the supplier's customer number for us, read from the supplier (never stored on the contract).
     require_once '../../includes/tenancy.php';
@@ -77,12 +80,25 @@ try {
     $contract['party_label'] = contractPartyLabel($contract);
     // GH #311: the site it covers, as its full path.
     $contract['location_id']   = !empty($contract['location_id']) ? (int)$contract['location_id'] : null;
-    $contract['location_path'] = recordLocationPath($conn, $contract['location_id']);
+    $ctTen = $conn->prepare("SELECT tenant_id FROM contracts WHERE id = ?");
+    $ctTen->execute([(int)$contract['id']]);
+    $ctTenant = $ctTen->fetchColumn();
+    $contract['location_path'] = recordLocationPath($conn, $contract['location_id'], $ctTenant !== false && $ctTenant !== null ? (int)$ctTenant : null);
     $contract['multi_company'] = $multiCompany;   // the view shows the company only when there is a choice
     // GH #569: DPA / TOMs as they apply (the supplier's unless the contract has its own),
     // the transfers, what is still open, and the contract's own values for the edit form.
     require_once '../../includes/contracts/data_protection.php';
     $contract['data_protection'] = contractDpForContract($conn, $id);
+    // GH #570: the saved terms and, worked out from them, the termination date and last day.
+    $contract['notice'] = contractNoticeDetail($conn, $contract);
+    if ($contract['notice'] !== null) {
+        // Stage 2: the decision and notice sent; only someone who can change contracts records them.
+        $contract['notice']['decision'] = contractNoticeDecisionOf($conn, (int)$id);
+        $contract['notice']['can_record'] = analystCanWriteModule($conn, (int)$_SESSION['analyst_id'], 'contracts');
+        // Stage 3: the terms that ended when it rolled forward, newest first.
+        $contract['notice']['earlier_terms'] = contractNoticeCyclesOf($conn, (int)$id);
+    }
+    foreach (['term_type', 'renewal_months', 'notice_amount', 'notice_unit', 'notice_end_of', 'notice_date_override'] as $k) unset($contract[$k]);
 
     echo json_encode(['success' => true, 'contract' => $contract]);
 } catch (Exception $e) {

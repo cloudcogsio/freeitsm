@@ -93,6 +93,9 @@ $portalNav = [
     'approvals'   => ['href' => 'approvals.php',   'label' => t('self-service.nav.approvals'), 'cap' => 'is_approver'],
     // Named after the module it surfaces, so customers and analysts use one word.
     'help_centre' => ['href' => 'help-centre.php', 'label' => t('self-service.nav.help_centre')],
+    // News (wiki News-Design): shown only to somebody with a story to read - a tab leading to
+    // "no news for you" is a worse answer than no tab. The page asks NewsService again.
+    'news'        => ['href' => 'news.php',        'label' => t('self-service.nav.news'), 'cap' => 'has_news'],
     // ⚠️ SHOWN ONLY TO SOMEBODY WHO ACTUALLY HAS TRAINING. On an install that
     // has never pushed a course to the portal — which is most of them — a
     // permanent Training tab leading to an empty page is a worse answer than no
@@ -118,6 +121,13 @@ $portalNav = [
     // Roadmap item 5 stage 2: "How AI is used", OFF unless an administrator switches it on
     // (System -> Self-service portal). The page asks portalAiPageAllowed() again.
     'ai'          => ['href' => 'ai.php',          'label' => t('self-service.nav.ai'), 'cap' => 'ai_page'],
+    // Discussion #503: network maps - shown only when System -> Self-service portal -> "Show network
+    // maps" is on AND this person has at least one view. The page and its endpoint ask
+    // NetworkPortalService again - a hidden tab is not a permission.
+    'maps'        => ['href' => 'maps.php',        'label' => t('self-service.nav.maps'), 'cap' => 'has_maps'],
+    // Discussion #599: the links IT shares (System -> Links, Self-service portal or Both) and, stage 2,
+    // the person's own - shown only when appLinksPortalPage() opens the page; links.php asks again.
+    'links'       => ['href' => 'links.php',       'label' => t('self-service.nav.links'), 'cap' => 'has_links'],
     'help'        => ['href' => 'help.php',        'label' => t('self-service.nav.help')],
 ];
 
@@ -135,11 +145,36 @@ $portalNav = [
  * has never opened is mid-migration.
  */
 $portalNavCap = function (string $cap) use ($ss_user_id) {
+    if ($cap === 'has_news') {
+        try {
+            require_once __DIR__ . '/../../includes/services/news.php';
+            return (bool)NewsService::forUser(connectToDatabase(), (int)$ss_user_id, ['limit' => 1]);   // [] before Database Verification
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
     if ($cap === 'org_chart') {
         try {
             require_once __DIR__ . '/../../includes/portal_org_chart.php';
             return portalOrgChartAllowed(connectToDatabase(), (int)$ss_user_id);   // fails closed itself
         } catch (Throwable) {
+            return false;
+        }
+    }
+    if ($cap === 'has_links') {
+        try {
+            require_once __DIR__ . '/../../includes/app_links.php';
+            return appLinksPortalPage(connectToDatabase(), (int)$ss_user_id)['open'];   // never throws; closed before Database Verification
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+    if ($cap === 'has_maps') {
+        try {
+            if (!portalModuleOn('network-mapper')) return false;
+            require_once __DIR__ . '/../../includes/services/network_portal.php';
+            return (bool)NetworkPortalService::viewsForUser(connectToDatabase(), (int)$ss_user_id);   // [] when off or before Database Verification
+        } catch (Throwable $e) {
             return false;
         }
     }
@@ -243,6 +278,7 @@ $portalNavCap = function (string $cap) use ($ss_user_id) {
 $portalNavModules = [
     'help_centre' => 'knowledge',
     'training'    => 'lms',
+    'news'        => 'news',
     'equipment'   => 'assets',
     'catalogue'   => 'forms',
     'org_chart'   => 'people',
@@ -290,6 +326,25 @@ try {
 } catch (Throwable) {
     // The portal must render even if the settings cannot be read.
 }
+
+/* The portal design (includes/portal_designer.php, GH #604): this person's company's,
+   else the default, else the Appearance template. Resolved on EVERY portal page -
+   the home page draws its blocks from it, and its STYLE (stage 3: colours, header,
+   cards, corners, fonts, footer...) applies to the whole portal, so the home page
+   never looks like a different product from the page you click into next. */
+$ssHomeDesign = null;
+$ssStyleClasses = [];
+$ssStyleVars = '';
+$ssStyle = null;
+try {
+    require_once __DIR__ . '/../../includes/portal_designer.php';
+    $ssHomeDesign = portalDesignForUser(connectToDatabase(), (int)$ss_user_id, $ssAppearance);
+    $ssStyle = portalDesignStyle($ssHomeDesign['style'] ?? []);
+    $ssStyleClasses = portalDesignStyleClasses($ssStyle);
+    $ssStyleVars = portalDesignStyleVars($ssStyle);
+} catch (Throwable $e) {
+    $ssHomeDesign = null;   // index.php falls back to Classic - the portal must render
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo htmlspecialchars(I18n::getLocale()); ?>"
@@ -300,9 +355,13 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($pageTitle); ?></title>
-    <link rel="stylesheet" href="../assets/css/theme.css?v=32">
+    <link rel="stylesheet" href="../assets/css/theme.css?v=34">
     <link rel="stylesheet" href="../assets/css/inbox.css?v=98">
-    <link rel="stylesheet" href="../assets/css/self-service.css?v=23">
+    <link rel="stylesheet" href="../assets/css/self-service.css?v=35">
+<?php if ($ssStyleClasses): ?>
+    <!-- The design's style (GH #604, stage 3). Only fetched when one is chosen. -->
+    <link rel="stylesheet" href="../assets/css/portal-styles.css?v=2">
+<?php endif; ?>
 <?php if ($ssAppearance['background_pattern'] !== ''): ?>
     <!-- Only fetched when a pattern is actually in use. -->
     <link rel="stylesheet" href="../assets/css/self-service-patterns.css?v=4">
@@ -311,7 +370,7 @@ try {
     <!-- Form blocks (notes). In the HEAD rather than beside form-logic.js in the
          footer: a stylesheet in the body risks a flash of unstyled content, and
          $needsFormLogic is set by the page long before this include runs. -->
-    <link rel="stylesheet" href="../assets/css/form-shared.css?v=8">
+    <link rel="stylesheet" href="../assets/css/form-shared.css?v=9">
 <?php endif; ?>
     <?php if ($pageStyles !== ''): ?>
     <style><?php echo $pageStyles; ?></style>
@@ -344,6 +403,14 @@ $ssLogoOnPage = ($ssLogoUrl !== '' && ($ssAppearance['logo_position'] ?? 'header
 if ($ssLogoOnPage) {
     $ssBodyClass = trim($ssBodyClass . ' ss-page-logo');
 }
+// The look's class is the home page's only (its layout); the style is everywhere.
+if (($activeNav ?? '') === 'dashboard' && $ssHomeDesign && $ssHomeDesign['look'] === 'cards') {
+    $ssBodyClass = trim($ssBodyClass . ' ss-dashboard-cards');
+}
+if ($ssStyleClasses) {
+    $ssBodyClass = trim($ssBodyClass . ' ' . implode(' ', $ssStyleClasses));
+    $ssVars .= $ssStyleVars;   // a custom accent: validated #rrggbb and its ink, from portalDesignStyleVars()
+}
 ?>
 <body class="<?php echo htmlspecialchars($ssBodyClass); ?>"<?php echo $ssVars !== '' ? ' style="' . htmlspecialchars($ssVars, ENT_QUOTES) . '"' : ''; ?>>
 <?php /* Cloudcogs fork: the Modern interface (includes/branding.php). */ renderModernPortalHead(); ?>
@@ -358,10 +425,17 @@ if ($ssLogoOnPage) {
             <span><?php echo htmlspecialchars(t('self-service.portal')); ?></span>
         </div>
         <nav class="portal-nav" id="portalNav">
-            <?php foreach ($portalNav as $key => $item): ?>
+            <?php
+            // The design's own menu names and hidden items (GH #604). Only names and
+            // visibility in the MENU: what a person may open is still decided above
+            // and by every page - a renamed or hidden tab is not a permission.
+            $ssMenu = function_exists('portalDesignMenu') ? portalDesignMenu($ssHomeDesign['menu'] ?? []) : [];
+            foreach ($portalNav as $key => $item):
+                if (!empty($ssMenu[$key]['hidden'])) continue;
+                $ssLabel = ($ssMenu[$key]['label'] ?? '') !== '' ? $ssMenu[$key]['label'] : $item['label']; ?>
             <a href="<?php echo htmlspecialchars($item['href']); ?>"
                class="nav-btn<?php echo $key === $activeNav ? ' active' : ''; ?>">
-                <?php echo htmlspecialchars($item['label']); ?>
+                <?php echo htmlspecialchars($ssLabel); ?>
             </a>
             <?php endforeach; ?>
         </nav>

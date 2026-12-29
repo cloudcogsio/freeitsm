@@ -7,6 +7,129 @@
 return array (
   'schemas' => 
   array (
+    // Major incidents - apiSerializeMajorIncident() in resources/major_incidents.php.
+    'MajorIncident' => [
+      'type' => 'object',
+      'description' => 'A major incident: one live problem big enough to need a manager, roles and a timeline, on a ticket. The list gives the short form; GET /major-incidents/{id} and every write give the full one (meeting_link, roles, criteria_met, timeline...).',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'reference' => ['type' => 'string', 'description' => 'MI-0007'],
+        'status' => ['type' => 'string', 'enum' => ['active', 'resolved', 'stood_down']],
+        'summary' => ['type' => 'string', 'nullable' => true],
+        'meeting_link' => ['type' => 'string', 'nullable' => true],
+        'ticket' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => ['type' => 'integer'], 'number' => ['type' => 'string', 'nullable' => true], 'subject' => ['type' => 'string', 'nullable' => true],
+          'status' => ['type' => 'string', 'nullable' => true], 'priority' => ['type' => 'string', 'nullable' => true]]],
+        'manager' => ['type' => 'string', 'nullable' => true],
+        'declared_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'declared_by' => ['type' => 'string', 'nullable' => true],
+        'ended_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'ended_by' => ['type' => 'string', 'nullable' => true],
+        'stood_down_reason' => ['type' => 'string', 'nullable' => true],
+        'criteria_met' => ['type' => 'array', 'items' => ['type' => 'string']],
+        'roles' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'is_manager' => ['type' => 'boolean'], 'is_required' => ['type' => 'boolean'],
+          'holder' => ['type' => 'object', 'nullable' => true, 'properties' => ['analyst_id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true]]]]]],
+        'timeline' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'event' => ['type' => 'string', 'description' => 'declared, role_set, role_cleared, summary, bridge, update, resolved or stood_down'],
+          'detail' => ['type' => 'string', 'nullable' => true], 'by' => ['type' => 'string', 'nullable' => true], 'at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true]]]],
+      ],
+    ],
+    'MajorIncidentRole' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'description' => ['type' => 'string', 'nullable' => true],
+        'is_manager' => ['type' => 'boolean'], 'is_required' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']],
+    ],
+    'MajorIncidentCriterion' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'description' => ['type' => 'string', 'nullable' => true], 'is_active' => ['type' => 'boolean']],
+    ],
+    // News (wiki News-Design) - apiSerializeNewsStory() / apiSerializeNewsTemplate() in resources/news.php.
+    'NewsStory' => [
+      'type' => 'object',
+      'description' => 'A news story: a title, a summary, a topic and a list of blocks. audience, blocks, template_id, can_edit and can_publish come on GET /news/stories/{id} and on every write.',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'title' => ['type' => 'string'],
+        'summary' => ['type' => 'string', 'nullable' => true],
+        'state' => ['type' => 'string', 'enum' => ['draft', 'scheduled', 'live', 'expired', 'withdrawn'], 'description' => 'Worked out from status, publish_at and expire_at against UTC now'],
+        'topic' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true], 'colour' => ['type' => 'string', 'nullable' => true]]],
+        'is_pinned' => ['type' => 'boolean'],
+        'is_everyone' => ['type' => 'boolean'],
+        'company_count' => ['type' => 'integer'],
+        'group_count' => ['type' => 'integer'],
+        'confirm_required' => ['type' => 'boolean', 'description' => 'Readers are asked to confirm they have read it'],
+        'confirm_by' => ['type' => 'string', 'format' => 'date', 'nullable' => true],
+        'publish_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'UTC. In the future = scheduled'],
+        'expire_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true, 'description' => 'UTC. When it comes down'],
+        'published_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'reads' => ['type' => 'integer'],
+        'confirmed' => ['type' => 'integer'],
+        'author' => ['type' => 'string', 'nullable' => true],
+        'created_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'updated_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'audience' => ['type' => 'object', 'properties' => [
+          'companies' => ['type' => 'array', 'items' => ['type' => 'integer']],
+          'groups' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'People groups (directory groups)'],
+          'people' => ['type' => 'integer', 'description' => 'How many active portal people it is for']]],
+        'blocks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NewsBlock']],
+        'template_id' => ['type' => 'integer', 'nullable' => true],
+        'can_edit' => ['type' => 'boolean'],
+        'can_publish' => ['type' => 'boolean'],
+      ],
+    ],
+    'NewsBlock' => [
+      'type' => 'object',
+      'description' => 'One block of a story. content depends on type; pictures are image ids from POST /news/stories/{id}/images.',
+      'properties' => [
+        'type' => ['type' => 'string', 'enum' => ['headline', 'text', 'facts', 'steps', 'quote', 'cta', 'event', 'people', 'gallery', 'items']],
+        'content' => ['type' => 'object', 'additionalProperties' => true],
+      ],
+    ],
+    'NewsReads' => [
+      'type' => 'object',
+      'properties' => [
+        'audience' => ['type' => 'integer'], 'reads' => ['type' => 'integer'], 'confirmed' => ['type' => 'integer'],
+        'confirm_required' => ['type' => 'boolean'], 'waiting_count' => ['type' => 'integer'],
+        'read' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+          'user_id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true], 'email' => ['type' => 'string', 'nullable' => true],
+          'read_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true], 'confirmed_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true]]]],
+        'waiting' => ['type' => 'array', 'description' => 'People it is for who have not confirmed yet (only when confirm_required)', 'items' => ['type' => 'object', 'properties' => [
+          'user_id' => ['type' => 'integer'], 'name' => ['type' => 'string', 'nullable' => true], 'email' => ['type' => 'string', 'nullable' => true]]]],
+      ],
+    ],
+    // Discussion #545: a requester's or analyst's profile photo (resources/profile_photos.php).
+    'ProfilePhoto' => [
+      'type' => 'object',
+      'properties' => [
+        'owner_type' => ['type' => 'string', 'enum' => ['user', 'analyst']],
+        'owner_id'   => ['type' => 'integer'],
+        'has_photo'  => ['type' => 'boolean'],
+        'source'     => ['type' => 'string', 'nullable' => true, 'enum' => ['manual', 'self', 'api', 'entra', 'ldap', null], 'description' => 'Who set it: an analyst by hand, the analyst themself, the REST API, Microsoft 365 or Active Directory / LDAP'],
+        'updated_at' => ['type' => 'string', 'format' => 'date-time', 'nullable' => true],
+        'content'    => ['type' => 'object', 'nullable' => true, 'description' => 'The paths of the two sizes, when there is a photo',
+                         'properties' => ['96' => ['type' => 'string'], '32' => ['type' => 'string']]],
+      ],
+    ],
+    'NewsImage' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'story_id' => ['type' => 'integer']],
+    ],
+    'NewsTopic' => [
+      'type' => 'object',
+      'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'colour' => ['type' => 'string'], 'display_order' => ['type' => 'integer'], 'is_active' => ['type' => 'boolean']],
+    ],
+    'NewsTemplate' => [
+      'type' => 'object',
+      'description' => 'A shape to start a story from. blocks come on GET /news/templates/{id}.',
+      'properties' => [
+        'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'description' => ['type' => 'string', 'nullable' => true],
+        'builtin_key' => ['type' => 'string', 'nullable' => true, 'description' => 'Set on the templates that ship'],
+        'block_types' => ['type' => 'array', 'items' => ['type' => 'string']],
+        'options' => ['type' => 'object', 'properties' => ['pinned' => ['type' => 'boolean'], 'confirm' => ['type' => 'boolean'], 'expire' => ['type' => 'string', 'description' => "'' or event (comes down the day after its event)"]]],
+        'is_active' => ['type' => 'boolean'], 'display_order' => ['type' => 'integer'],
+        'blocks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NewsBlock']],
+      ],
+    ],
     // #554: /shipments - apiSerializeShipment() in resources/logistics.php.
     'Shipment' => [
       'type' => 'object',
@@ -1681,6 +1804,47 @@ return array (
         ),
       ),
     ),
+    // Organisational data (api/v1/resources/org_data.php): departments, teams, locations.
+    'Department' => [
+      'type' => 'object',
+      'description' => 'A ticket department. Departments belong to the whole install, not to one company.',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'name' => ['type' => 'string'],
+        'description' => ['type' => 'string', 'nullable' => true],
+        'display_order' => ['type' => 'integer'],
+        'is_active' => ['type' => 'boolean'],
+        'default_sensitivity' => ['type' => 'string', 'enum' => ['normal', 'confidential'], 'description' => 'confidential = tickets in, or moved into, this department are confidential.'],
+        'default_team_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The team a workflow puts a ticket in with "Assign ticket to its department\'s default team".'],
+        'team_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'The teams that work this department.'],
+        'tickets_made_confidential' => ['type' => 'integer', 'description' => 'Writes only: how many tickets already in it this save made confidential.'],
+      ],
+    ],
+    'Team' => [
+      'type' => 'object',
+      'description' => 'A team, as an organisational record. What it grants (modules, companies, sign-in method, members) is not included.',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'name' => ['type' => 'string'],
+        'description' => ['type' => 'string', 'nullable' => true],
+        'display_order' => ['type' => 'integer'],
+        'is_active' => ['type' => 'boolean'],
+        'department_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'The departments this team works.'],
+      ],
+    ],
+    'AssetLocationDetail' => [
+      'type' => 'object',
+      'description' => 'One location: a node in a tree of any depth, belonging to one company, or shared by all.',
+      'properties' => [
+        'id' => ['type' => 'integer'],
+        'name' => ['type' => 'string'],
+        'parent_id' => ['type' => 'integer', 'nullable' => true],
+        'display_order' => ['type' => 'integer'],
+        'is_shared' => ['type' => 'boolean', 'description' => 'Every company can pick it.'],
+        'company_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The company it belongs to; null for a shared location.'],
+        'path' => ['type' => 'string', 'description' => 'Full breadcrumb path, e.g. "UK › London › Office 1".'],
+      ],
+    ],
     'AssetNetworkAdapter' => 
     array (
       'type' => 'object',
@@ -4578,6 +4742,68 @@ return array (
           'type' => 'integer',
           'nullable' => true,
           'example' => 90,
+        ),
+        'notice' => 
+        array (
+          'type' => 'object',
+          'nullable' => true,
+          'description' => 'GH #570: the term and notice period notice_date is worked out from (null before Database Verification). When date_set_by_hand is false, notice_date is the worked-out last day to give notice.',
+          'properties' => 
+          array (
+            'term_type' => 
+            array (
+              'type' => 'string',
+              'nullable' => true,
+              'enum' => 
+              array (
+                0 => 'fixed',
+                1 => 'auto',
+                2 => 'open',
+              ),
+              'example' => 'auto',
+            ),
+            'renewal_months' => 
+            array (
+              'type' => 'integer',
+              'nullable' => true,
+              'example' => 12,
+            ),
+            'amount' => 
+            array (
+              'type' => 'integer',
+              'nullable' => true,
+              'example' => 6,
+            ),
+            'unit' => 
+            array (
+              'type' => 'string',
+              'nullable' => true,
+              'enum' => 
+              array (
+                0 => 'days',
+                1 => 'weeks',
+                2 => 'months',
+              ),
+              'example' => 'months',
+            ),
+            'end_of' => 
+            array (
+              'type' => 'string',
+              'nullable' => true,
+              'enum' => 
+              array (
+                0 => 'month',
+                1 => 'quarter',
+                2 => 'year',
+              ),
+              'example' => null,
+            ),
+            'date_set_by_hand' => 
+            array (
+              'type' => 'boolean',
+              'example' => false,
+            ),
+          ),
         ),
       ),
     ),
@@ -8598,6 +8824,10 @@ return array (
                 array (
                   'type' => 'integer',
                 ),
+                'marker' => 
+                array (
+                  'type' => 'integer',
+                ),
               ),
             ),
           ),
@@ -8716,12 +8946,13 @@ return array (
             0 => 'small',
             1 => 'medium',
             2 => 'large',
+            3 => 'marker',
           ),
         ),
         'size_px' => 
         array (
           'type' => 'integer',
-          'description' => 'Pixel footprint for this size class (small=40, medium=56, large=80).',
+          'description' => 'Pixel footprint for this size class (small=40, medium=56, large=80, marker=16 - a coloured dot in place of the icon).',
         ),
         'icon' => 
         array (
@@ -8879,6 +9110,11 @@ return array (
         array (
           'type' => 'integer',
           'example' => 80,
+        ),
+        'marker' => 
+        array (
+          'type' => 'integer',
+          'example' => 16,
         ),
       ),
     ),
@@ -13030,6 +13266,56 @@ return array (
           'format' => 'date-time',
           'nullable' => true,
         ),
+        'edited_at' => 
+        array (
+          'type' => 'string',
+          'format' => 'date-time',
+          'nullable' => true,
+          'description' => 'GH #626: when the text was last changed, or null.',
+        ),
+        'edited_by' => 
+        array (
+          'type' => 'string',
+          'nullable' => true,
+        ),
+        'deleted_at' => 
+        array (
+          'type' => 'string',
+          'format' => 'date-time',
+          'nullable' => true,
+          'description' => 'GH #626: when the note was deleted (its text is then empty), or null.',
+        ),
+        'deleted_by' => 
+        array (
+          'type' => 'string',
+          'nullable' => true,
+        ),
+      ),
+    ),
+    'TicketNoteChanged' => 
+    array (
+      'description' => 'PATCH / DELETE /tickets/{id}/notes/{note_id} response (GH #626).',
+      'type' => 'object',
+      'properties' => 
+      array (
+        'id' => 
+        array (
+          'type' => 'integer',
+        ),
+        'ticket_id' => 
+        array (
+          'type' => 'integer',
+        ),
+        'edited_at' => 
+        array (
+          'type' => 'string',
+          'format' => 'date-time',
+          'nullable' => true,
+        ),
+        'deleted' => 
+        array (
+          'type' => 'boolean',
+        ),
       ),
     ),
     'TicketNoteAuthorRef' => 
@@ -15527,6 +15813,18 @@ return array (
           'type' => 'string',
           'nullable' => true,
         ),
+        'billing_name' => 
+        array (
+          'type' => 'string',
+          'nullable' => true,
+          'description' => 'GH #614: the organisation or site a purchase order charged here is billed to. null on both billing fields = the parent cost centre\'s are used.',
+        ),
+        'billing_address' => 
+        array (
+          'type' => 'string',
+          'nullable' => true,
+          'description' => 'GH #614: the billing address, one line per line of the address.',
+        ),
         'parent' => 
         array (
           'type' => 'object',
@@ -16597,6 +16895,36 @@ return array (
   ),
   'responses' => 
   array (
+    // Major incidents
+    'GET /major-incidents' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/MajorIncident']],
+    'POST /major-incidents' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'GET /major-incidents/{id}' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'PATCH /major-incidents/{id}' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'POST /major-incidents/{id}/updates' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'PUT /major-incidents/{id}/roles/{role_id}' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'POST /major-incidents/{id}/resolve' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'POST /major-incidents/{id}/stand-down' => ['$ref' => '#/components/schemas/MajorIncident'],
+    'GET /major-incident-roles' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/MajorIncidentRole']],
+    'GET /major-incident-criteria' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/MajorIncidentCriterion']],
+    // News (wiki News-Design)
+    'GET /news/stories' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NewsStory']],
+    'POST /news/stories' => ['$ref' => '#/components/schemas/NewsStory'],
+    'GET /news/stories/{id}' => ['$ref' => '#/components/schemas/NewsStory'],
+    'PATCH /news/stories/{id}' => ['$ref' => '#/components/schemas/NewsStory'],
+    'DELETE /news/stories/{id}' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'deleted' => ['type' => 'boolean']]],
+    'POST /news/stories/{id}/publish' => ['$ref' => '#/components/schemas/NewsStory'],
+    'POST /news/stories/{id}/withdraw' => ['$ref' => '#/components/schemas/NewsStory'],
+    'GET /news/stories/{id}/reads' => ['$ref' => '#/components/schemas/NewsReads'],
+    'POST /news/stories/{id}/images' => ['$ref' => '#/components/schemas/NewsImage'],
+    'GET /users/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'PUT /users/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'DELETE /users/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'GET /analysts/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'PUT /analysts/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'DELETE /analysts/{id}/photo' => ['$ref' => '#/components/schemas/ProfilePhoto'],
+    'GET /news/topics' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NewsTopic']],
+    'GET /news/templates' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/NewsTemplate']],
+    'GET /news/templates/{id}' => ['$ref' => '#/components/schemas/NewsTemplate'],
     // #554: /shipments
     'GET /shipments' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Shipment']],
     'POST /shipments' => ['$ref' => '#/components/schemas/Shipment'],
@@ -17278,6 +17606,17 @@ return array (
         '$ref' => '#/components/schemas/ContractTerm',
       ),
     ),
+    'GET /departments/{id}' => ['$ref' => '#/components/schemas/Department'],
+    'POST /departments' => ['$ref' => '#/components/schemas/Department'],
+    'PATCH /departments/{id}' => ['$ref' => '#/components/schemas/Department'],
+    'PUT /departments/{id}/teams' => ['$ref' => '#/components/schemas/Department'],
+    'GET /teams' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Team']],
+    'GET /teams/{id}' => ['$ref' => '#/components/schemas/Team'],
+    'POST /teams' => ['$ref' => '#/components/schemas/Team'],
+    'PATCH /teams/{id}' => ['$ref' => '#/components/schemas/Team'],
+    'GET /asset-locations/{id}' => ['$ref' => '#/components/schemas/AssetLocationDetail'],
+    'POST /asset-locations' => ['$ref' => '#/components/schemas/AssetLocationDetail'],
+    'PATCH /asset-locations/{id}' => ['$ref' => '#/components/schemas/AssetLocationDetail'],
     'GET /departments' => 
     array (
       'type' => 'array',
@@ -18648,6 +18987,14 @@ return array (
     array (
       '$ref' => '#/components/schemas/TicketNoteCreated',
     ),
+    'PATCH /tickets/{id}/notes/{note_id}' => 
+    array (
+      '$ref' => '#/components/schemas/TicketNoteChanged',
+    ),
+    'DELETE /tickets/{id}/notes/{note_id}' => 
+    array (
+      '$ref' => '#/components/schemas/TicketNoteChanged',
+    ),
     'POST /tickets/{id}/restore' => 
     array (
       '$ref' => '#/components/schemas/Ticket',
@@ -19018,10 +19365,26 @@ return array (
       ],
     ],
     'POST /assets/{id}/inventory'=>['$ref'=>'#/components/schemas/AssetInventorySnapshot'],
+    // News: one picture, then use its id in a headline or gallery block.
+    'POST /news/stories/{id}/images' => [
+      'type' => 'object', 'required' => ['image'],
+      'properties' => ['image' => ['type' => 'string', 'format' => 'binary', 'description' => 'PNG, JPEG, GIF or WebP, at most 5 MB (never SVG)']],
+    ],
   ),
-  'requestContentTypes' => ['POST /changes/{id}/attachments'=>'multipart/form-data'],
+  'requestContentTypes' => ['POST /changes/{id}/attachments'=>'multipart/form-data', 'POST /news/stories/{id}/images' => 'multipart/form-data',
+    // Discussion #545: the picture is the body.
+    'PUT /users/{id}/photo' => 'image/*', 'PUT /analysts/{id}/photo' => 'image/*'],
   'responseContents' => [
+    // #627: a ticket's attachment - the file, or for a note's link document where it lives.
+    'GET /tickets/{id}/attachments/{attachment_id}/content' => [
+      'application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+      'application/json' => ['schema' => ['type' => 'object', 'properties' => ['data' => ['type' => 'object', 'properties' => [
+        'kind' => ['type' => 'string', 'enum' => ['link']], 'external_url' => ['type' => 'string']]]]]],
+    ],
+    'GET /news/stories/{id}/images/{image_id}/content' => ['image/*' => ['schema' => ['type' => 'string', 'format' => 'binary']]],
     'GET /knowledge/images/{id}/content' => ['image/*' => ['schema' => ['type' => 'string', 'format' => 'binary']]],
+    'GET /users/{id}/photo/content' => ['image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']]],      // discussion #545
+    'GET /analysts/{id}/photo/content' => ['image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']]],
     // GH #416: the file - or, for a link, where it lives.
     'GET /knowledge/articles/{id}/documents/{document_id}/content' => [
       'application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']],

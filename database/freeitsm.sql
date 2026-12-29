@@ -136,6 +136,9 @@ CREATE TABLE IF NOT EXISTS `auth_providers` (
     -- records a conflict. ⚠️ Adopting sets auth_provider_id, which means their
     -- local portal password STOPS WORKING — that is why this is a choice.
     `sync_on_conflict`       VARCHAR(20) NOT NULL DEFAULT 'adopt',
+    -- Discussion #545: bring each person's photo across with the import (Entra: Graph's
+    -- photo; LDAP: thumbnailPhoto / jpegPhoto). Off until ticked. includes/person_photos.php.
+    `import_photos`          TINYINT(1) NOT NULL DEFAULT 0,
     -- Consecutive misses before somebody is marked as left. 0 disables
     -- deactivation entirely, for installs that would rather do it by hand.
     `sync_deactivate_after`  INT NOT NULL DEFAULT 3,
@@ -1985,6 +1988,12 @@ CREATE TABLE IF NOT EXISTS `ticket_notes` (
     `note_text`         LONGTEXT NOT NULL,
     `is_internal`       TINYINT(1) NULL DEFAULT 1,
     `created_datetime`  DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+    -- GH #626: the last edit and the delete, who and when (UTC). A deleted note keeps its
+    -- row with the text blanked, so the ticket can say who removed it and when.
+    `edited_datetime`        DATETIME NULL,
+    `edited_by_analyst_id`   INT NULL,
+    `deleted_datetime`       DATETIME NULL,
+    `deleted_by_analyst_id`  INT NULL,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_notes_tickets` FOREIGN KEY (`ticket_id`) REFERENCES `tickets` (`id`),
@@ -2287,6 +2296,12 @@ CREATE TABLE IF NOT EXISTS `emails` (
     -- For channel messages: the messaging_channels row it belongs to (so an
     -- outbound reply knows which provider/number to send from). NULL for email.
     `channel_id`            INT NULL,
+    -- GH #626: a reply sent from the ticket, edited or deleted afterwards - who and when (UTC).
+    -- Only the ticket's record changes; the email or message already delivered cannot.
+    `edited_datetime`        DATETIME NULL,
+    `edited_by_analyst_id`   INT NULL,
+    `deleted_datetime`       DATETIME NULL,
+    `deleted_by_analyst_id`  INT NULL,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
     PRIMARY KEY (`id`),
     -- GH #280: every imported message is checked for a duplicate by its Message-ID, and every
@@ -3495,7 +3510,9 @@ CREATE TABLE IF NOT EXISTS `document_text` (
 -- honestly claim to have seen every access.
 CREATE TABLE IF NOT EXISTS `document_access_log` (
     `id`                INT NOT NULL AUTO_INCREMENT,
-    `document_id`       INT NOT NULL,
+    -- #627: NULL for a ticket message's file (email_attachment_id), which is not a document.
+    `document_id`       INT NULL,
+    `email_attachment_id` INT NULL,
     `analyst_id`        INT NULL,
     `action`            VARCHAR(12) NOT NULL DEFAULT 'download',
     `ip_address`        VARCHAR(45) NULL,
@@ -5498,6 +5515,430 @@ CREATE TABLE IF NOT EXISTS `problems` (
     CONSTRAINT `fk_problems_tenant` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Major incidents (wiki Major-Incidents-Design, stage 1). A major incident is a MODULE ON TOP
+-- OF A TICKET: the incident itself stays the ticket (SLAs, emails, permissions, reporting); these
+-- tables hold the procedure around it - who declared it and why, its roles, its timeline.
+CREATE TABLE IF NOT EXISTS `major_incidents` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`          INT NULL,            -- the ticket's company, copied when declared
+    `ticket_id`          INT NOT NULL,        -- THE incident; one active major incident per ticket
+    `status`             VARCHAR(12) NOT NULL DEFAULT 'active',   -- active | resolved | stood_down
+    `summary`            VARCHAR(1000) NULL,  -- what is happening and who is affected, in a line or two
+    `bridge_url`         VARCHAR(500) NULL,   -- the Teams / Zoom meeting link (FreeITSM hosts no calls)
+    `declared_by`        INT NULL,
+    `declared_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `resolved_by`        INT NULL,
+    `resolved_datetime`  DATETIME NULL,
+    `stood_down_reason`  VARCHAR(1000) NULL,  -- why a declaration made in error was withdrawn
+    -- Stage 3, communication:
+    `status_incident_id` INT NULL,            -- the Service Status incident linked to it (status_incidents.id)
+    `warroom_channel_id` INT NULL,            -- the War Room channel linked to it
+    `update_every_minutes` INT NULL,          -- its own update interval; NULL = Settings -> General's, 0 = none
+    `last_comms_datetime` DATETIME NULL,      -- when the last update went out (the update clock starts again)
+    `update_due_told_datetime` DATETIME NULL, -- when the "update due" bell last rang - once per due time
+    `stakeholder_emails` VARCHAR(2000) NULL,  -- who outside the team is told, one address per line
+    -- Stage 5, playbooks:
+    `playbook_id`        INT NULL,            -- the playbook it runs under (NULL = from before playbooks: the default)
+    `stage_id`           INT NULL,            -- where it is in it
+    `stage_datetime`     DATETIME NULL,       -- since when
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incidents_ticket` (`ticket_id`),
+    KEY `idx_major_incidents_status_incident` (`status_incident_id`),
+    KEY `idx_major_incidents_status` (`status`, `declared_datetime`),
+    KEY `idx_major_incidents_tenant` (`tenant_id`),
+    CONSTRAINT `fk_major_incidents_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `tickets` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The criteria shown as a checklist when declaring (Major incidents -> Settings -> Criteria).
+CREATE TABLE IF NOT EXISTS `major_incident_criteria` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `name`           VARCHAR(150) NOT NULL,
+    `description`    VARCHAR(500) NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Which criteria were ticked when a major incident was declared (the name kept as it was then).
+CREATE TABLE IF NOT EXISTS `major_incident_criteria_met` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `criterion_id`       INT NULL,
+    `name`               VARCHAR(150) NOT NULL,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_criteria_met_mi` (`major_incident_id`),
+    CONSTRAINT `fk_major_incident_criteria_met_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The roles (Major incidents -> Settings -> Roles). is_manager marks the major incident manager,
+-- the one role that always exists; is_required asks for someone before the incident is resolved.
+CREATE TABLE IF NOT EXISTS `major_incident_roles` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `name`           VARCHAR(100) NOT NULL,
+    `description`    VARCHAR(500) NULL,
+    `is_manager`     TINYINT(1) NOT NULL DEFAULT 0,
+    `is_required`    TINYINT(1) NOT NULL DEFAULT 0,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `gets_update_reminders` TINYINT(1) NOT NULL DEFAULT 0,   -- stage 3: told when an update is due (the manager always is)
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who holds each role on a major incident.
+CREATE TABLE IF NOT EXISTS `major_incident_role_holders` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `role_id`            INT NOT NULL,
+    `analyst_id`         INT NOT NULL,
+    `assigned_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_major_incident_role_holders` (`major_incident_id`, `role_id`),
+    CONSTRAINT `fk_major_incident_role_holders_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The timeline: one row per thing that happened, in time order (declared, a role given, the
+-- summary or the meeting link changed, resolved, stood down...). Never edited, never deleted.
+CREATE TABLE IF NOT EXISTS `major_incident_events` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `event`              VARCHAR(30) NOT NULL,
+    `analyst_id`         INT NULL,
+    `detail`             VARCHAR(1000) NULL,
+    `created_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_events_mi` (`major_incident_id`, `created_datetime`),
+    CONSTRAINT `fk_major_incident_events_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stage 3: every update sent - written once, to the audiences ticked (status, people, stakeholders,
+-- channel), each audience's own wording if one was given, and how each went. Never edited.
+CREATE TABLE IF NOT EXISTS `major_incident_comms` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `message`            TEXT NOT NULL,
+    `audiences`          VARCHAR(100) NOT NULL DEFAULT '',   -- comma separated: status,people,stakeholders,channel
+    `wording`            TEXT NULL,           -- JSON {audience: its own text}, only the ones that differ
+    `results`            VARCHAR(2000) NULL,  -- JSON {audience: {sent, failed, error...}}
+    `sent_by`            INT NULL,
+    `sent_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_comms_mi` (`major_incident_id`, `sent_datetime`),
+    CONSTRAINT `fk_major_incident_comms_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stage 4: the post-incident review. One per major incident, owned by its manager, due in N
+-- working days (Settings -> General); its questions are COPIED from the template when it starts,
+-- so changing the template never rewrites a review. Actions are tasks; "root cause not known"
+-- is a problem linked to the major incident's ticket.
+CREATE TABLE IF NOT EXISTS `major_incident_review_questions` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `question`       VARCHAR(300) NOT NULL,
+    `hint`           VARCHAR(500) NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `major_incident_reviews` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `status`             VARCHAR(12) NOT NULL DEFAULT 'open',   -- open | completed
+    `owner_analyst_id`   INT NULL,
+    `due_date`           DATE NULL,
+    `root_cause_known`   TINYINT(1) NULL,     -- NULL not decided, 1 known (root_cause says what), 0 not known (problem_id)
+    `root_cause`         TEXT NULL,
+    `problem_id`         INT NULL,
+    `created_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `completed_by`       INT NULL,
+    `completed_datetime` DATETIME NULL,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_major_incident_reviews_mi` (`major_incident_id`),
+    KEY `idx_major_incident_reviews_open` (`status`, `due_date`),
+    CONSTRAINT `fk_major_incident_reviews_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `major_incident_review_answers` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `review_id`      INT NOT NULL,
+    `question_id`    INT NULL,            -- the template question it came from (it may change or go)
+    `question`       VARCHAR(300) NOT NULL,
+    `hint`           VARCHAR(500) NULL,
+    `answer`         TEXT NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_review_answers_review` (`review_id`),
+    CONSTRAINT `fk_major_incident_review_answers_review` FOREIGN KEY (`review_id`) REFERENCES `major_incident_reviews` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `major_incident_review_actions` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `review_id`         INT NOT NULL,
+    `task_id`           INT NOT NULL,     -- the task the action became (a deleted task shows as gone)
+    `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_review_actions_review` (`review_id`),
+    CONSTRAINT `fk_major_incident_review_actions_review` FOREIGN KEY (`review_id`) REFERENCES `major_incident_reviews` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stage 5: playbooks - the major incident procedure, yours to shape. A playbook has on-declare
+-- steps, ordered stages each with a checklist, and its own overrides of Settings -> General
+-- (NULL = General's). One is the default (the ITIL starter, seeded). A stage's STEPS are ordinary
+-- workflows on major_incident.stage_entered whose condition names the stage - not stored here.
+CREATE TABLE IF NOT EXISTS `major_incident_playbooks` (
+    `id`                     INT NOT NULL AUTO_INCREMENT,
+    `name`                   VARCHAR(150) NOT NULL,
+    `description`            VARCHAR(1000) NULL,
+    `is_default`             TINYINT(1) NOT NULL DEFAULT 0,
+    `is_active`              TINYINT(1) NOT NULL DEFAULT 1,
+    `display_order`          INT NOT NULL DEFAULT 0,
+    `on_declare_channel`     TINYINT(1) NOT NULL DEFAULT 0,   -- open a War Room channel
+    `on_declare_status`      TINYINT(1) NOT NULL DEFAULT 0,   -- open a Service Status incident
+    `on_declare_priority_id` INT NULL,                         -- set the ticket's priority
+    `update_every_minutes`   INT NULL,
+    `children_on_resolve`    VARCHAR(10) NULL,
+    `review_mode`            VARCHAR(10) NULL,
+    `review_due_days`        INT NULL,
+    `is_demo`                TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `major_incident_playbook_stages` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `playbook_id`    INT NOT NULL,
+    `name`           VARCHAR(100) NOT NULL,
+    `description`    VARCHAR(500) NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_playbook_stages_pb` (`playbook_id`, `display_order`),
+    CONSTRAINT `fk_major_incident_playbook_stages_pb` FOREIGN KEY (`playbook_id`) REFERENCES `major_incident_playbooks` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `major_incident_stage_items` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `stage_id`       INT NOT NULL,
+    `item`           VARCHAR(300) NOT NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_stage_items_stage` (`stage_id`),
+    CONSTRAINT `fk_major_incident_stage_items_stage` FOREIGN KEY (`stage_id`) REFERENCES `major_incident_playbook_stages` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- What was ticked on a major incident's stage checklists - the item's words COPIED, so a later
+-- change to the playbook never rewrites what was done.
+CREATE TABLE IF NOT EXISTS `major_incident_stage_checks` (
+    `id`                 INT NOT NULL AUTO_INCREMENT,
+    `major_incident_id`  INT NOT NULL,
+    `item_id`            INT NULL,
+    `stage_id`           INT NULL,
+    `item`               VARCHAR(300) NOT NULL,
+    `done_by`            INT NULL,
+    `done_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`            TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_major_incident_stage_checks` (`major_incident_id`, `item_id`),
+    CONSTRAINT `fk_major_incident_stage_checks_mi` FOREIGN KEY (`major_incident_id`) REFERENCES `major_incidents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Stage 6: signals that SUGGEST a major incident (Q3: a person declares, unless a signal is set
+-- to declare by itself). One row per suggestion: what fired, what it is about, and what became of
+-- it - declared (which major incident), dismissed (by whom), or still open.
+CREATE TABLE IF NOT EXISTS `major_incident_suggestions` (
+    `id`                  INT NOT NULL AUTO_INCREMENT,
+    `signal_type`         VARCHAR(20) NOT NULL,      -- status_outage | cmdb_cluster  (TRAP: SIGNAL is a reserved word)
+    `status`              VARCHAR(10) NOT NULL DEFAULT 'open',   -- open | declared | dismissed
+    `ticket_id`           INT NULL,                  -- cmdb_cluster: the newest of the tickets
+    `status_incident_id`  INT NULL,                  -- status_outage: the Service Status incident
+    `cmdb_object_id`      INT NULL,
+    `ticket_count`        INT NULL,
+    `detail`              VARCHAR(500) NULL,
+    `created_datetime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `decided_by`          INT NULL,
+    `decided_datetime`    DATETIME NULL,
+    `major_incident_id`   INT NULL,
+    `is_demo`             TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_major_incident_suggestions_status` (`status`, `created_datetime`),
+    KEY `idx_major_incident_suggestions_ticket` (`ticket_id`),
+    KEY `idx_major_incident_suggestions_si` (`status_incident_id`),
+    KEY `idx_major_incident_suggestions_cmdb` (`cmdb_object_id`, `created_datetime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ── News (wiki News-Design, stage 1) ─────────────────────────────────────────
+-- Stories for the self-service portal, built from blocks (never free HTML), aimed at
+-- everyone, chosen companies and/or chosen People groups, optionally with "I've read this".
+-- Topics (News -> Settings -> Topics): a short list with a colour, shown on a story and
+-- used to filter the portal's News page.
+CREATE TABLE IF NOT EXISTS `news_topics` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `name`           VARCHAR(60) NOT NULL,
+    `colour`         VARCHAR(7) NOT NULL DEFAULT '#2563eb',
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A story. status is what a person chose (draft | published | withdrawn); scheduled and
+-- expired are WORKED OUT from publish_at / expire_at against UTC now, never stored, so a
+-- story goes live and comes down with no job having to run. Times are UTC.
+-- Audience: is_everyone = 1 is for everybody; otherwise news_audiences narrows it to
+-- companies and/or People groups (a person must match both kinds when both are listed).
+CREATE TABLE IF NOT EXISTS `news_stories` (
+    `id`                   INT NOT NULL AUTO_INCREMENT,
+    `title`                VARCHAR(200) NOT NULL,
+    `summary`              VARCHAR(500) NULL,
+    `topic_id`             INT NULL,
+    `status`               VARCHAR(12) NOT NULL DEFAULT 'draft',
+    `publish_at`           DATETIME NULL,
+    `expire_at`            DATETIME NULL,
+    `published_datetime`   DATETIME NULL,
+    `is_everyone`          TINYINT(1) NOT NULL DEFAULT 1,
+    `is_pinned`            TINYINT(1) NOT NULL DEFAULT 0,
+    `confirm_required`     TINYINT(1) NOT NULL DEFAULT 0,
+    `confirm_by`           DATE NULL,
+    `template_id`          INT NULL,
+    `created_by`           INT NULL,
+    `created_datetime`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_by`           INT NULL,
+    `updated_datetime`     DATETIME NULL,
+    `published_by`         INT NULL,
+    `is_demo`              TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_news_stories_live` (`status`, `publish_at`, `expire_at`),
+    KEY `idx_news_stories_topic` (`topic_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The blocks of a story, in order. content is JSON in the block type's own shape,
+-- validated by NewsService::cleanBlock() - text is cleaned by the HTML sanitiser.
+CREATE TABLE IF NOT EXISTS `news_blocks` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `story_id`       INT NOT NULL,
+    `block_type`     VARCHAR(20) NOT NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `content`        MEDIUMTEXT NOT NULL,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_news_blocks_story` (`story_id`, `display_order`),
+    CONSTRAINT `fk_news_blocks_story` FOREIGN KEY (`story_id`) REFERENCES `news_stories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who a story is for, when it is not for everyone: audience_type company (tenants.id) |
+-- group (directory_groups.id, People -> Groups).
+CREATE TABLE IF NOT EXISTS `news_audiences` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `story_id`       INT NOT NULL,
+    `audience_type`  VARCHAR(10) NOT NULL,
+    `audience_id`    INT NOT NULL,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_news_audiences` (`story_id`, `audience_type`, `audience_id`),
+    CONSTRAINT `fk_news_audiences_story` FOREIGN KEY (`story_id`) REFERENCES `news_stories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A portal person opened a story (read_datetime, the first time) and, where the story asks
+-- for it, pressed "I've read this" (confirmed_datetime). One row per person per story.
+CREATE TABLE IF NOT EXISTS `news_reads` (
+    `id`                  INT NOT NULL AUTO_INCREMENT,
+    `story_id`            INT NOT NULL,
+    `user_id`             INT NOT NULL,
+    `read_datetime`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `confirmed_datetime`  DATETIME NULL,
+    `is_demo`             TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_news_reads` (`story_id`, `user_id`),
+    KEY `idx_news_reads_user` (`user_id`),
+    CONSTRAINT `fk_news_reads_story` FOREIGN KEY (`story_id`) REFERENCES `news_stories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Templates (News -> Settings -> Templates): a starting arrangement of blocks (JSON, the same
+-- shape as news_blocks) and the publishing options it sets (JSON: pinned, confirm, expire).
+-- builtin_key marks the seven that ship, so Database Verification never seeds one twice.
+CREATE TABLE IF NOT EXISTS `news_templates` (
+    `id`             INT NOT NULL AUTO_INCREMENT,
+    `name`           VARCHAR(100) NOT NULL,
+    `description`    VARCHAR(300) NULL,
+    `builtin_key`    VARCHAR(30) NULL,
+    `blocks`         MEDIUMTEXT NOT NULL,
+    `options`        TEXT NULL,
+    `display_order`  INT NOT NULL DEFAULT 0,
+    `is_active`      TINYINT(1) NOT NULL DEFAULT 1,
+    `is_demo`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_news_templates_builtin` (`builtin_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pictures in stories, stored through uploadStoreFile() (file store news-images) under a
+-- random name. Served only by news image endpoints that check the reader may see the story.
+CREATE TABLE IF NOT EXISTS `news_images` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `story_id`         INT NULL,
+    `stored_name`      VARCHAR(100) NOT NULL,
+    `original_name`    VARCHAR(255) NULL,
+    `mime`             VARCHAR(50) NOT NULL,
+    `size_bytes`       INT NOT NULL DEFAULT 0,
+    `alt_text`         VARCHAR(300) NULL,
+    `uploaded_by`      INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_news_images_story` (`story_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ── Portal designer (wiki Portal-Designer-Design, GH #604) ──────────────────
+-- The portal home page for one company, or the default (tenant_id 0) for everyone
+-- whose company has none. No row at all = the template named by System ->
+-- Self-service portal -> Appearance -> Home page layout, so an install that never
+-- stores a design sees no change. includes/portal_designer.php is the only writer.
+CREATE TABLE IF NOT EXISTS `portal_designs` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`        INT NOT NULL DEFAULT 0,          -- 0 = the default design
+    `look`             VARCHAR(20) NOT NULL DEFAULT 'classic',   -- classic | cards
+    `template`         VARCHAR(20) NOT NULL DEFAULT '',  -- the template it started from
+    `style`            TEXT NULL,                        -- JSON, PORTAL_DESIGN_STYLE choices (stage 3); NULL = every default
+    `menu`             TEXT NULL,                        -- JSON, the menu's own names / hidden items; NULL = as the portal names them
+    `updated_by`       INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime` DATETIME NULL,
+    PRIMARY KEY (`id`),
+    -- one design per company
+    UNIQUE KEY `uq_portal_designs_tenant` (`tenant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `portal_design_sections` (
+    `id`         INT NOT NULL AUTO_INCREMENT,
+    `design_id`  INT NOT NULL,
+    `sort_order` INT NOT NULL DEFAULT 0,
+    `layout`     VARCHAR(20) NOT NULL DEFAULT 'one',   -- one | halves | two_one | one_two | thirds
+    PRIMARY KEY (`id`),
+    KEY `idx_portal_design_sections_design` (`design_id`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `portal_design_widgets` (
+    `id`         INT NOT NULL AUTO_INCREMENT,
+    `section_id` INT NOT NULL,
+    `col`        TINYINT NOT NULL DEFAULT 0,             -- 0-based column within the section
+    `sort_order` INT NOT NULL DEFAULT 0,
+    `widget`     VARCHAR(40) NOT NULL,                   -- portalDesignWidgets() key; each at most once per design
+    `title`      VARCHAR(60) NULL,                       -- your own heading; NULL = the translated default
+    `options`    TEXT NULL,                              -- JSON, checked by portalDesignValidate()
+    PRIMARY KEY (`id`),
+    KEY `idx_portal_design_widgets_section` (`section_id`, `col`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `problem_statuses` (
     `id`               INT NOT NULL AUTO_INCREMENT,
     `name`             VARCHAR(100) NOT NULL,
@@ -7172,6 +7613,20 @@ CREATE TABLE IF NOT EXISTS `form_audiences` (
 
 -- #598: catalogue items - several items ("27-inch monitor", "Notebook") sharing one form.
 -- includes/services/catalogue_items.php. form_id may name any version: the current one is used.
+-- #628: how the portal's request catalogue is grouped - includes/services/catalogue_categories.php.
+-- Nothing is deleted (untick In use). Until one in use holds something offered, the catalogue is alphabetical as before.
+CREATE TABLE IF NOT EXISTS `catalogue_categories` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `name`             VARCHAR(100) NOT NULL,
+    `sort_order`       INT NOT NULL DEFAULT 0,
+    `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
+    `created_by`       INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_catalogue_categories_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `catalogue_items` (
     `id`               INT NOT NULL AUTO_INCREMENT,
     `name`             VARCHAR(150) NOT NULL,
@@ -7184,6 +7639,7 @@ CREATE TABLE IF NOT EXISTS `catalogue_items` (
     `fill_field_label` VARCHAR(255) NULL,   -- the form field filled with the item's name, read-only (matched by label: ids change per version)
     `is_active`        TINYINT(1) NOT NULL DEFAULT 1,
     `sort_order`       INT NOT NULL DEFAULT 0,
+    `category_id`      INT NULL,             -- #628: its section of the portal catalogue (catalogue_categories)
     `created_by`       INT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime` DATETIME NULL,
@@ -7496,6 +7952,10 @@ CREATE TABLE IF NOT EXISTS `forms` (
     `catalogue_image_path`   VARCHAR(100) NULL,
     -- #598: once catalogue items use this form, show the form itself as a card too (0 = the items are the cards).
     `catalogue_show_with_items` TINYINT(1) NOT NULL DEFAULT 0,
+    -- #628: the portal catalogue's section this form's card is in, and its place there (NULL / 0 = as before).
+    -- Carried forward by createVersion() (catalogueCardCopy()).
+    `catalogue_category_id`  INT NULL,
+    `catalogue_sort_order`   INT NOT NULL DEFAULT 0,
     -- GH #348 slice 3: where the ticket an approved request raises goes, and its type.
     -- NULL = as before. Checked when the ticket is raised (includes/catalogue_card.php).
     `catalogue_ticket_team_id`    INT NULL,
@@ -7973,7 +8433,24 @@ CREATE TABLE IF NOT EXISTS `contracts` (
     `contract_end`              DATE NULL,
     `notice_period_days`        INT NULL,
     `notice_date`               DATE NULL,
-    `contract_value`            DECIMAL(18,2) NULL,
+    -- GH #570: the term and the notice period it is worked out from (includes/contracts/notice.php).
+    -- term_type fixed | auto | open (NULL = fixed); renewal_months for auto; notice_unit days |
+    -- weeks | months; notice_end_of month | quarter | year (NULL = any day). notice_date_override
+    -- 1 = notice_date as typed (every contract from before this - nothing moves on upgrade).
+    `term_type`                 VARCHAR(8) NULL,
+    `renewal_months`            INT NULL,
+    `notice_amount`             INT NULL,
+    `notice_unit`               VARCHAR(8) NULL,
+    `notice_end_of`             VARCHAR(8) NULL,
+    `notice_date_override`      TINYINT(1) NOT NULL DEFAULT 1,
+    -- GH #570: the renewal decision (renew | renegotiate | terminate; NULL = not decided) and
+    -- that notice was sent - each with who and when. FreeITSM never sends a notice itself.
+    `notice_decision`           VARCHAR(12) NULL,
+    `notice_decided_by`         INT NULL,
+    `notice_decided_datetime`   DATETIME NULL,
+    `notice_sent_date`          DATE NULL,
+    `notice_sent_by`            INT NULL,
+    `contract_value`            DECIMAL(19,3) NULL,
     `currency`                  VARCHAR(3) NULL,
     `payment_schedule_id`       INT NULL,
     `cost_centre`               VARCHAR(100) NULL,
@@ -8045,6 +8522,26 @@ CREATE TABLE IF NOT EXISTS `contract_transfers` (
     PRIMARY KEY (`id`),
     KEY `idx_contract_transfers_contract` (`contract_id`),
     CONSTRAINT `fk_contract_transfers_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- GH #570: a contract's earlier terms. When a contract that renews automatically rolls
+-- forward (includes/contracts/notice.php contractNoticeDailyPass), the term that ended is
+-- kept here - its end date, its notice date, the decision and notice sent, with who and when.
+CREATE TABLE IF NOT EXISTS `contract_notice_cycles` (
+    `id`                INT NOT NULL AUTO_INCREMENT,
+    `contract_id`       INT NOT NULL,
+    `contract_end`      DATE NULL,
+    `notice_date`       DATE NULL,
+    `decision`          VARCHAR(12) NULL,
+    `decided_by`        INT NULL,
+    `decided_datetime`  DATETIME NULL,
+    `notice_sent_date`  DATE NULL,
+    `notice_sent_by`    INT NULL,
+    `new_contract_end`  DATE NULL,
+    `rolled_datetime`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_contract_notice_cycles_contract` (`contract_id`),
+    CONSTRAINT `fk_contract_notice_cycles_contract` FOREIGN KEY (`contract_id`) REFERENCES `contracts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `rfps` (
@@ -9868,6 +10365,43 @@ CREATE TABLE IF NOT EXISTS `network_diagram_layers` (
     CONSTRAINT `fk_net_layer_diag` FOREIGN KEY (`diagram_id`) REFERENCES `network_diagrams` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Discussion #503 (Network-Mapper-Viewing-Design, stage 3): a map shown on the self-service
+-- portal. A view belongs to the MAP - map_id is the first version of the chain - so it keeps
+-- working when a new version is saved, and the portal always shows the newest version.
+--   is_everyone  1 = everyone signed in to the portal; 0 = network_diagram_portal_audiences
+--                narrows it to chosen companies and/or People groups (as news_audiences)
+--   layers       JSON ["page_key:layer_key", ...] - the layers shown; background layers always are
+--   hover        JSON {"props": {"<class_id>": ["property_key", ...]}, "linked": [class_id, ...]} -
+--                the CMDB details shown on hover (none chosen = the name only) and the kinds of
+--                linked item listed, one step out
+-- Nothing appears on any portal until System -> Self-service portal -> "Show network maps".
+-- See includes/services/network_portal.php.
+CREATE TABLE IF NOT EXISTS `network_diagram_portal_views` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `map_id`                INT NOT NULL,
+    `name`                  VARCHAR(100) NOT NULL,
+    `is_everyone`           TINYINT(1) NOT NULL DEFAULT 1,
+    `layers`                TEXT NULL,
+    `hover`                 TEXT NULL,
+    `sort`                  INT NOT NULL DEFAULT 0,
+    `created_by_analyst_id` INT NULL,
+    `created_datetime`      DATETIME NULL,
+    `updated_datetime`      DATETIME NULL,
+    PRIMARY KEY (`id`),
+    KEY `ix_net_portal_view_map` (`map_id`),
+    CONSTRAINT `fk_net_portal_view_map` FOREIGN KEY (`map_id`) REFERENCES `network_diagrams` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `network_diagram_portal_audiences` (
+    `id`            INT NOT NULL AUTO_INCREMENT,
+    `view_id`       INT NOT NULL,
+    `audience_type` VARCHAR(10) NOT NULL,
+    `audience_id`   INT NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_net_portal_audience` (`view_id`, `audience_type`, `audience_id`),
+    CONSTRAINT `fk_net_portal_audience_view` FOREIGN KEY (`view_id`) REFERENCES `network_diagram_portal_views` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Icon libraries imported from icons.diagrams.net (draw.io's icon catalogue). The icons are
 -- COPIED here, so diagrams never depend on that site. licence / author / source come from the
 -- set's own library file and are shown wherever the set is. status: importing | ready.
@@ -11212,6 +11746,10 @@ CREATE TABLE IF NOT EXISTS `cost_centres` (
     `owner_user_id`    INT NULL,
     `owner_group_id`   INT NULL,
     `deputy_user_id`   INT NULL,
+    -- GH #614: whom a PO charged here is billed to - printed as Bill to on the PO sent to a
+    -- supplier. Both optional; empty = the nearest parent's (CostCentresService::billTo).
+    `billing_name`     VARCHAR(150) NULL,
+    `billing_address`  VARCHAR(1000) NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime` DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `is_demo`          TINYINT(1) NOT NULL DEFAULT 0,   -- set by the demo data importer (#1297)
@@ -12652,11 +13190,90 @@ CREATE TABLE IF NOT EXISTS `app_links` (
     `icon`             VARCHAR(30) NULL,
     `colour`           VARCHAR(20) NOT NULL DEFAULT 'slate',
     `position`         INT NOT NULL DEFAULT 0,
+    `group_id`         INT NULL,            -- discussion #599: its group (app_link_groups); NULL = ungrouped
+    `description`      VARCHAR(255) NULL,   -- discussion #599: a short line shown under the name
+    `audience`         VARCHAR(10) NOT NULL DEFAULT 'analysts',   -- discussion #599: analysts | portal | both
     `created_by`       INT NULL,
     `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    KEY `ix_app_links_tenant` (`tenant_id`, `position`)
+    KEY `ix_app_links_tenant` (`tenant_id`, `position`),
+    KEY `ix_app_links_group` (`group_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #599: headed groups of links (IT Infrastructure, Cloud consoles, HR systems),
+-- per company like the links, in the order set.
+CREATE TABLE IF NOT EXISTS `app_link_groups` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`        INT NULL,
+    `name`             VARCHAR(100) NOT NULL,
+    `position`         INT NOT NULL DEFAULT 0,
+    `created_by`       INT NULL,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `ix_app_link_groups_tenant` (`tenant_id`, `position`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #599: who on the self-service portal sees a portal link - a location (System ->
+-- Locations, its sub-locations included) or a department (as recorded on people). None of a
+-- type = no limit of that type; both types listed = both must match.
+CREATE TABLE IF NOT EXISTS `app_link_targets` (
+    `id`           INT NOT NULL AUTO_INCREMENT,
+    `link_id`      INT NOT NULL,
+    `target_type`  VARCHAR(12) NOT NULL,    -- location | department
+    `target_value` VARCHAR(150) NOT NULL,   -- a location id, or a department as written on people
+    PRIMARY KEY (`id`),
+    KEY `ix_alt_link` (`link_id`),
+    CONSTRAINT `fk_alt_link` FOREIGN KEY (`link_id`) REFERENCES `app_links` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #599 stage 2: My links - a person's own links, seen only by them and shown first.
+-- Exactly one owner: an analyst (the app launcher and Ctrl+K) or a portal person (the portal
+-- Links page). They follow the person, not a company. System -> Links can switch them off
+-- (system_settings app_links_personal = '0'; on by default).
+CREATE TABLE IF NOT EXISTS `app_link_personal` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `analyst_id`       INT NULL,
+    `user_id`          INT NULL,
+    `name`             VARCHAR(100) NOT NULL,
+    `url`              VARCHAR(500) NOT NULL,
+    `colour`           VARCHAR(20) NOT NULL DEFAULT 'slate',
+    `position`         INT NOT NULL DEFAULT 0,
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `ix_alp_analyst` (`analyst_id`, `position`),
+    KEY `ix_alp_user` (`user_id`, `position`),
+    CONSTRAINT `fk_alp_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_alp_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #599 stage 2: a group's editors - analysts who may add, change, order and remove
+-- that group's links (Preferences -> Links) without being administrators.
+CREATE TABLE IF NOT EXISTS `app_link_group_editors` (
+    `id`         INT NOT NULL AUTO_INCREMENT,
+    `group_id`   INT NOT NULL,
+    `analyst_id` INT NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_alge_pair` (`group_id`, `analyst_id`),
+    KEY `ix_alge_analyst` (`analyst_id`),
+    CONSTRAINT `fk_alge_group` FOREIGN KEY (`group_id`) REFERENCES `app_link_groups` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_alge_analyst` FOREIGN KEY (`analyst_id`) REFERENCES `analysts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Discussion #599 stage 2: every change to a company's shared links and groups, and who made it
+-- (an administrator or a group editor). No foreign keys: the history outlives what it describes.
+CREATE TABLE IF NOT EXISTS `app_link_audit` (
+    `id`               INT NOT NULL AUTO_INCREMENT,
+    `tenant_id`        INT NULL,
+    `analyst_id`       INT NULL,
+    `action`           VARCHAR(20) NOT NULL,    -- link_added | link_changed | link_removed | links_ordered | group_added | group_renamed | group_removed | groups_ordered | editors_set
+    `link_id`          INT NULL,
+    `group_id`         INT NULL,
+    `name`             VARCHAR(100) NOT NULL DEFAULT '',   -- the link's or group's name at the time
+    `created_datetime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `ix_ala_tenant` (`tenant_id`, `created_datetime`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- GH #591: a link limited to certain roles (none listed = everyone with access to FreeITSM).
@@ -13561,6 +14178,29 @@ CREATE TABLE IF NOT EXISTS `backup_runs` (
     KEY `ix_backup_runs_started` (`started_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Discussion #545: one profile photo per person (users) and per analyst, re-drawn by the
+-- server to small squares (never served as uploaded). `source` is where it came from, and
+-- decides what may replace it: a photo set by hand (manual, self, api) is replaced only by
+-- hand; a directory (entra, ldap) replaces only its own (`source_provider_id`), or fills an
+-- empty one. `source_etag` tells a sync whether the directory's photo changed.
+-- includes/person_photos.php has the rules.
+CREATE TABLE IF NOT EXISTS `person_photos` (
+    `id`                    INT NOT NULL AUTO_INCREMENT,
+    `owner_type`            VARCHAR(10) NOT NULL,                   -- user | analyst
+    `owner_id`              INT NOT NULL,
+    `photo_96`              MEDIUMBLOB NOT NULL,                    -- 96 x 96 JPEG
+    `photo_32`              BLOB NOT NULL,                          -- 32 x 32 JPEG
+    `mime_type`             VARCHAR(30) NOT NULL DEFAULT 'image/jpeg',
+    `source`                VARCHAR(10) NOT NULL,                   -- manual | self | api | entra | ldap
+    `source_provider_id`    INT NULL,                               -- the auth_providers row of a directory source
+    `source_etag`           VARCHAR(100) NULL,
+    `updated_by_analyst_id` INT NULL,
+    `updated_datetime`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `is_demo`               TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_person_photos_owner` (`owner_type`, `owner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Files kept on the server as well as in S3-compatible storage ("Make available offline").
 -- A mark on a folder covers everything in it, now and later; only the current version
 -- of each file is copied, to <storage root>/offline/<key>. See includes/files/offline.php.
@@ -13675,6 +14315,8 @@ CREATE TABLE IF NOT EXISTS `jml_templates` (
     -- default), and whether their requester gets the automatic emails and survey.
     `ticket_type_id`    INT NULL,
     `email_requester`   TINYINT(1) NOT NULL DEFAULT 0,
+    -- Discussion #548: 1 = mark a case done by itself when every step is finished.
+    `auto_done`         TINYINT(1) NOT NULL DEFAULT 0,
     `created_datetime`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `is_demo`           TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),
@@ -13741,6 +14383,9 @@ CREATE TABLE IF NOT EXISTS `jml_cases` (
     `created_by`          INT NULL,
     `created_datetime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `completed_datetime`  DATETIME NULL,
+    -- Discussion #548: when every step was last seen finished (the jml.steps_finished
+    -- trigger fires once per finish); NULL while a step is open.
+    `steps_finished_datetime` DATETIME NULL,
     `is_demo`             TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (`id`),
     KEY `idx_jml_cases_status_date` (`status`, `effective_date`),
